@@ -79,6 +79,8 @@ export type AssistantMessageItem = Readonly<{
   author?: ParakeetAuthor | undefined;
   /** Stable rendered-item identity. */
   id: string;
+  /** The work (run) that produced this message, once the owner names it. */
+  commandId?: string;
   /** Assistant-message timeline discriminator. */
   kind: "assistant_message";
   /** Whether the assistant message terminated with an error. */
@@ -114,6 +116,8 @@ export type ToolItem = Readonly<{
   args: Readonly<ToolArguments>;
   /** Stable tool-call identity. */
   id: string;
+  /** The work (run) whose assistant message issued the call, once named. */
+  commandId?: string;
   /** Tool timeline discriminator. */
   kind: "tool";
   /** Pi tool name. */

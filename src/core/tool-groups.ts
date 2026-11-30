@@ -72,10 +72,19 @@ const failedNouns = {
  * One-line summary from typed kinds, in first-seen order:
  * `Read 3 files, ran 2 commands, edited 1 file`. Files count distinct paths.
  */
-function summarizeToolCalls(calls: readonly ToolCallView[]): string {
+export function summarizeToolCalls(
+  calls: readonly ToolCallView[],
+  /** A failure the Agent is retrying or went past: counted as retried, not failed. */
+  isRetried: (call: ToolCallView) => boolean = () => false,
+): string {
   const counts = new Map<ToolKind, { calls: number; paths: Set<string> }>();
   const failures = new Map<ToolKind, number>();
+  let retried = 0;
   for (const call of calls) {
+    if (call.status === "error" && isRetried(call)) {
+      retried += 1;
+      continue;
+    }
     // A failed call is named as a failure, never counted among what got done.
     if (call.status === "error") {
       failures.set(call.kind, (failures.get(call.kind) ?? 0) + 1);
@@ -98,6 +107,7 @@ function summarizeToolCalls(calls: readonly ToolCallView[]): string {
     phrases.push(
       `${String(count)} ${count === 1 ? failedNouns[kind][0] : failedNouns[kind][1]} failed`,
     );
+  if (retried > 0) phrases.push(`${String(retried)} retried`);
   const text = phrases.join(", ");
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
@@ -152,10 +162,9 @@ export function toolGroup(
     const call = first[index];
     if (call !== undefined && recoveredBy(first, index))
       return toolCallView(tool, true);
-    // A later success means the Agent moved on from this failure.
-    const superseded = first
-      .slice(index + 1)
-      .some((later) => later.status === "completed");
+    // Any later call means the Agent moved on from this failure and is trying
+    // again, whether that call has finished or is still running.
+    const superseded = index < first.length - 1;
     return superseded && call?.status === "error"
       ? toolCallView(tool, false, true)
       : (call ?? toolCallView(tool));
@@ -296,4 +305,99 @@ export function toggleAllDisclosure(
     mode: anyOpen ? "collapsed" : "expanded",
     overrides: new Map(),
   };
+}
+
+/**
+ * The failed calls to show as retried: a call the Agent went past with any
+ * later call in the same turn, wherever that call sits (a later group, after
+ * assistant text), and the last call of the live turn while that turn runs. A
+ * turn ends at the next person's message, so an earlier turn's failure it ended
+ * on is never retried, whatever the Session is doing now.
+ */
+export function retriedToolCalls(
+  items: readonly TimelineItem[],
+  live: Readonly<{
+    /** The live turn is working. */
+    running: boolean;
+    /**
+     * Newer history is not loaded, so the items end mid-conversation: the last
+     * turn here is not the live one and may be cut, its true ending unknown.
+     */
+    windowCut: boolean;
+  }>,
+): ReadonlySet<string> {
+  const retried = new Set<string>();
+  let turn: ToolCallView[] = [];
+  const close = (isLive: boolean) => {
+    turn.forEach((call, index) => {
+      if (call.status !== "error") return;
+      // A last call whose turn may continue, beyond what is loaded or because
+      // the Agent is still working, is no alarm.
+      if (
+        index < turn.length - 1 ||
+        (isLive && (live.running || live.windowCut))
+      )
+        retried.add(call.id);
+    });
+    turn = [];
+  };
+  /** The run that produced the next Agent output after `index`, if any. */
+  const nextRun = (index: number): string | undefined | null => {
+    for (let at = index + 1; at < items.length; at += 1) {
+      const item = items[at];
+      if (item?.kind === "assistant_message") {
+        // Live progress that names no run is output not yet attributed: skip it.
+        if (item.pending && item.commandId === undefined) continue;
+        return item.commandId;
+      }
+      if (item?.kind === "tool_group") return item.tools[0]?.commandId;
+    }
+    return null;
+  };
+  items.forEach((item, index) => {
+    if (item.kind === "tool_group") {
+      turn.push(...item.calls);
+      return;
+    }
+    // Only a delivered message starts the next turn: a queued, pending,
+    // accepted or failed send belongs to no turn yet. The turn follows the
+    // Agent's run: a delivered message the Agent's next output does not answer
+    // as its own run (a steer into work in progress) does not end it, and
+    // neither does one with no output yet while the Agent is still working.
+    if (
+      item.kind !== "user_message" ||
+      item.status !== "confirmed" ||
+      item.outcome !== undefined ||
+      item.author?.kind === "agent"
+    )
+      return;
+    const run = nextRun(index);
+    const startsRun =
+      run === null
+        ? !live.running
+        : run === undefined ||
+          item.commandId === undefined ||
+          run === item.commandId;
+    if (startsRun) close(false);
+  });
+  close(true);
+  return retried;
+}
+
+/**
+ * The timeline's retried failed calls, from what the conversation holds: the
+ * live turn's working state and whether newer history is still unloaded.
+ */
+export function retriedCallsFor(
+  timeline: Readonly<{
+    settled: readonly TimelineItem[];
+    tail: readonly TimelineItem[];
+    hasNewerHistory: boolean;
+  }>,
+  running: boolean,
+): ReadonlySet<string> {
+  return retriedToolCalls([...timeline.settled, ...timeline.tail], {
+    running,
+    windowCut: timeline.hasNewerHistory,
+  });
 }

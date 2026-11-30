@@ -985,6 +985,9 @@ function createConversationAtoms(
       pending.prompts,
       get(admissionsAtom),
       authorOf,
+      snapshot?.activity.queue.state === "running"
+        ? snapshot.activity.queue.commandId
+        : undefined,
     );
   });
   const timelineAtom = atom<

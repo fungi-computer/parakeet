@@ -856,6 +856,7 @@ One user prompt projected into the conversation timeline.
 type ParakeetAssistantMessageItem = Readonly<{
   author?: ParakeetAuthor;
   id: string;
+  commandId?: string;
   kind: "assistant_message";
   isError?: boolean;
   pending: boolean;
@@ -883,6 +884,7 @@ One assistant message projected from exact stored Pi content.
 type ParakeetToolItem = Readonly<{
   args: Readonly<ParakeetToolArguments>;
   id: string;
+  commandId?: string;
   kind: "tool";
   name: string;
   result?: ToolResultMessage;

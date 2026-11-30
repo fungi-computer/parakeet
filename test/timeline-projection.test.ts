@@ -1522,3 +1522,31 @@ it("does not call a call running once a later call's result has passed it", () =
   // The last call without a result is still the live one.
   expect(statuses([user, assistant("a", 2)])).toEqual(["a:running"]);
 });
+
+it("names live progress after the run the owner is running now, so it reads as that run's output", () => {
+  const progress = {
+    messageId: "streaming-1",
+    revision: 1,
+    text: "On it",
+    thinking: "",
+    textTruncated: false,
+    thinkingTruncated: false,
+    textOffset: 0,
+    thinkingOffset: 0,
+  };
+  const [named] = buildTimelineTail(
+    buildDurableTimeline([]),
+    progress,
+    [],
+    [],
+    undefined,
+    "run-1",
+  );
+  expect(named).toMatchObject({
+    kind: "assistant_message",
+    pending: true,
+    commandId: "run-1",
+  });
+  const [unnamed] = buildTimelineTail(buildDurableTimeline([]), progress, []);
+  expect(unnamed).not.toHaveProperty("commandId");
+});

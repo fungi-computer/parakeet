@@ -25,6 +25,7 @@ import {
 } from "react";
 
 import {
+  type ParakeetSessionViewState,
   ParakeetProvider,
   useComposer,
   useParakeetKeySettings,
@@ -33,7 +34,11 @@ import {
   useStatus,
   useTimeline,
 } from "./conversation.js";
-import { initialToolDisclosure, toggleDisclosure } from "./core/tool-groups.js";
+import {
+  initialToolDisclosure,
+  retriedCallsFor,
+  toggleDisclosure,
+} from "./core/tool-groups.js";
 import {
   authorDisplayNames,
   type ParakeetAuthorOf,
@@ -58,7 +63,10 @@ import {
   type SlashCommandController,
 } from "./commands/use-slash-commands.js";
 import { useAgentRenamed } from "./use-agent-renamed.js";
-import { AnswerWaitContext } from "./components/ToolGroup.js";
+import {
+  AnswerWaitContext,
+  RetriedCallsContext,
+} from "./components/ToolGroup.js";
 import { TimelineItem } from "./components/TimelineItem.js";
 import { MarkdownPolicyContext } from "./components/MarkdownRenderer.js";
 
@@ -455,6 +463,11 @@ function ConversationTimeline({
     setToolDisclosure((current) => toggleDisclosure(current, id, defaultOpen));
   }, []);
   const sessionStatus = useStatus();
+  const liveTurnRunning = turnIsRunning(sessionStatus.viewState.kind);
+  const retriedCalls = useMemo(
+    () => retriedCallsFor(timelineController, liveTurnRunning),
+    [timelineController, liveTurnRunning],
+  );
   const scrollerRef = useRef<HTMLDivElement>(null);
   const previousScrollTop = useRef<number | undefined>(undefined);
   const count =
@@ -546,209 +559,233 @@ function ConversationTimeline({
   }, [timeline, timelineController]);
 
   return (
-    <div
-      className="prose relative min-h-0 flex-1"
-      // The reading width caps a conversation, not the empty state: its prompt
-      // is centred in the pane.
-      style={count === 0 ? { maxWidth: "none" } : undefined}
-    >
-      <div aria-live="polite" aria-atomic="true" className="sr-only">
-        {sessionReadout(sessionStatus.status, sessionStatus.viewState)}
-      </div>
-      {sessionStatus.observation.status === "unavailable" ? (
-        <div
-          className="flex items-center justify-between gap-2 px-3 py-1 text-xs text-dim"
-          role="status"
-        >
-          <span>{sessionStatus.observation.reason}</span>
-          <Button
-            variant="outline"
-            size="xs"
-            onClick={() => void sessionStatus.reconnect()}
-            type="button"
-          >
-            Reconnect
-          </Button>
-        </div>
-      ) : null}
+    <RetriedCallsContext.Provider value={retriedCalls}>
       <div
-        className="h-full min-h-0 overflow-y-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset caps-focus-color"
-        data-chat-scroller
-        ref={scrollerRef}
-        onScroll={(event) => {
-          const top = event.currentTarget.scrollTop;
-          // Scrolling up is the reader's only while they are not following:
-          // a correction the library makes while following is not.
-          if (
-            !followingToLatest.current &&
-            previousScrollTop.current !== undefined &&
-            top < previousScrollTop.current
-          )
-            timelineController.pinVisibleHistory();
-          previousScrollTop.current = top;
-        }}
-        onKeyDown={(event) => {
-          if (event.key !== "End") followingToLatest.current = false;
-        }}
-        onPointerDown={() => {
-          followingToLatest.current = false;
-        }}
-        onWheel={(event) => {
-          const scroller = scrollerRef.current;
-          if (scroller === null || loadingOlderHistory) return;
-          if (event.deltaY < 0) {
-            followingToLatest.current = false;
-            timelineController.pinVisibleHistory();
-          }
-          if (event.deltaY < 0 && scroller.scrollTop <= 1 && hasMoreHistory)
-            loadOlderHistory();
-          if (
-            event.deltaY > 0 &&
-            scroller.scrollTop + scroller.clientHeight >=
-              scroller.scrollHeight - 1 &&
-            hasNewerHistory
-          )
-            loadNewerHistory();
-        }}
-        style={{ overscrollBehavior: "contain" }}
+        className="prose relative min-h-0 flex-1"
+        // The reading width caps a conversation, not the empty state: its prompt
+        // is centred in the pane.
+        style={count === 0 ? { maxWidth: "none" } : undefined}
       >
-        {count > 0 ? (
+        <div aria-live="polite" aria-atomic="true" className="sr-only">
+          {sessionReadout(sessionStatus.status, sessionStatus.viewState)}
+        </div>
+        {sessionStatus.observation.status === "unavailable" ? (
           <div
-            className="relative w-full"
-            style={{
-              // One gap: the 8px composer inset. It must not depend on whether
-              // the scroller is at the end, or following would move the end
-              // away from the reader.
-              height: `${String(totalSize + 8)}px`,
-            }}
+            className="flex items-center justify-between gap-2 px-3 py-1 text-xs text-dim"
+            role="status"
           >
-            {virtualItems.map((virtualItem) => {
-              const item = itemAt(virtualItem.index);
-              if (item === undefined) return null;
-              return (
-                <div
-                  data-index={virtualItem.index}
-                  data-parakeet-entry={
-                    item.kind === "user_message" ? "user" : item.kind
-                  }
-                  data-parakeet-id={item.id}
-                  data-status={
-                    item.kind === "assistant_message"
-                      ? item.isError
-                        ? "error"
-                        : undefined
-                      : item.kind === "compaction_divider" ||
-                          item.kind === "compaction_notice"
-                        ? undefined
-                        : item.status
-                  }
-                  data-tone={
-                    item.kind === "assistant_message" && item.isError
-                      ? "error"
-                      : undefined
-                  }
-                  key={virtualItem.key}
-                  ref={timeline.measureElement}
-                  style={{
-                    left: 0,
-                    position: "absolute",
-                    top: 0,
-                    transform: `translateY(${String(virtualItem.start)}px)`,
-                    width: "100%",
-                  }}
-                >
-                  {virtualItem.index === 0 ? before : null}
-                  <TimelineItem
-                    item={
-                      soleAuthor &&
-                      item.kind === "user_message" &&
-                      item.author?.kind !== "agent"
-                        ? { ...item, author: undefined }
-                        : "author" in item &&
-                            item.author &&
-                            authorNames.has(item.author.id)
-                          ? {
-                              ...item,
-                              author: {
-                                ...item.author,
-                                name:
-                                  authorNames.get(item.author.id) ??
-                                  item.author.name,
-                              },
-                            }
-                          : item
-                    }
-                    onDismissFailed={dismissFailed}
-                    onRetry={
-                      virtualItem.index === count - 1 &&
-                      (composer.failure === "failed" ||
-                        composer.failure === "admission")
-                        ? composer.retry
-                        : undefined
-                    }
-                    onCancelQueued={cancelQueued}
-                    cancellingQueued={timelineController.cancellingQueued}
-                    onToggleTool={toggleTool}
-                    renderToolActions={renderToolActions}
-                    claimsToolMedia={claimsToolMedia}
-                    renderAssistantAttachment={renderAssistantAttachment}
-                    formatAssistantText={formatAssistantText}
-                    toolDisclosure={toolDisclosure}
-                  />
-                  {virtualItem.index === count - 1 ? (
-                    <RunStopped
-                      failure={composer.failure}
-                      cause={
-                        sessionStatus.viewState.kind === "error"
-                          ? sessionStatus.viewState.cause
-                          : undefined
-                      }
-                      lastItem={item}
-                      onRetry={composer.retry}
-                    />
-                  ) : null}
-                  {placed.after.get(item.id)?.map(({ entryId, cell }) => (
-                    <ClientRows
-                      key={`${entryId}:${cell.id}`}
-                      entryId={entryId}
-                      rows={cell.rows}
-                      actions={clientActions}
-                      onOpen={onOpen}
-                    />
-                  ))}
-                </div>
-              );
-            })}
-          </div>
-        ) : before.length > 0 ? (
-          before
-        ) : hasMoreHistory || modelSetup?.state === "missing" ? null : (
-          (empty ?? <ConversationStarters />)
-        )}
-        {modelSetup?.state === "missing" ? (
-          <div
-            className={`flex items-center justify-center p-6 ${count === 0 ? "h-full" : "min-h-64"}`}
-          >
-            <SetupNotice
-              need="Connect a model to start"
-              cause="Agents answer with a model, and none is connected yet."
-              fix={modelSetup.fix}
-              variant="panel"
-            />
+            <span>{sessionStatus.observation.reason}</span>
+            <Button
+              variant="outline"
+              size="xs"
+              onClick={() => void sessionStatus.reconnect()}
+              type="button"
+            >
+              Reconnect
+            </Button>
           </div>
         ) : null}
+        <div
+          className="h-full min-h-0 overflow-y-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset caps-focus-color"
+          data-chat-scroller
+          ref={scrollerRef}
+          onScroll={(event) => {
+            const top = event.currentTarget.scrollTop;
+            // Scrolling up is the reader's only while they are not following:
+            // a correction the library makes while following is not.
+            if (
+              !followingToLatest.current &&
+              previousScrollTop.current !== undefined &&
+              top < previousScrollTop.current
+            )
+              timelineController.pinVisibleHistory();
+            previousScrollTop.current = top;
+          }}
+          onKeyDown={(event) => {
+            if (event.key !== "End") followingToLatest.current = false;
+          }}
+          onPointerDown={() => {
+            followingToLatest.current = false;
+          }}
+          onWheel={(event) => {
+            const scroller = scrollerRef.current;
+            if (scroller === null || loadingOlderHistory) return;
+            if (event.deltaY < 0) {
+              followingToLatest.current = false;
+              timelineController.pinVisibleHistory();
+            }
+            if (event.deltaY < 0 && scroller.scrollTop <= 1 && hasMoreHistory)
+              loadOlderHistory();
+            if (
+              event.deltaY > 0 &&
+              scroller.scrollTop + scroller.clientHeight >=
+                scroller.scrollHeight - 1 &&
+              hasNewerHistory
+            )
+              loadNewerHistory();
+          }}
+          style={{ overscrollBehavior: "contain" }}
+        >
+          {count > 0 ? (
+            <div
+              className="relative w-full"
+              style={{
+                // One gap: the 8px composer inset. It must not depend on whether
+                // the scroller is at the end, or following would move the end
+                // away from the reader.
+                height: `${String(totalSize + 8)}px`,
+              }}
+            >
+              {virtualItems.map((virtualItem) => {
+                const item = itemAt(virtualItem.index);
+                if (item === undefined) return null;
+                return (
+                  <div
+                    data-index={virtualItem.index}
+                    data-parakeet-entry={
+                      item.kind === "user_message" ? "user" : item.kind
+                    }
+                    data-parakeet-id={item.id}
+                    data-status={
+                      item.kind === "assistant_message"
+                        ? item.isError
+                          ? "error"
+                          : undefined
+                        : item.kind === "compaction_divider" ||
+                            item.kind === "compaction_notice"
+                          ? undefined
+                          : item.status
+                    }
+                    data-tone={
+                      item.kind === "assistant_message" && item.isError
+                        ? "error"
+                        : undefined
+                    }
+                    key={virtualItem.key}
+                    ref={timeline.measureElement}
+                    style={{
+                      left: 0,
+                      position: "absolute",
+                      top: 0,
+                      transform: `translateY(${String(virtualItem.start)}px)`,
+                      width: "100%",
+                    }}
+                  >
+                    {virtualItem.index === 0 ? before : null}
+                    <TimelineItem
+                      item={
+                        soleAuthor &&
+                        item.kind === "user_message" &&
+                        item.author?.kind !== "agent"
+                          ? { ...item, author: undefined }
+                          : "author" in item &&
+                              item.author &&
+                              authorNames.has(item.author.id)
+                            ? {
+                                ...item,
+                                author: {
+                                  ...item.author,
+                                  name:
+                                    authorNames.get(item.author.id) ??
+                                    item.author.name,
+                                },
+                              }
+                            : item
+                      }
+                      onDismissFailed={dismissFailed}
+                      onRetry={
+                        virtualItem.index === count - 1 &&
+                        (composer.failure === "failed" ||
+                          composer.failure === "admission")
+                          ? composer.retry
+                          : undefined
+                      }
+                      onCancelQueued={cancelQueued}
+                      cancellingQueued={timelineController.cancellingQueued}
+                      onToggleTool={toggleTool}
+                      renderToolActions={renderToolActions}
+                      claimsToolMedia={claimsToolMedia}
+                      renderAssistantAttachment={renderAssistantAttachment}
+                      formatAssistantText={formatAssistantText}
+                      toolDisclosure={toolDisclosure}
+                    />
+                    {virtualItem.index === count - 1 ? (
+                      <RunStopped
+                        failure={composer.failure}
+                        cause={
+                          sessionStatus.viewState.kind === "error"
+                            ? sessionStatus.viewState.cause
+                            : undefined
+                        }
+                        lastItem={item}
+                        onRetry={composer.retry}
+                      />
+                    ) : null}
+                    {placed.after.get(item.id)?.map(({ entryId, cell }) => (
+                      <ClientRows
+                        key={`${entryId}:${cell.id}`}
+                        entryId={entryId}
+                        rows={cell.rows}
+                        actions={clientActions}
+                        onOpen={onOpen}
+                      />
+                    ))}
+                  </div>
+                );
+              })}
+            </div>
+          ) : before.length > 0 ? (
+            before
+          ) : hasMoreHistory || modelSetup?.state === "missing" ? null : (
+            (empty ?? <ConversationStarters />)
+          )}
+          {modelSetup?.state === "missing" ? (
+            <div
+              className={`flex items-center justify-center p-6 ${count === 0 ? "h-full" : "min-h-64"}`}
+            >
+              <SetupNotice
+                need="Connect a model to start"
+                cause="Agents answer with a model, and none is connected yet."
+                fix={modelSetup.fix}
+                variant="panel"
+              />
+            </div>
+          ) : null}
+        </div>
+        {count > 0 ? (
+          <ScrollToBottomBlob
+            direction="forward"
+            unread={unread}
+            focusAfterJump={focusAfterJump}
+            onJump={jumpToBottom}
+            scrollerRef={scrollerRef}
+          />
+        ) : null}
       </div>
-      {count > 0 ? (
-        <ScrollToBottomBlob
-          direction="forward"
-          unread={unread}
-          focusAfterJump={focusAfterJump}
-          onJump={jumpToBottom}
-          scrollerRef={scrollerRef}
-        />
-      ) : null}
-    </div>
+    </RetriedCallsContext.Provider>
   );
+}
+
+/** Whether a view state is the Agent working; connecting and disconnected are not. */
+function turnIsRunning(kind: ParakeetSessionViewState["kind"]): boolean {
+  switch (kind) {
+    case "thinking":
+    case "responding":
+    case "running_tool":
+    case "retrying":
+    case "compacting":
+    case "queued":
+    case "cancelling":
+      return true;
+    case "idle":
+    case "waiting_for_you":
+    case "error":
+    case "connecting":
+    case "disconnected":
+      return false;
+    default:
+      return kind satisfies never;
+  }
 }
 
 const stoppedMessages = {

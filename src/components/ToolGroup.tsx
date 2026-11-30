@@ -13,8 +13,8 @@ import {
 
 import {
   disclosureOpen,
+  summarizeToolCalls,
   toolCallDefaultOpen,
-  toolGroupDefaultOpen,
   visibleToolCalls,
   type ToolDisclosureState,
 } from "../core/tool-groups.js";
@@ -202,6 +202,31 @@ function SectionView({
 export const AnswerWaitContext: React.Context<ReadonlySet<string>> =
   createContext<ReadonlySet<string>>(new Set());
 
+/**
+ * The ids of failed calls their own turn is still working past or has already
+ * moved on from, decided where the timeline is built, where the turn
+ * boundaries are known.
+ */
+export const RetriedCallsContext: React.Context<ReadonlySet<string>> =
+  createContext<ReadonlySet<string>>(new Set());
+
+/**
+ * A failed call is a retried one, not an alarm, while the Agent is still working
+ * or once it moved on to a later call. It stays a red, open alarm only when the
+ * turn ended with that failure as the last thing.
+ */
+function retried(
+  call: ToolCallView,
+  retriedCalls: ReadonlySet<string>,
+): boolean {
+  return (
+    call.status === "error" &&
+    (call.recovered === true ||
+      call.superseded === true ||
+      retriedCalls.has(call.id))
+  );
+}
+
 const waitingWords = "Waiting for your answer";
 
 function CallBody({
@@ -217,6 +242,7 @@ function CallBody({
   disclosure: ToolDisclosureState;
   onToggle: ToggleToolDisclosure;
 }>) {
+  const quiet = retried(call, useContext(RetriedCallsContext));
   const fullId = `${call.id}:full`;
   const full = disclosureOpen(disclosure, fullId, false);
   const showAll = () => {
@@ -226,16 +252,13 @@ function CallBody({
     <div className="space-y-1.5 py-1.5 pr-2" data-parakeet-call-body>
       {call.error === undefined ? null : (
         <p
+          // A different key remounts it, so a screen reader announces the alert
+          // once, when a failure becomes the alarm.
+          key={quiet ? "quiet" : "alarm"}
           className={`not-prose m-0 break-words font-mono text-[11px] ${
-            call.recovered === true || call.superseded === true
-              ? "text-dim"
-              : "text-error"
+            quiet ? "text-dim" : "text-error"
           }`}
-          role={
-            call.recovered === true || call.superseded === true
-              ? undefined
-              : "alert"
-          }
+          role={quiet ? undefined : "alert"}
         >
           {call.error}
         </p>
@@ -283,7 +306,9 @@ function CallRow({
   claimsToolMedia?: ((item: ToolItem) => boolean) | undefined;
 }>) {
   // A failure the run went past with a later success stays folded: old news.
-  const defaultOpen = toolCallDefaultOpen(call) && call.superseded !== true;
+  const retriedCalls = useContext(RetriedCallsContext);
+  const quiet = retried(call, retriedCalls);
+  const defaultOpen = toolCallDefaultOpen(call) && !quiet;
   const open = disclosureOpen(disclosure, disclosureId, defaultOpen);
   const running = call.status === "running";
   const asking = useContext(AnswerWaitContext);
@@ -316,26 +341,15 @@ function CallRow({
             <span className="font-mono">{call.label}</span>
           </>
         }
-        tone={
-          call.status === "error" &&
-          call.recovered !== true &&
-          call.superseded !== true
-            ? "error"
-            : "neutral"
-        }
+        tone={call.status === "error" && !quiet ? "error" : "neutral"}
         trailing={
           <>
-            {call.recovered === true ? <span>recovered</span> : null}
-            {call.superseded === true ? <span>failed</span> : null}
+            {quiet ? <span>Retried</span> : null}
             {call.parked === true ? <span>Sent for approval</span> : null}
             {call.exitCode === undefined ? null : (
               <Badge
                 size="sm"
-                tone={
-                  call.status === "error" && call.recovered !== true
-                    ? "error"
-                    : "neutral"
-                }
+                tone={call.status === "error" && !quiet ? "error" : "neutral"}
               >
                 exit {String(call.exitCode)}
               </Badge>
@@ -352,7 +366,7 @@ function CallRow({
                     ? "result unavailable"
                     : call.status
               }
-              tone={statusTone(call.status, call.recovered === true)}
+              tone={statusTone(call.status, quiet)}
             />
           </>
         }
@@ -395,7 +409,14 @@ export const ToolGroup = memo(function ToolGroup({
   renderToolActions?: ((item: ToolItem) => ReactNode) | undefined;
   claimsToolMedia?: ((item: ToolItem) => boolean) | undefined;
 }>) {
-  const defaultOpen = toolGroupDefaultOpen(group);
+  const retriedCalls = useContext(RetriedCallsContext);
+  const alarm = group.calls.some(
+    (call) => call.status === "error" && !retried(call, retriedCalls),
+  );
+  // Open while it runs or cannot say, or when a failure is an alarm; a failure
+  // the Agent is retrying folds away.
+  const defaultOpen =
+    group.status === "running" || group.status === "unknown" || alarm;
   const open = disclosureOpen(disclosure, group.id, defaultOpen);
   const running = group.status === "running";
   const active = group.active;
@@ -437,43 +458,18 @@ export const ToolGroup = memo(function ToolGroup({
             </>
           ) : (
             <span className="text-base-content">
-              {group.summary} · {String(group.calls.length)}{" "}
+              {summarizeToolCalls(group.calls, (call) =>
+                retried(call, retriedCalls),
+              )}{" "}
+              · {String(group.calls.length)}{" "}
               {group.calls.length === 1 ? "call" : "calls"}
             </span>
           )
         }
         // Only a failure nobody got past paints the group; an old one is a status dot.
-        tone={
-          group.calls.some(
-            (call) =>
-              call.status === "error" &&
-              call.recovered !== true &&
-              call.superseded !== true,
-          )
-            ? "error"
-            : "neutral"
-        }
+        tone={alarm ? "error" : "neutral"}
         trailing={
           <>
-            {group.failedCount > 0 ? (
-              <span
-                className={
-                  group.calls.some(
-                    (call) =>
-                      call.status === "error" &&
-                      call.recovered !== true &&
-                      call.superseded !== true,
-                  )
-                    ? "text-error"
-                    : "text-dim"
-                }
-              >
-                {String(group.failedCount)} failed
-              </span>
-            ) : null}
-            {group.recoveredCount > 0 ? (
-              <span>{String(group.recoveredCount)} recovered</span>
-            ) : null}
             {group.calls.some((call) => call.parked === true) ? (
               <span>Sent for approval</span>
             ) : null}
@@ -489,7 +485,10 @@ export const ToolGroup = memo(function ToolGroup({
                     ? "result unavailable"
                     : group.status
               }
-              tone={statusTone(group.status)}
+              tone={statusTone(
+                group.status,
+                group.status === "error" && !alarm,
+              )}
             />
           </>
         }

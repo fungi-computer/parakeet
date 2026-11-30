@@ -1,5 +1,30 @@
 # @fungi.computer/parakeet
 
+## 0.19.12
+
+### Patch Changes
+
+- Changes since 0.19.11:
+
+  - fix(parakeet): name live progress after the running run, so a steer's
+    streaming reply is no new turn
+  - fix(parakeet): follow the Agent's run for a turn, and prove the history-cut
+    wiring
+  - fix(parakeet): only a delivered message ends a turn, and a cut history is no
+    alarm
+  - fix(parakeet): decide Retried per call, within its own turn, across groups
+  - fix(parakeet): count a retried failure as retried, not failed, in the group
+    summary
+  - fix(parakeet): show a failed tool call as Retried while the Agent is still
+    working
+
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar@0.31.0
+  - @fungi.computer/whistle@0.3.1
+  - @fungi.computer/shiitake@0.24.7
+  - @fungi.computer/knapsack@0.4.42
+
 ## 0.19.11
 
 ### Patch Changes

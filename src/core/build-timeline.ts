@@ -141,17 +141,24 @@ function toolItem(
   };
 }
 
-function progressItem(progress: SessionProgress): AssistantMessageItem {
+function progressItem(
+  progress: SessionProgress,
+  runCommandId: string | undefined,
+): AssistantMessageItem {
   const base: AssistantMessageItem = {
     id: progress.messageId,
     kind: "assistant_message",
     pending: true,
     text: `${progress.textTruncated ? "…" : ""}${progress.text}`,
   };
+  // Progress names no run of its own; the running queue entry does, so a reply
+  // streaming into a run in progress reads as that run's output.
+  const named =
+    runCommandId === undefined ? base : { ...base, commandId: runCommandId };
   return progress.thinking === ""
-    ? base
+    ? named
     : {
-        ...base,
+        ...named,
         thinking: `${progress.thinkingTruncated ? "…" : ""}${progress.thinking}`,
       };
 }
@@ -285,14 +292,17 @@ function projectAssistant(
   id: string,
   value: Extract<SessionMessage["value"], { role: "assistant" }>,
   author?: ParakeetAuthor,
+  commandId?: string,
 ): AssistantProjection {
   const blocks = collectAssistantBlocks(value);
   const message = assistantMessageItem(id, value, blocks);
+  // The work that produced these rows, so a turn can follow the Agent's run.
+  const named = <Item extends object>(item: Item): Item =>
+    commandId === undefined ? item : { ...item, commandId };
+  const tools = blocks.tools.map(named);
   return {
     items:
-      message === undefined
-        ? blocks.tools
-        : [{ ...message, author }, ...blocks.tools],
+      message === undefined ? tools : [named({ ...message, author }), ...tools],
     model: { model: value.model, provider: value.provider },
     usage: { cost: value.usage.cost.total, tokens: value.usage.totalTokens },
   };
@@ -404,6 +414,7 @@ export function buildDurableTimeline(
           message.id,
           value,
           authorOf(message.meta),
+          message.commandId ?? undefined,
         );
         model = assistant.model;
         tokens += assistant.usage.tokens;
@@ -533,6 +544,8 @@ export function buildTimelineTail(
   queued: readonly SessionPendingPrompt[],
   admissions: readonly LocalPromptAdmission[] = [],
   authorOf: ParakeetAuthorOf = noAuthor,
+  /** The command the owner is running now, when it is: live progress is its output. */
+  runCommandId?: string,
 ): readonly TimelineItem[] {
   const visibleProgress =
     progress === null ||
@@ -603,7 +616,9 @@ export function buildTimelineTail(
   // Group only unresolved input; settled history and live progress keep their
   // places. Filtering preserves the owner's order within each delivery group.
   return [
-    ...(visibleProgress === undefined ? [] : [progressItem(visibleProgress)]),
+    ...(visibleProgress === undefined
+      ? []
+      : [progressItem(visibleProgress, runCommandId)]),
     ...items.filter(
       (item) => item.status !== "failed" && item.delivery === "steer",
     ),
