@@ -1,4 +1,11 @@
 import { noAuthor, type ParakeetAuthorOf } from "./core/author-labels.js";
+import {
+  ConversationContext,
+  useConversationScope,
+  useStoreAtom,
+  useStoreSetter,
+  type ConversationScope,
+} from "./conversation-scope.js";
 import { nanoid } from "@fungi.computer/cairn";
 import { ShiitakeError } from "@fungi.computer/shiitake/client";
 import {
@@ -32,28 +39,13 @@ import {
   useQueryClient,
   type QueryClient,
 } from "@tanstack/react-query";
-import {
-  atom,
-  createStore,
-  type Atom,
-  type PrimitiveAtom,
-  type WritableAtom,
-} from "jotai/vanilla";
+import { atom, createStore, type Atom } from "jotai/vanilla";
 import {
   atomWithInfiniteQuery,
   atomWithMutation,
   atomWithQuery,
 } from "jotai-tanstack-query";
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-  useSyncExternalStore,
-  type ReactNode,
-} from "react";
+import { useEffect, useMemo, useRef, type ReactNode } from "react";
 
 import {
   buildDurableTimeline,
@@ -1703,26 +1695,7 @@ function createConversationAtoms(
   };
 }
 
-type ConversationAtoms = ReturnType<typeof createConversationAtoms>;
-type ConversationScope = Readonly<{
-  atoms: ConversationAtoms;
-  session: ParakeetSession;
-  store: ReturnType<typeof createStore>;
-  contributions: PrimitiveAtom<readonly ClientContribution[]>;
-  interactions: ParakeetInteractions;
-  /** One visibility policy shared by timeline rows and their fixed anchors. */
-  shown: (item: TimelineItem) => boolean;
-  /** The key settings a mounted view registered with `useParakeetKeySettings`. */
-  keySettings: { current: ParakeetToastAction | undefined };
-}>;
-const ConversationContext = createContext<ConversationScope | null>(null);
-
-function useConversationScope(): ConversationScope {
-  const scope = useContext(ConversationContext);
-  if (scope === null)
-    throw new Error("Parakeet hooks require a ParakeetProvider");
-  return scope;
-}
+export type ConversationAtoms = ReturnType<typeof createConversationAtoms>;
 
 /**
  * Register where this host lets a person add a key safely: its Model keys or
@@ -1740,26 +1713,6 @@ export function useParakeetKeySettings(
       if (keySettings.current === action) keySettings.current = undefined;
     };
   }, [keySettings, action]);
-}
-
-function useStoreAtom<Value>(atom: Atom<Value>): Value {
-  const { store } = useConversationScope();
-  const subscribe = useCallback(
-    (listener: () => void) => store.sub(atom, listener),
-    [atom, store],
-  );
-  const snapshot = useCallback(() => store.get(atom), [atom, store]);
-  return useSyncExternalStore(subscribe, snapshot, snapshot);
-}
-
-function useStoreSetter<Args extends unknown[], Result>(
-  atom: WritableAtom<unknown, Args, Result>,
-): (...args: Args) => Result {
-  const { store } = useConversationScope();
-  return useCallback(
-    (...args: Args) => store.set(atom, ...args),
-    [atom, store],
-  );
 }
 
 /** Own one renderer-neutral conversation scope over the existing query cache. */
@@ -1978,62 +1931,6 @@ export function useTimeline(): TimelineController {
       loadNewerHistory,
       loadOlderHistory,
       pinVisibleHistory,
-    ],
-  );
-}
-
-/** Read and mutate the current conversation draft and prompt. */
-export function useComposer(): ComposerController {
-  const { atoms } = useConversationScope();
-  const draft = useStoreAtom(atoms.draftAtom);
-  const images = useStoreAtom(atoms.draftImagesAtom);
-  const recallState = useStoreAtom(atoms.recallStateAtom);
-  const recall = useStoreSetter(atoms.recallAtom);
-  const failure = useStoreAtom(atoms.failureAtom);
-  const admissionError = useStoreAtom(atoms.admissionErrorAtom);
-  const setDraft = useStoreSetter(atoms.setDraftAtom);
-  const setImages = useStoreSetter(atoms.setImagesAtom);
-  const checkpointDraft = useStoreSetter(atoms.checkpointDraftAtom);
-  const send = useStoreSetter(atoms.sendAtom);
-  const submitCommand = useStoreSetter(atoms.submitCommandAtom);
-  const retry = useStoreSetter(atoms.retryAtom);
-  const retryLatest = useCallback(() => {
-    retry();
-  }, [retry]);
-  const dismissFailed = useStoreSetter(atoms.dismissFailedAtom);
-  const cancel = useStoreSetter(atoms.cancelAtom);
-  return useMemo(
-    () => ({
-      admissionError,
-      cancel,
-      checkpointDraft,
-      draft,
-      images,
-      recall,
-      recallState,
-      dismissFailed,
-      failure,
-      retry: retryLatest,
-      send,
-      setDraft,
-      setImages,
-      submitCommand,
-    }),
-    [
-      admissionError,
-      cancel,
-      checkpointDraft,
-      draft,
-      images,
-      recall,
-      recallState,
-      dismissFailed,
-      failure,
-      retryLatest,
-      send,
-      setDraft,
-      setImages,
-      submitCommand,
     ],
   );
 }

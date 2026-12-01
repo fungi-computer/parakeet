@@ -14,9 +14,9 @@ export { sanitizeDisplayText } from "./core/display-text.js";
 export { formatContextUsage, formatTokenCount } from "./core/format-context.js";
 export { formatWhen, oneLine } from "./core/picker-text.js";
 export { providerChoices } from "./provider-choices.js";
+export { useComposer } from "./composer.js";
 export {
   ParakeetProvider,
-  useComposer,
   useParakeetKeySettings,
   useClientContributions,
   useParakeetInteractions,

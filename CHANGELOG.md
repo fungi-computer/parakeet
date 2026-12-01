@@ -1,5 +1,14 @@
 # @fungi.computer/parakeet
 
+## 0.19.13
+
+### Patch Changes
+
+- Changes since 0.19.12:
+
+  - perf(parakeet): load the composer apart from the conversation so a chat
+    greets lighter
+
 ## 0.19.12
 
 ### Patch Changes

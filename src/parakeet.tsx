@@ -27,13 +27,13 @@ import {
 import {
   type ParakeetSessionViewState,
   ParakeetProvider,
-  useComposer,
   useParakeetKeySettings,
   useClientContributions,
   useDismissFailedPrompt,
   useStatus,
   useTimeline,
 } from "./conversation.js";
+import { useComposer } from "./composer.js";
 import {
   initialToolDisclosure,
   retriedCallsFor,

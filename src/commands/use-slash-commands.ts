@@ -13,8 +13,8 @@ import {
   useSyncExternalStore,
 } from "react";
 
+import { useComposer } from "../composer.js";
 import {
-  useComposer,
   useClientContributions,
   useExtensionSlots,
   useParakeetSession,

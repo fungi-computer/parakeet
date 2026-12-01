@@ -1252,6 +1252,20 @@ the terminal draws; the command, not the page, defines the steps.
 
 ---
 
+### useComposer()
+
+```ts
+function useComposer(): ComposerController;
+```
+
+Read and mutate the current conversation draft and prompt.
+
+#### Returns
+
+[`ComposerController`](#composercontroller)
+
+---
+
 ### useParakeetKeySettings()
 
 ```ts
@@ -1305,20 +1319,6 @@ Read stable history and replaceable live work.
 #### Returns
 
 [`TimelineController`](#timelinecontroller)
-
----
-
-### useComposer()
-
-```ts
-function useComposer(): ComposerController;
-```
-
-Read and mutate the current conversation draft and prompt.
-
-#### Returns
-
-[`ComposerController`](#composercontroller)
 
 ---
 
@@ -1451,7 +1451,7 @@ function visibleToolCalls(group, open): readonly Readonly<{
   activeVerb: string;
   label: string;
   paths: readonly string[];
-  status: "error" | "unknown" | "completed" | "running";
+  status: "error" | "unknown" | "running" | "completed";
   durationMs?: number;
   exitCode?: number;
   error?: string;
@@ -1498,7 +1498,7 @@ Even a folded group shows recent calls, rather than hiding all tool work.
 readonly `Readonly`\<\{ `id`: `string`; `kind`:
 [`ParakeetToolKind`](#parakeettoolkind); `name`: `string`; `verb`: `string`;
 `activeVerb`: `string`; `label`: `string`; `paths`: readonly `string`[];
-`status`: `"error"` \| `"unknown"` \| `"completed"` \| `"running"`;
+`status`: `"error"` \| `"unknown"` \| `"running"` \| `"completed"`;
 `durationMs?`: `number`; `exitCode?`: `number`; `error?`: `string`;
 `recovered?`: `boolean`; `superseded?`: `boolean`; `parked?`: `boolean`;
 `identity?`: `Readonly`\<\{ `name`: `string`; `avatar`: \{ `v`: `1`;

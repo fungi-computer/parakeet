@@ -2207,7 +2207,7 @@ function mergeTerminals(
   incoming,
 ): readonly Readonly<{
   commandId: string;
-  outcome: "completed" | "failed" | "cancelled" | "interrupted";
+  outcome: "failed" | "cancelled" | "completed" | "interrupted";
   sequence: number;
   diagnostic: string | null;
   meta?: Json;
@@ -2220,13 +2220,13 @@ Preserve the first terminal for each command, in observed order.
 
 | Parameter  | Type                                                                                                                                                                                                       |
 | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `current`  | readonly `Readonly`\<\{ `commandId`: `string`; `outcome`: `"completed"` \| `"failed"` \| `"cancelled"` \| `"interrupted"`; `sequence`: `number`; `diagnostic`: `string` \| `null`; `meta?`: `Json`; \}\>[] |
-| `incoming` | readonly `Readonly`\<\{ `commandId`: `string`; `outcome`: `"completed"` \| `"failed"` \| `"cancelled"` \| `"interrupted"`; `sequence`: `number`; `diagnostic`: `string` \| `null`; `meta?`: `Json`; \}\>[] |
+| `current`  | readonly `Readonly`\<\{ `commandId`: `string`; `outcome`: `"failed"` \| `"cancelled"` \| `"completed"` \| `"interrupted"`; `sequence`: `number`; `diagnostic`: `string` \| `null`; `meta?`: `Json`; \}\>[] |
+| `incoming` | readonly `Readonly`\<\{ `commandId`: `string`; `outcome`: `"failed"` \| `"cancelled"` \| `"completed"` \| `"interrupted"`; `sequence`: `number`; `diagnostic`: `string` \| `null`; `meta?`: `Json`; \}\>[] |
 
 #### Returns
 
-readonly `Readonly`\<\{ `commandId`: `string`; `outcome`: `"completed"` \|
-`"failed"` \| `"cancelled"` \| `"interrupted"`; `sequence`: `number`;
+readonly `Readonly`\<\{ `commandId`: `string`; `outcome`: `"failed"` \|
+`"cancelled"` \| `"completed"` \| `"interrupted"`; `sequence`: `number`;
 `diagnostic`: `string` \| `null`; `meta?`: `Json`; \}\>[]
 
 ---
@@ -2634,8 +2634,8 @@ function sessionStateLabel(
   | "idle"
   | "thinking"
   | "failed"
-  | "cancelling"
   | "streaming"
+  | "cancelling"
   | "running a tool"
   | "waiting on you";
 ```
@@ -2651,7 +2651,7 @@ Activity only: queued messages belong in the transcript, never in this label.
 
 #### Returns
 
-\| `"idle"` \| `"thinking"` \| `"failed"` \| `"cancelling"` \| `"streaming"` \|
+\| `"idle"` \| `"thinking"` \| `"failed"` \| `"streaming"` \| `"cancelling"` \|
 `"running a tool"` \| `"waiting on you"`
 
 ---
@@ -2691,7 +2691,7 @@ Shared tool status meaning, used by the browser and native presentations.
 
 | Parameter   | Type                                                     | Default value |
 | ----------- | -------------------------------------------------------- | ------------- |
-| `status`    | `"error"` \| `"unknown"` \| `"completed"` \| `"running"` | `undefined`   |
+| `status`    | `"error"` \| `"unknown"` \| `"running"` \| `"completed"` | `undefined`   |
 | `recovered` | `boolean`                                                | `false`       |
 
 #### Returns
@@ -3457,15 +3457,15 @@ Re-exports [formatTokenCount](index.md#formattokencount)
 
 ---
 
-### ParakeetProvider
-
-Re-exports [ParakeetProvider](index.md#parakeetprovider)
-
----
-
 ### useComposer
 
 Re-exports [useComposer](index.md#usecomposer)
+
+---
+
+### ParakeetProvider
+
+Re-exports [ParakeetProvider](index.md#parakeetprovider)
 
 ---
 
