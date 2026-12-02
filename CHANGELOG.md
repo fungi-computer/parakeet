@@ -1,5 +1,11 @@
 # @fungi.computer/parakeet
 
+## 0.20.1
+
+### Patch Changes
+
+- @fungi.computer/shiitake@0.24.14
+
 ## 0.20.0
 
 ### Minor Changes
