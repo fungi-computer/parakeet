@@ -1,4 +1,5 @@
 import { createRoot } from "react-dom/client";
+import { Toaster, showNotice } from "@fungi.computer/caps/components/toaster";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import * as Schema from "effect/Schema";
 import { defineClientEntry } from "@fungi.computer/shiitake/client-entry";
@@ -20,6 +21,22 @@ import {
 const host = document.querySelector<HTMLElement>("#root");
 if (host === null) throw new Error("question card fixture root is missing");
 
+const search = new URLSearchParams(globalThis.location.search);
+const approval = search.has("approval");
+const refusal = search.has("refused")
+  ? "The App or its permissions changed since this card was shown. Ask for a new card."
+  : undefined;
+const notices: string[] = [];
+Reflect.set(globalThis, "questionNotices", notices);
+const chosenLabel = approval
+  ? "Tourtois: Add a widget to your dashboard · M"
+  : "Explore together";
+const questionTitle = approval
+  ? "Approve this change?"
+  : "What brings you here?";
+const answers: Json[] = [];
+Reflect.set(globalThis, "questionAnswers", answers);
+
 // One ask, asked by one tool call. The client entry is the question
 // extension's shape: a card while the ask is open, and afterwards the person's
 // answer to that call in their own words.
@@ -35,7 +52,7 @@ const entry = defineClientEntry(
   {
     describeToolCall: (id, view) =>
       view.status === "running" && view.value === "answered" && id === callId
-        ? { text: "Explore together", own: true }
+        ? { text: chosenLabel, own: true }
         : undefined,
     contribute: (view) => ({
       chips: [],
@@ -45,8 +62,10 @@ const entry = defineClientEntry(
           : [
               {
                 id: "ask-1",
-                title: "What brings you here?",
-                detail: "Explore together · Plan a project",
+                title: questionTitle,
+                detail: approval
+                  ? "Tourtois: Add a widget to your dashboard · M · Skip"
+                  : "Explore together · Plan a project",
                 tone: "attention",
                 actions: [
                   {
@@ -78,25 +97,33 @@ const slots = (phase: Phase): SessionExtensionSlots => ({
   },
 });
 
+const decisionPrompt = {
+  type: "decision",
+  message: questionTitle,
+  options: [
+    {
+      value: chosenLabel,
+      label: chosenLabel,
+      description: approval
+        ? '{"basedOn":3,"gillId":"inbox","scope":"member","size":"M","surfaceId":"grove"}'
+        : "I will share my goal in my own words.",
+    },
+    {
+      value: approval ? "Skip" : "Plan a project",
+      label: approval ? "Skip" : "Plan a project",
+      description: approval
+        ? "Leave my dashboard as it is."
+        : "Start from something I want to build.",
+    },
+  ],
+  other: { label: "Other…", maxLength: 100 },
+};
+
 const decision: Json = {
   type: "prompt",
-  prompt: {
-    type: "decision",
-    message: "What brings you here?",
-    options: [
-      {
-        value: "Explore together",
-        label: "Explore together",
-        description: "I will share my goal in my own words.",
-      },
-      {
-        value: "Plan a project",
-        label: "Plan a project",
-        description: "Start from something I want to build.",
-      },
-    ],
-    other: { label: "Other…", maxLength: 100 },
-  },
+  prompt: approval
+    ? { ...decisionPrompt, submitOnSelect: true }
+    : decisionPrompt,
   next: {
     arguments: {
       stage: "decision",
@@ -136,7 +163,9 @@ const history = [
       content: [
         {
           type: "text" as const,
-          text: "First I would like to know what brings you here.",
+          text: approval
+            ? "You can add Inbox to your dashboard."
+            : "First I would like to know what brings you here.",
         },
         {
           type: "toolCall" as const,
@@ -159,7 +188,7 @@ const result = {
     role: "toolResult" as const,
     toolCallId: callId,
     toolName: "execute",
-    content: [{ type: "text" as const, text: "Explore together" }],
+    content: [{ type: "text" as const, text: chosenLabel }],
     isError: false,
     timestamp: 3,
   },
@@ -217,6 +246,8 @@ const session: ParakeetSession = {
     call: (_command: string, args: Json) => {
       const answered = isAnswer(args);
       if (answered) {
+        answers.push(args);
+        if (refusal !== undefined) return Promise.reject(new Error(refusal));
         push("answered", [result]);
         return Promise.resolve({
           type: "done",
@@ -233,6 +264,17 @@ const session: ParakeetSession = {
 
 createRoot(host).render(
   <QueryClientProvider client={new QueryClient()}>
-    <Parakeet session={session} clients={[entry]} />
+    <Parakeet
+      session={session}
+      clients={[entry]}
+      onToast={(notice) => {
+        notices.push(notice.message);
+        showNotice(
+          { message: notice.message, tone: notice.variant },
+          "question-proof",
+        );
+      }}
+    />
+    <Toaster id="question-proof" />
   </QueryClientProvider>,
 );

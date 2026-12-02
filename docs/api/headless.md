@@ -949,6 +949,7 @@ type DecisionView = Readonly<{
     focused: boolean;
     maxLength: number;
   }>;
+  submitOnSelect: boolean;
   multiple: boolean;
   phase: DecisionPhase;
   canSend: boolean;

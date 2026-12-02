@@ -205,7 +205,7 @@ export function DecisionPanel({
       <span className={row.destructive ? "text-error" : undefined}>
         {view.multiple ? row.caption : row.text}
       </span>
-      {row.description === undefined ? null : (
+      {row.description === undefined || view.submitOnSelect ? null : (
         <span className="text-sm opacity-70">{row.description}</span>
       )}
     </span>
@@ -226,13 +226,23 @@ export function DecisionPanel({
       className="parakeet-decision flex flex-col gap-xs p-sm"
       data-kind={view.kind}
       data-phase={view.phase}
+      data-submit-on-select={view.submitOnSelect || undefined}
       role="group"
     >
       <PromptHeader
         request={{
           message: view.title,
           summary: view.summary,
-          facts: view.facts,
+          facts: view.submitOnSelect
+            ? [
+                ...view.facts,
+                ...rows.flatMap((row) =>
+                  row.description === undefined
+                    ? []
+                    : [{ label: row.label, value: row.description }],
+                ),
+              ]
+            : view.facts,
           body: view.body,
           bodyLabel: view.bodyLabel,
           details: view.details.length === 0 ? undefined : view.details,
@@ -311,8 +321,11 @@ export function DecisionPanel({
                 _value: string | null,
                 row: DecisionRowView | null,
               ) => {
-                if (row !== null)
+                if (row !== null) {
                   dispatch({ type: "pick", number: row.index + 1 });
+                  if (view.submitOnSelect && row.kind === "option")
+                    dispatch({ type: "enter" });
+                }
               },
             })}
       />

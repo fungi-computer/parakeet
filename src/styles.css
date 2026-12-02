@@ -264,6 +264,28 @@
   background: transparent;
 }
 
+/* Single-tap choices keep their complete descriptions above compact actions. */
+.parakeet-decision[data-submit-on-select] .list-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+.parakeet-decision[data-submit-on-select] .list-row > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.parakeet-decision[data-submit-on-select] [role="option"] {
+  display: flex;
+  align-items: center;
+  height: 32px;
+  padding-block: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
 .parakeet-decision > [data-highlight],
 .parakeet-decision
   .parakeet-decision-list

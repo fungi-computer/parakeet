@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import { Buffer } from "node:buffer";
-import { readFile, mkdtemp, rm } from "node:fs/promises";
+import { readFile, mkdtemp, mkdir, rm } from "node:fs/promises";
 import { createServer } from "node:http";
-import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import process from "node:process";
 import { URL } from "node:url";
@@ -15,7 +14,9 @@ import { z } from "zod";
 // empty composer or nothing focused, and the person's answer must read as
 // their own message (D8). Real Chromium, at desktop and phone widths.
 const packageRoot = resolve(import.meta.dirname, "../..");
-const stateRoot = await mkdtemp(resolve(tmpdir(), "parakeet-question-card-"));
+const localState = resolve(packageRoot, "../../.botanical");
+await mkdir(localState, { recursive: true });
+const stateRoot = await mkdtemp(resolve(localState, "parakeet-question-card-"));
 const bundle = resolve(stateRoot, "question-card-entry.js");
 const files = new Map();
 let server;
@@ -282,6 +283,131 @@ try {
       await page.close();
     }
   }
+  // The approval-backed question uses this same production decision surface.
+  // Focus and mounting grant nothing; one deliberate tap submits once.
+  for (const width of [1440, 390])
+    for (const theme of ["light", "dark"]) {
+      const page = await browser.newPage({
+        viewport: { height: 900, width },
+        colorScheme: theme,
+      });
+      await page.goto(`http://127.0.0.1:${port}/?approval`, {
+        waitUntil: "load",
+      });
+      await page.evaluate((theme) => {
+        globalThis.document.documentElement.dataset.theme = theme;
+        globalThis.setAsking(true);
+      }, theme);
+      const card = page.getByRole("group", { name: /Agent question/u });
+      await card.waitFor();
+      assert.equal(
+        await page.evaluate(() => globalThis.questionAnswers.length),
+        0,
+      );
+      await page.keyboard.press("Enter");
+      assert.equal(
+        await page.evaluate(() => globalThis.questionAnswers.length),
+        0,
+      );
+      if (shotsDirectory)
+        await page.screenshot({
+          path: resolve(shotsDirectory, `approval-card-${width}-${theme}.png`),
+        });
+      const cardBox = await card.boundingBox();
+      const inputBox = await card
+        .locator(".list-row .break-words")
+        .first()
+        .boundingBox();
+      assert.ok(
+        cardBox !== null &&
+          inputBox !== null &&
+          inputBox.width >= cardBox.width * 0.8,
+        "the complete approval input has room to wrap across the card",
+      );
+      for (const row of await card.getByRole("option").all()) {
+        const box = await row.boundingBox();
+        assert.ok(
+          box !== null && box.height <= 32,
+          `approval row is at most 32px: ${box?.height}`,
+        );
+      }
+      await card
+        .getByRole("option")
+        .filter({ hasText: "Tourtois: Add a widget to your dashboard · M" })
+        .click();
+      await card.waitFor({ state: "detached" });
+      assert.equal(
+        await page.evaluate(() => globalThis.questionAnswers.length),
+        1,
+      );
+      await page.keyboard.press("Enter");
+      assert.equal(
+        await page.evaluate(() => globalThis.questionAnswers.length),
+        1,
+      );
+      if (shotsDirectory)
+        await page.screenshot({
+          path: resolve(
+            shotsDirectory,
+            `approval-answered-${width}-${theme}.png`,
+          ),
+        });
+      await page.close();
+      const refused = await browser.newPage({
+        viewport: { height: 900, width },
+        colorScheme: theme,
+      });
+      await refused.goto(`http://127.0.0.1:${port}/?approval&refused`, {
+        waitUntil: "load",
+      });
+      await refused.evaluate((theme) => {
+        globalThis.document.documentElement.dataset.theme = theme;
+        globalThis.setAsking(true);
+      }, theme);
+      const refusedCard = refused.getByRole("group", {
+        name: /Agent question/u,
+      });
+      await refusedCard
+        .getByRole("option")
+        .filter({ hasText: "Tourtois: Add a widget to your dashboard · M" })
+        .click();
+      const cause =
+        "The App or its permissions changed since this card was shown. Ask for a new card.";
+      await refused
+        .locator("[data-sonner-toast]")
+        .filter({ hasText: cause })
+        .waitFor();
+      await refused.waitForFunction(() => {
+        const toast = globalThis.document.querySelector("[data-sonner-toast]");
+        return (
+          toast !== null &&
+          globalThis.getComputedStyle(toast).opacity === "1" &&
+          toast.getBoundingClientRect().top >= 0
+        );
+      });
+      assert.equal(await refused.getByText(cause, { exact: true }).count(), 1);
+      assert.deepEqual(
+        await refused.evaluate(() => globalThis.questionNotices),
+        [cause],
+      );
+      assert.equal(
+        await refusedCard.getByText(cause, { exact: true }).count(),
+        0,
+        "refusal appears in its toast, not again in the card",
+      );
+      assert.equal(
+        await refused.evaluate(() => globalThis.questionAnswers.length),
+        1,
+      );
+      if (shotsDirectory)
+        await refused.screenshot({
+          path: resolve(
+            shotsDirectory,
+            `approval-refused-${width}-${theme}.png`,
+          ),
+        });
+      await refused.close();
+    }
   process.stdout.write(
     "a setup question takes the keys at once over an empty or unfocused composer, never over typing, and its answer reads as the person's own message at 1440/390px.\n",
   );

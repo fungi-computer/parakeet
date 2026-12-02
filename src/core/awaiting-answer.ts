@@ -467,6 +467,8 @@ export type DecisionView = Readonly<{
         maxLength: number;
       }>
     | undefined;
+  /** A deliberate single-option selection submits without a separate Send. */
+  submitOnSelect: boolean;
   /** More than one option may be picked. */
   multiple: boolean;
   /** What the person is doing now. */
@@ -615,6 +617,7 @@ export function decisionView(
             maxLength: prompt.other.maxLength,
           },
     multiple,
+    submitOnSelect: prompt.submitOnSelect === true && !multiple,
     phase: state.phase,
     canSend:
       !sending &&

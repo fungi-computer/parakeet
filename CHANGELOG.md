@@ -1,5 +1,23 @@
 # @fungi.computer/parakeet
 
+## 0.20.0
+
+### Minor Changes
+
+- Changes since 0.19.19:
+
+  - fix(approvals): give card details room on narrow screens
+  - feat(approvals): authorize exact member writes with a card tap
+
+### Patch Changes
+
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar@0.32.0
+  - @fungi.computer/whistle@0.4.0
+  - @fungi.computer/shiitake@0.24.13
+  - @fungi.computer/knapsack@0.4.45
+
 ## 0.19.19
 
 ### Patch Changes
