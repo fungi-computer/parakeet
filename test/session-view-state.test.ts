@@ -2,7 +2,7 @@ import type {
   SessionActivity,
   SessionProgress,
   SessionTerminal,
-} from "@fungi.computer/shiitake/client";
+} from "@fungi.computer/session-wire";
 import { expect, it } from "vitest";
 
 import {

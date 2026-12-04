@@ -1,9 +1,9 @@
-import type { SessionMessage } from "@fungi.computer/shiitake/client";
+import type { SessionMessage } from "@fungi.computer/session-wire";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import type { SessionFrame } from "@fungi.computer/shiitake/client";
+import type { SessionFrame } from "@fungi.computer/session-wire";
 import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";

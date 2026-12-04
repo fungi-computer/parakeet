@@ -24,7 +24,7 @@ import {
   type ForkCommand,
   type ForkedSession,
   type SessionCommand,
-} from "@fungi.computer/shiitake/client";
+} from "@fungi.computer/session-wire";
 import { embedStorage } from "./website-storage.js";
 
 const decodeJson = Schema.decodeUnknownOption(

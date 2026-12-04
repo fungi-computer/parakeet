@@ -12,7 +12,7 @@ import {
   type ToolCallView,
   type ToolKind,
 } from "./tool-view.js";
-import type { SessionToolOutput } from "@fungi.computer/shiitake/client";
+import type { SessionToolOutput } from "@fungi.computer/session-wire";
 
 /** Overlay only running calls; settled rows and their lazy result views stay shared. */
 export function overlayToolOutput(

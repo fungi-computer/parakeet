@@ -2,7 +2,7 @@ import type {
   AgentRunningWork,
   SessionCompactionTrigger,
   SessionSnapshot,
-} from "@fungi.computer/shiitake/client";
+} from "@fungi.computer/session-wire";
 import { boundedDiagnostic } from "@fungi.computer/bird-dog/effect";
 import stripAnsi from "strip-ansi";
 

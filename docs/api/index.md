@@ -816,7 +816,7 @@ Dispatch a typed command without inventing an admission result.
 ```ts
 type ParakeetSession = Readonly<
   Pick<
-    ShiitakeSession,
+    Session,
     "address" | "extension" | "read" | "watch" | "withdraw" | "latestPending"
   > &
     object
@@ -934,7 +934,7 @@ type ParakeetTimelineItem =
       id: string;
       kind: "compaction_divider";
       at: number;
-      tokensBefore: number;
+      tokensBefore: number | null;
       tokensAfter: number | null;
     }
   | {
@@ -964,7 +964,7 @@ Stable row grammar rendered by Parakeet's timeline.
   id: string;
   kind: "compaction_divider";
   at: number;
-  tokensBefore: number;
+  tokensBefore: number | null;
   tokensAfter: number | null;
 }
 ```
@@ -974,7 +974,7 @@ Stable row grammar rendered by Parakeet's timeline.
 | `id`           | `string`               | Stable rendered-item identity, from the durable compaction entry.    |
 | `kind`         | `"compaction_divider"` | Compaction-divider timeline discriminator.                           |
 | `at`           | `number`               | When the compaction ran, in milliseconds since the epoch.            |
-| `tokensBefore` | `number`               | Estimated context tokens the compaction started from.                |
+| `tokensBefore` | `number` \| `null`     | Estimated context tokens the compaction started from.                |
 | `tokensAfter`  | `number` \| `null`     | Estimated context tokens right after it; null for older compactions. |
 
 ---

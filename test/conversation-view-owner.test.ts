@@ -5,6 +5,8 @@ import { describe, expect, it, vi } from "vitest";
 import {
   createConversationView,
   type ConversationTarget,
+  type ConversationViewOptions,
+  ConversationCodeUnavailable,
 } from "../src/conversation-view.js";
 import type { OpeningServices } from "../src/conversation-opening.js";
 import type { ParakeetSession } from "../src/headless.js";
@@ -21,6 +23,7 @@ const b: ConversationTarget = { agentId: "agent", sessionId: "b" };
 function harness(options: {
   /** Hold a Session's prompt admission until released. */
   holdPrompt?: ReadonlySet<string>;
+  loadOpening?: ConversationViewOptions<ParakeetSession>["loadOpening"];
   navigate?: (target: ConversationTarget | null) => Promise<void>;
   shownRoute?: () => ConversationTarget | null;
 }) {
@@ -41,13 +44,15 @@ function harness(options: {
     read: () => Promise.resolve(sessionSnapshot()),
     watch: () => Promise.reject(new Error("no watch in this test")),
   });
+  const openAgent = vi.fn(() =>
+    Promise.resolve({
+      baseUrl: "https://agent.invalid",
+      fetch: () => Promise.reject(new Error("no network in this test")),
+      close: () => Promise.resolve(),
+    }),
+  );
   const services: OpeningServices<ParakeetSession> = {
-    openAgent: () =>
-      Promise.resolve({
-        baseUrl: "https://agent.invalid",
-        fetch: () => Promise.reject(new Error("no network in this test")),
-        close: () => Promise.resolve(),
-      }),
+    openAgent,
     createClient: () => {
       let opened = "";
       return {
@@ -71,6 +76,7 @@ function harness(options: {
     services,
     navigate: options.navigate,
     shownRoute: options.shownRoute,
+    loadOpening: options.loadOpening,
   });
   const shown = () => {
     const state = view.snapshot().state.view;
@@ -80,10 +86,28 @@ function harness(options: {
         ? `opening:${state.target.sessionId}`
         : "none";
   };
-  return { view, closed, releases, shown };
+  return { view, closed, releases, shown, openAgent };
 }
 
 describe("the conversation view owner", () => {
+  it("does not acquire an Agent for a choice cleared while the opener loads", async () => {
+    const { view, shown, openAgent } = harness({});
+    view.select(a);
+    view.leave(false);
+    await vi.dynamicImportSettled();
+    expect(shown()).toBe("none");
+    expect(openAgent).not.toHaveBeenCalled();
+    view.close();
+  });
+
+  it("does not acquire an Agent after the view closes during module loading", async () => {
+    const { view, openAgent } = harness({});
+    view.select(a);
+    view.close();
+    await vi.dynamicImportSettled();
+    expect(openAgent).not.toHaveBeenCalled();
+  });
+
   it("a person's Session beats Grove's own first one, however they arrive", async () => {
     const { view, shown } = harness({});
     const auto = view.create("auto");
@@ -156,4 +180,28 @@ describe("the conversation view owner", () => {
     view.observeRoute(null);
     expect(shown()).toBe("none");
   });
+});
+
+it("publishes one named opener download failure and leaves opening", async () => {
+  const cause = new TypeError(
+    "Failed to fetch dynamically imported module: https://example.test/opener.js",
+  );
+  const { view, shown, openAgent } = harness({
+    loadOpening: () => Promise.reject(cause),
+  });
+  const failures = new Set<unknown>();
+  const unsubscribe = view.subscribe(() => {
+    if (view.snapshot().error !== null) failures.add(view.snapshot().error);
+  });
+  view.select(a);
+  expect(shown()).toBe("opening:a");
+  await vi.waitFor(() => {
+    expect(shown()).toBe("none");
+  });
+  expect(failures.size).toBe(1);
+  expect(view.snapshot().error).toBeInstanceOf(ConversationCodeUnavailable);
+  expect(view.snapshot().error).toHaveProperty("cause", cause);
+  expect(openAgent).not.toHaveBeenCalled();
+  unsubscribe();
+  view.close();
 });

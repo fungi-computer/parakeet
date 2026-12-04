@@ -11,7 +11,7 @@ import {
   useTimeline,
 } from "../src/headless.js";
 import type { ParakeetSession } from "../src/session.js";
-import type { SessionFrame } from "@fungi.computer/shiitake/client";
+import type { SessionFrame } from "@fungi.computer/session-wire";
 import {
   accepted,
   commandHandler,

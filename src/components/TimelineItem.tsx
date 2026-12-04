@@ -300,9 +300,11 @@ export const TimelineItem = memo(function TimelineItem({
     case "compaction_divider":
       return (
         <div className="divider text-dim my-2 text-xs" role="separator">
-          {item.tokensAfter === null
-            ? "compacted · the agent’s memory starts below"
-            : `compacted ${formatTokenCount(item.tokensBefore)} → ${formatTokenCount(item.tokensAfter)}`}
+          {item.tokensBefore === null
+            ? "compacted"
+            : item.tokensAfter === null
+              ? "compacted · the agent’s memory starts below"
+              : `compacted ${formatTokenCount(item.tokensBefore)} → ${formatTokenCount(item.tokensAfter)}`}
         </div>
       );
     case "compaction_notice":

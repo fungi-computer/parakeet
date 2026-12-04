@@ -10,7 +10,7 @@ import type {
   SessionFrame,
   SessionMessage,
   SessionWatch,
-} from "@fungi.computer/shiitake/client";
+} from "@fungi.computer/session-wire";
 import {
   ParakeetProvider,
   useClientContributions,
@@ -28,7 +28,7 @@ import type {
   ParakeetToastAction,
   ComposerController,
 } from "../src/headless.js";
-import { ShiitakeError } from "@fungi.computer/shiitake/client";
+import { ShiitakeError } from "@fungi.computer/session-wire";
 import type { TimelineController } from "../src/conversation.js";
 import { ClientRows } from "../src/components/ClientRows.js";
 import { useState } from "react";

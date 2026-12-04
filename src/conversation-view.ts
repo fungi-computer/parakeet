@@ -1,10 +1,18 @@
 import type { AppRoot } from "@fungi.computer/agar";
 import type { QueryClient } from "@tanstack/react-query";
-import type { ShiitakeSession } from "@fungi.computer/shiitake/client";
+import type { Session as WireSession } from "@fungi.computer/session-wire";
 import {
+  ConversationCodeUnavailable,
+  loadConversationCode,
+} from "./conversation-code.js";
+export {
+  ConversationCodeUnavailable,
+  loadConversationCode,
+} from "./conversation-code.js";
+import type {
   createConversationOpeningOwner,
-  type OpenConversation,
-  type OpeningServices,
+  OpenConversation,
+  OpeningServices,
 } from "./conversation-opening.js";
 import type { ParakeetSession } from "./headless.js";
 
@@ -393,21 +401,24 @@ export function openingTarget(state: ViewState): ConversationTarget | null {
 
 /** What a host reads from the view, replaced as a whole on every change. */
 export type ConversationViewSnapshot<
-  Session extends ParakeetSession = ShiitakeSession,
+  Session extends ParakeetSession = WireSession,
 > = Readonly<{
   state: ViewState<OpenConversation<Session>>;
   /** Why the last opening failed, until the next one starts. */
-  error: string | null;
+  error: string | ConversationCodeUnavailable | null;
 }>;
 
 export type ConversationViewOptions<
-  Session extends ParakeetSession = ShiitakeSession,
+  Session extends ParakeetSession = WireSession,
 > = Readonly<{
   connection: Pick<AppRoot, "capabilities"> & {
     ui: Pick<AppRoot["ui"], "reportAgentSessionSelection">;
   };
   queryClient: QueryClient;
   services: OpeningServices<Session>;
+  /** Load the opening owner when the first conversation is selected. */
+  loadOpening?:
+    (() => Promise<typeof import("./conversation-opening.js")>) | undefined;
   /**
    * Mirror the view into a route. Resolves when the navigation has finished,
    * whether or not the router changed anything.
@@ -424,7 +435,7 @@ export type ConversationViewOptions<
  * selection of its own.
  */
 export function createConversationView<
-  Session extends ParakeetSession = ShiitakeSession,
+  Session extends ParakeetSession = WireSession,
 >(options: ConversationViewOptions<Session>) {
   type Conversation = OpenConversation<Session>;
   let snapshot: ConversationViewSnapshot<Session> = {
@@ -438,29 +449,65 @@ export function createConversationView<
     for (const listener of listeners) listener();
   };
 
-  const opener = createConversationOpeningOwner<Session>({
-    connection: options.connection,
-    queryClient: options.queryClient,
-    services: options.services,
-    onPending: () => undefined,
-    onConversation: (conversation) => {
-      if (conversation !== null) dispatch({ type: "opened", conversation });
-    },
-    onError: (message) => {
-      publish({ error: message });
-      if (message !== null) dispatch({ type: "open-failed" });
-    },
-  });
+  let opener:
+    ReturnType<typeof createConversationOpeningOwner<Session>> | undefined;
+  let openingVersion = 0;
+  const loadOpener = async () => {
+    const { createConversationOpeningOwner } = await loadConversationCode(
+      options.loadOpening ?? (() => import("./conversation-opening.js")),
+    );
+    if (closed) return undefined;
+    return (opener ??= createConversationOpeningOwner<Session>({
+      connection: options.connection,
+      queryClient: options.queryClient,
+      services: options.services,
+      onPending: () => undefined,
+      onConversation: (conversation) => {
+        if (conversation !== null) dispatch({ type: "opened", conversation });
+      },
+      onError: (message) => {
+        publish({ error: message });
+        if (message !== null) dispatch({ type: "open-failed" });
+      },
+    }));
+  };
 
   const run = (effect: ViewEffect) => {
-    if (effect.type === "open")
-      opener.select(
-        effect.target.agentId,
-        effect.target.sessionId,
-        effect.fromHost,
+    if (effect.type === "open") {
+      const version = ++openingVersion;
+      publish({ error: null });
+      if (opener !== undefined) {
+        opener.select(
+          effect.target.agentId,
+          effect.target.sessionId,
+          effect.fromHost,
+        );
+        return;
+      }
+      void loadOpener().then(
+        (loaded) => {
+          if (closed || version !== openingVersion) return;
+          loaded?.select(
+            effect.target.agentId,
+            effect.target.sessionId,
+            effect.fromHost,
+          );
+        },
+        (cause: unknown) => {
+          if (closed || version !== openingVersion) return;
+          publish({
+            error:
+              cause instanceof ConversationCodeUnavailable
+                ? cause
+                : new ConversationCodeUnavailable(cause),
+          });
+          dispatch({ type: "open-failed" });
+        },
       );
-    else if (effect.type === "clear") opener.clear();
-    else if (options.navigate !== undefined) {
+    } else if (effect.type === "clear") {
+      openingVersion += 1;
+      opener?.clear();
+    } else if (options.navigate !== undefined) {
       // The router emits no route change when it was already there or a newer
       // navigation replaced this one, so its settling is reported either way.
       const settled = () => {
@@ -508,7 +555,7 @@ export function createConversationView<
       if (closed) return;
       dispatch({ type: "reset" });
       closed = true;
-      opener.close();
+      opener?.close();
       listeners.clear();
     },
   };

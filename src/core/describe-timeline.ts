@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { SessionExtensionSlots } from "@fungi.computer/shiitake/client";
+import type { SessionExtensionSlots } from "@fungi.computer/session-wire";
 import type {
   ClientDescribedLineV1,
   ClientEntryV1,

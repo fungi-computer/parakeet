@@ -11,7 +11,7 @@ import type {
   SessionMessage,
   SessionPendingPrompt,
   SessionProgress,
-} from "@fungi.computer/shiitake/client";
+} from "@fungi.computer/session-wire";
 
 import type {
   AssistantMessageItem,
@@ -392,6 +392,9 @@ export function buildDurableTimeline(
     if (message.commandId !== null) commandIds.add(message.commandId);
     const firstItem = items.length;
     switch (value.role) {
+      case "system":
+        // Model context is retained on the wire, never displayed as a message.
+        break;
       case "user": {
         const commandId = message.commandId ?? message.id;
         const confirmed: UserMessageItem = {

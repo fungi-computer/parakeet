@@ -1,7 +1,7 @@
 import * as Schema from "effect/Schema";
 import { defineClientEntry } from "@fungi.computer/shiitake/client-entry";
-import { ExtensionId } from "@fungi.computer/shiitake/extensions";
-import type { SessionFrame } from "@fungi.computer/shiitake/client";
+import { ExtensionId } from "@fungi.computer/session-wire/extension-contract";
+import type { SessionFrame } from "@fungi.computer/session-wire";
 import type { ParakeetSession } from "../../src/session.js";
 import {
   commandHandler,

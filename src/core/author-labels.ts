@@ -1,4 +1,4 @@
-import type { SessionMessage } from "@fungi.computer/shiitake/client";
+import type { SessionMessage } from "@fungi.computer/session-wire";
 
 /** Who wrote a timeline line, as the host chose to show them. */
 export type ParakeetAuthor = Readonly<{

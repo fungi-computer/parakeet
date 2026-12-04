@@ -1,7 +1,7 @@
 import type {
   SessionMessage,
   SessionTerminal,
-} from "@fungi.computer/shiitake/client";
+} from "@fungi.computer/session-wire";
 import { describe, expect, it } from "vitest";
 import type { ModelFailure } from "@fungi.computer/mule";
 
@@ -1549,4 +1549,29 @@ it("names live progress after the run the owner is running now, so it reads as t
   });
   const [unnamed] = buildTimelineTail(buildDurableTimeline([]), progress, []);
   expect(unnamed).not.toHaveProperty("commandId");
+});
+
+it("retains an unknown pre-compaction count for the divider", () => {
+  const marker = {
+    ...compactionMarker("unknown-count", 2, 1_700),
+    tokensBefore: null,
+  };
+  const projection = buildDurableTimeline(messages, [marker]);
+  expect(
+    projection.items.find((item) => item.kind === "compaction_divider"),
+  ).toMatchObject({ tokensBefore: null, tokensAfter: 400 });
+});
+
+it("does not render model-facing system context as conversation text", () => {
+  const context: SessionMessage = {
+    id: "model-context",
+    sequence: 1,
+    commandId: null,
+    value: {
+      role: "system",
+      content: "Private model instructions",
+      timestamp: 1,
+    },
+  };
+  expect(buildDurableTimeline([context], []).items).toEqual([]);
 });

@@ -180,6 +180,7 @@
     "../gills",
     "../knapsack",
     "../mule",
+    "../session-wire",
     "../shiitake",
     "../sigils",
     "../sprite",

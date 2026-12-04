@@ -5,7 +5,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import type {
   SessionFrame,
   SessionPendingPrompt,
-} from "@fungi.computer/shiitake/client";
+} from "@fungi.computer/session-wire";
 import { createWhistle } from "@fungi.computer/whistle";
 
 import { Parakeet } from "../src/parakeet.js";

@@ -1,8 +1,8 @@
 import type {
   CancelResult,
   SessionPendingPrompt,
-  ShiitakeSession,
-} from "@fungi.computer/shiitake/client";
+  Session,
+} from "@fungi.computer/session-wire";
 
 /** Ephemeral composer reservation, never an admission journal or queue. */
 export type QueuedRecallState =
@@ -23,7 +23,7 @@ export type QueuedRecallOutcome =
 
 /** Composer boundary consumed by the queued-recall owner. */
 export type RecallComposer = Readonly<{
-  session: Pick<ShiitakeSession, "latestPending" | "cancel">;
+  session: Pick<Session, "latestPending" | "cancel">;
   recovery: SessionPendingPrompt | undefined;
   /** Commit in the existing Session draft journal before cancellation can start. */
   reserve: (prompt: SessionPendingPrompt) => void;

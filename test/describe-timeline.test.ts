@@ -1,7 +1,6 @@
 import { expect, it } from "vitest";
 import type { ClientEntryV1 } from "@fungi.computer/shiitake/client-entry";
-import { ExtensionId } from "@fungi.computer/shiitake/extensions";
-
+import { ExtensionId } from "@fungi.computer/session-wire/extension-contract";
 import { placeClientTimeline } from "../src/core/client-timeline.js";
 import { describeMessages } from "../src/core/describe-timeline.js";
 import type { TimelineItem, ToolGroupItem } from "../src/store/types.js";

@@ -3,7 +3,7 @@ import {
   createWhistle,
   type WhistleInteraction,
 } from "@fungi.computer/whistle";
-import type { ModelPreference } from "@fungi.computer/shiitake/model-preference";
+import { type ModelPreference } from "@fungi.computer/session-wire/model-preference";
 import { expect, it, vi } from "vitest";
 import type { ModelAccountContext } from "../src/account-commands.js";
 import { createParakeetInteractions } from "../src/commands/interactions.js";

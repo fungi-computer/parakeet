@@ -4,7 +4,7 @@ import type {
   SessionCommand,
   SessionFrame,
   SessionSnapshot,
-} from "@fungi.computer/shiitake/client";
+} from "@fungi.computer/session-wire";
 import type { ParakeetHostFacts } from "../src/host-facts.js";
 import { createWhistle, type WhistleRuntime } from "@fungi.computer/whistle";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";

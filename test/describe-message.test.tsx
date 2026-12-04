@@ -4,7 +4,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
 import { ParakeetProvider, useTimeline } from "../src/headless.js";
-import { ExtensionId } from "@fungi.computer/shiitake/extensions";
+import { ExtensionId } from "@fungi.computer/session-wire/extension-contract";
 import type { ClientEntryV1 } from "@fungi.computer/shiitake/client-entry";
 import {
   createParakeetInteractions,

@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import { createWhistle } from "@fungi.computer/whistle";
 import { createWhistleInteractionHost } from "@fungi.computer/whistle/interaction";
 import * as Schema from "effect/Schema";
-import type { Json } from "@fungi.computer/shiitake/extensions";
+import { type Json } from "@fungi.computer/session-wire/extensions";
 import { advertisedCommands } from "../src/commands/advertised.js";
 import { createParakeetInteractions } from "../src/commands/interactions.js";
 import type { ClientContribution } from "../src/core/client-contributions.js";

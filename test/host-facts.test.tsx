@@ -282,3 +282,24 @@ it("opens model settings for a tool limitation instead of retrying the same mode
   expect(chooseModel).toHaveBeenCalledOnce();
   expect(retry).not.toHaveBeenCalled();
 });
+
+it.each([null, 400])(
+  "shows plain compacted when the engine does not count the earlier context (%s after)",
+  (tokensAfter) => {
+    const container = render(
+      {},
+      <TimelineItem
+        item={{
+          id: "unknown-count",
+          kind: "compaction_divider",
+          at: 1,
+          tokensBefore: null,
+          tokensAfter,
+        }}
+      />,
+    );
+    expect(container.querySelector('[role="separator"]')?.textContent).toBe(
+      "compacted",
+    );
+  },
+);

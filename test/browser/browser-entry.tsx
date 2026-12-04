@@ -7,7 +7,7 @@ import {
   type SessionFrame,
   type SessionSnapshot,
   type SessionWatch,
-} from "@fungi.computer/shiitake/client";
+} from "@fungi.computer/session-wire";
 import { z } from "zod";
 import type { ParakeetSession } from "../../src/session.js";
 

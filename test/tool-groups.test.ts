@@ -1,4 +1,4 @@
-import type { SessionMessage } from "@fungi.computer/shiitake/client";
+import type { SessionMessage } from "@fungi.computer/session-wire";
 import { expect, it } from "vitest";
 import {
   idleActivity,

@@ -9,7 +9,7 @@ import {
   noExtension,
   sessionSnapshot,
 } from "./fixtures/session.fixture.js";
-import type { SessionFrame } from "@fungi.computer/shiitake/client";
+import type { SessionFrame } from "@fungi.computer/session-wire";
 import { createWhistle } from "@fungi.computer/whistle";
 
 Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", {

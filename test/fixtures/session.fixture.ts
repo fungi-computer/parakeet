@@ -20,15 +20,15 @@ import {
   type SessionProgress,
   type SessionSnapshot,
   type SessionTerminal,
-  type ShiitakeSession,
-} from "@fungi.computer/shiitake/client";
+  type Session,
+} from "@fungi.computer/session-wire";
 import type {
   ParakeetSessionCommand,
   ParakeetPromptResult,
 } from "../../src/session.js";
-import type { Json } from "@fungi.computer/shiitake/extensions";
+import { type Json } from "@fungi.computer/session-wire/extensions";
 import { defineClientEntry } from "@fungi.computer/shiitake/client-entry";
-import { ExtensionId } from "@fungi.computer/shiitake/extensions";
+import { ExtensionId } from "@fungi.computer/session-wire/extension-contract";
 import * as Schema from "effect/Schema";
 
 /** The scenario words fixtures use to say what a Session is doing. */
@@ -343,7 +343,7 @@ export function goalSlots(goal: FixtureGoal | null): SessionExtensionSlots {
 }
 
 /** A Session with no rostered extensions. */
-export const noExtension: ShiitakeSession["extension"] = () => ({
+export const noExtension: Session["extension"] = () => ({
   call: () => Promise.reject(new Error("No extension in this fixture")),
 });
 
@@ -352,7 +352,7 @@ export function extensionCalls(
   handlers: Readonly<
     Record<string, Readonly<Record<string, (input: Json) => Promise<Json>>>>
   >,
-): ShiitakeSession["extension"] {
+): Session["extension"] {
   return (extensionId) => ({
     call: (command, input) => {
       const handler = handlers[extensionId]?.[command];

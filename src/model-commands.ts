@@ -1,8 +1,9 @@
+import { modelPreferenceJsonSchema } from "@fungi.computer/shiitake/model-preference";
 import {
-  modelPreferenceJsonSchema,
   parseModelPreference,
   type ModelPreference,
-} from "@fungi.computer/shiitake/model-preference";
+} from "@fungi.computer/session-wire/model-preference";
+
 import type { AgentModelList } from "@fungi.computer/shiitake/model-list";
 import {
   WhistleActionError,

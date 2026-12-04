@@ -1,5 +1,5 @@
 import * as Schema from "effect/Schema";
-import type { SessionExtensionSlots } from "@fungi.computer/shiitake/client";
+import type { SessionExtensionSlots } from "@fungi.computer/session-wire";
 import type {
   WhistleContributionLease,
   WhistleInteraction,

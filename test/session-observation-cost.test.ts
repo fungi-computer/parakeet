@@ -1,6 +1,6 @@
 import { CancelledError, QueryClient } from "@tanstack/react-query";
 import { expect, it, vi } from "vitest";
-import type { SessionFrame } from "@fungi.computer/shiitake/client";
+import type { SessionFrame } from "@fungi.computer/session-wire";
 import type { ParakeetSession } from "../src/session.js";
 import { sessionQueryOptions } from "../src/core/session-query.js";
 import * as projection from "../src/core/session-projection.js";

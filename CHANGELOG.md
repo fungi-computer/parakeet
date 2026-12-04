@@ -1,5 +1,34 @@
 # @fungi.computer/parakeet
 
+## 0.21.0
+
+### Minor Changes
+
+- Changes since 0.20.1:
+
+  - fix(journey): discover groups before relying on count metadata
+  - fix(journey): expand tool groups before collecting failed scripts
+  - fix(deployment): capture real parakeet failed code rows
+  - fix(session-wire): remove shiitake wire re-exports
+  - feat(session-wire): extract the neutral session transport
+  - fix(grove): recover lazy code failures and bind setup to its session
+  - fix(parakeet): report client load failures before remote cleanup settles
+  - perf(grove): show setup choices before loading the conversation client
+
+### Patch Changes
+
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar@0.33.0
+  - @fungi.computer/caps@0.15.1
+  - @fungi.computer/mule@0.4.2
+  - @fungi.computer/session-wire@0.0.1
+  - @fungi.computer/shiitake@0.25.0
+  - @fungi.computer/knapsack@0.4.46
+
 ## 0.20.1
 
 ### Patch Changes

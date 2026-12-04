@@ -1,4 +1,4 @@
-import type { SessionContext } from "@fungi.computer/shiitake/client";
+import type { SessionContext } from "@fungi.computer/session-wire";
 
 /**
  * One token count, compacted for a narrow readout, e.g. `182000` to `182K`.

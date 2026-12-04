@@ -1,4 +1,4 @@
-import type { PromptDelivery } from "@fungi.computer/shiitake/client";
+import type { PromptDelivery } from "@fungi.computer/session-wire";
 import type {
   WhistleExecutionOrigin,
   WhistleExecutionOutcome,

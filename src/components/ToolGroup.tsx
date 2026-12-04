@@ -438,7 +438,10 @@ export const ToolGroup = memo(function ToolGroup({
       </div>
     );
   return (
-    <div>
+    <div
+      data-parakeet-group={group.id}
+      data-parakeet-call-count={group.calls.length}
+    >
       <Disclosure
         className="[&>.caps-disclosure-panel]:hidden"
         leading={<Sigil name="list" size={16} />}

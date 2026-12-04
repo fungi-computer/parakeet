@@ -7,7 +7,7 @@ import {
   type ConversationScope,
 } from "./conversation-scope.js";
 import { nanoid } from "@fungi.computer/cairn";
-import { ShiitakeError } from "@fungi.computer/shiitake/client";
+import { ShiitakeError } from "@fungi.computer/session-wire";
 import {
   type PromptDelivery,
   type PromptCommand,
@@ -20,7 +20,7 @@ import {
   type SessionMessage,
   type SessionPendingPrompts,
   type SessionSnapshot,
-} from "@fungi.computer/shiitake/client";
+} from "@fungi.computer/session-wire";
 import type { ClientEntryV1 } from "@fungi.computer/shiitake/client-entry";
 import { describeMessages } from "./core/describe-timeline.js";
 import {

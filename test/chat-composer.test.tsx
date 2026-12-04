@@ -29,7 +29,7 @@ function renderComposer(
   draft = "Inspect it",
   model?: import("../src/components/ChatComposer.js").ChatComposerModel,
   usage?: import("../src/components/ChatComposer.js").ChatComposerUsage,
-  context?: import("@fungi.computer/shiitake/client").SessionContext,
+  context?: import("@fungi.computer/session-wire").SessionContext,
 ) {
   const container = document.createElement("div");
   const root = createRoot(container);

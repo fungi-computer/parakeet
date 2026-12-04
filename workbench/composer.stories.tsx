@@ -1,7 +1,7 @@
 import type { Story, StoryDefault } from "@ladle/react";
 import { awaitingFixtures } from "@fungi.computer/parakeet-testing";
 import { createWhistleInteractionHost } from "@fungi.computer/whistle/interaction";
-import type { PromptCommand } from "@fungi.computer/shiitake/client";
+import type { PromptCommand } from "@fungi.computer/session-wire";
 import { useMemo, useRef, useState } from "react";
 
 import type { SlashCommandController } from "../src/commands/use-slash-commands.js";

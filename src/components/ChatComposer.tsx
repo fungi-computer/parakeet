@@ -32,7 +32,7 @@ import { Textarea } from "@fungi.computer/caps/components/textarea";
 import type {
   PromptDelivery,
   SessionContext,
-} from "@fungi.computer/shiitake/client";
+} from "@fungi.computer/session-wire";
 import { formatHints } from "../commands/hints.js";
 import type { SlashCommandController } from "../commands/use-slash-commands.js";
 import type {

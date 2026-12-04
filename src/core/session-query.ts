@@ -2,7 +2,7 @@ import type {
   SessionFrame,
   SessionSnapshot,
   PromptCommand,
-} from "@fungi.computer/shiitake/client";
+} from "@fungi.computer/session-wire";
 import {
   experimental_streamedQuery,
   infiniteQueryOptions,
@@ -15,7 +15,7 @@ import type { ParakeetSession } from "../session.js";
 import { applySessionFrame } from "./session-projection.js";
 import { reportFailure } from "../lib/failure.js";
 import * as Stream from "effect/Stream";
-import { sessionSilenceDeadlineMs } from "@fungi.computer/shiitake/client";
+import { sessionSilenceDeadlineMs } from "@fungi.computer/session-wire";
 
 type SessionObservation =
   | Readonly<{ kind: "opening" }>

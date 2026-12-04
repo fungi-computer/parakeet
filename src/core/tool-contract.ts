@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { SessionMessage } from "@fungi.computer/shiitake/client";
+import type { SessionMessage } from "@fungi.computer/session-wire";
 
 /** Exact JSON argument object carried by a Pi tool call into Parakeet. */
 export const ToolArgumentsSchema = z.record(z.string(), z.json());

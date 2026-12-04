@@ -5,11 +5,12 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { expect, it, vi } from "vitest";
 import * as Schema from "effect/Schema";
 import { defineClientEntry } from "@fungi.computer/shiitake/client-entry";
-import { ExtensionId, type Json } from "@fungi.computer/shiitake/extensions";
+import { ExtensionId } from "@fungi.computer/session-wire/extension-contract";
+import { type Json } from "@fungi.computer/session-wire/extensions";
 import type {
   SessionFrame,
   SessionExtensionSlots,
-} from "@fungi.computer/shiitake/client";
+} from "@fungi.computer/session-wire";
 import { Parakeet } from "../src/parakeet.js";
 import type { ParakeetSession } from "../src/session.js";
 import {

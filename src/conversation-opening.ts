@@ -1,3 +1,4 @@
+import { ConversationCodeUnavailable } from "./conversation-code.js";
 import { failureMessage } from "@fungi.computer/agar/errors";
 import type { AppRoot } from "@fungi.computer/agar";
 import { openAppAgent } from "@fungi.computer/agar/agents";
@@ -5,7 +6,7 @@ import { seedSessionQuery, type ParakeetSession } from "./headless.js";
 import type { ParakeetPromptResult } from "./session.js";
 import type { QueryClient } from "@tanstack/react-query";
 import {
-  createShiitakeClient,
+  createSessionClient,
   type AbortCommand,
   type BranchCommand,
   type CancelCommand,
@@ -17,23 +18,22 @@ import {
   type PromptCommand,
   type SessionCommand,
   type TitleCommand,
-  type ShiitakeAgent,
-  type ShiitakeEventSourceConstructor,
-  type ShiitakeSession,
-} from "@fungi.computer/shiitake/client";
-import { ShiitakeError } from "@fungi.computer/shiitake/client";
+  type SessionAgent,
+  type SessionEventSourceConstructor,
+  type Session as WireSession,
+} from "@fungi.computer/session-wire";
+import { ShiitakeError } from "@fungi.computer/session-wire";
 import {
   EventSource as EventSourceImplementation,
   type EventSourceFetchInit,
 } from "eventsource";
 
-export type OpenConversation<
-  Session extends ParakeetSession = ShiitakeSession,
-> = Readonly<{
-  agentId: string;
-  sessionId: string;
-  session: Session;
-}>;
+export type OpenConversation<Session extends ParakeetSession = WireSession> =
+  Readonly<{
+    agentId: string;
+    sessionId: string;
+    session: Session;
+  }>;
 
 export type PendingSelection = Readonly<{
   agentId: string;
@@ -41,32 +41,32 @@ export type PendingSelection = Readonly<{
 }>;
 
 export type InboxClient = Pick<
-  ShiitakeAgent,
+  SessionAgent,
   "createSession" | "deleteSession" | "session" | "close"
 >;
 type Opening = PendingSelection & { close: () => void };
 
 /** What the opening owner needs of a client: one addressable Session, closable. */
-export type OpeningClient<Session extends ParakeetSession = ShiitakeSession> =
+export type OpeningClient<Session extends ParakeetSession = WireSession> =
   Readonly<{
     session: (sessionId: string) => Session;
     close: () => Promise<void>;
   }>;
 
 /** The owner's own view of its services; a full {@link Services} satisfies it. */
-export type OpeningServices<Session extends ParakeetSession = ShiitakeSession> =
+export type OpeningServices<Session extends ParakeetSession = WireSession> =
   Readonly<{
     openAgent: typeof openAppAgent;
     createClient: (
-      options: Parameters<typeof createShiitakeClient>[0],
-    ) => OpeningClient<Session>;
+      options: Parameters<typeof createSessionClient>[0],
+    ) => OpeningClient<Session> | Promise<OpeningClient<Session>>;
   }>;
 
 export type Services = Readonly<{
   openAgent: typeof openAppAgent;
   createClient: (
-    options: Parameters<typeof createShiitakeClient>[0],
-  ) => InboxClient;
+    options: Parameters<typeof createSessionClient>[0],
+  ) => InboxClient | Promise<InboxClient>;
 }>;
 
 /** How long a closing conversation waits for its sends to settle. */
@@ -180,7 +180,7 @@ function prepareConversation(
 
 export function eventSourceFor(
   fetcher: typeof globalThis.fetch,
-): ShiitakeEventSourceConstructor {
+): SessionEventSourceConstructor {
   return class HostEventSource {
     readonly #source: InstanceType<typeof EventSourceImplementation>;
 
@@ -211,7 +211,7 @@ export function eventSourceFor(
 
 /** Owns the selected conversation's Agent, client and Parakeet query lifetimes. */
 export function createConversationOpeningOwner<
-  Session extends ParakeetSession = ShiitakeSession,
+  Session extends ParakeetSession = WireSession,
 >(
   options: Readonly<{
     connection: Pick<AppRoot, "capabilities"> & {
@@ -221,7 +221,7 @@ export function createConversationOpeningOwner<
     services: OpeningServices<Session>;
     onPending: (selection: PendingSelection | null) => void;
     onConversation: (conversation: OpenConversation<Session> | null) => void;
-    onError: (message: string | null) => void;
+    onError: (message: string | ConversationCodeUnavailable | null) => void;
     /** Only the primary conversation is the selection the host shell sees. */
     reportsSelection?: boolean;
   }>,
@@ -272,11 +272,22 @@ export function createConversationOpeningOwner<
           await transport.close();
           return;
         }
-        const client = services.createClient({
-          baseUrl: transport.baseUrl,
-          eventSource: eventSourceFor(transport.fetch),
-          fetch: transport.fetch,
-        });
+        let client: OpeningClient<Session>;
+        try {
+          client = await services.createClient({
+            baseUrl: transport.baseUrl,
+            eventSource: eventSourceFor(transport.fetch),
+            fetch: transport.fetch,
+          });
+        } catch (cause) {
+          // Report the loading failure even if remote capability disposal waits.
+          void Promise.allSettled([transport.close()]);
+          throw cause;
+        }
+        if (!isCurrent(opening)) {
+          await Promise.allSettled([client.close(), transport.close()]);
+          return;
+        }
         const tracking = trackSends(client.session(sessionId));
         const session = tracking.session;
         const observation = prepareConversation(queryClient, session);
@@ -313,15 +324,17 @@ export function createConversationOpeningOwner<
           pending = null;
           options.onPending(null);
           options.onError(
-            `${failureMessage("Could not open this Session", cause)} ${
-              current
-                ? fromOpenRequest
-                  ? "The current conversation remains open."
-                  : "The previous conversation remains open."
-                : fromOpenRequest
-                  ? "Choose another Session from the list."
-                  : "Try opening it again."
-            }`,
+            cause instanceof ConversationCodeUnavailable
+              ? cause
+              : `${failureMessage("Could not open this Session", cause)} ${
+                  current
+                    ? fromOpenRequest
+                      ? "The current conversation remains open."
+                      : "The previous conversation remains open."
+                    : fromOpenRequest
+                      ? "Choose another Session from the list."
+                      : "Try opening it again."
+                }`,
           );
         }
       }

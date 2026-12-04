@@ -9,7 +9,7 @@ import {
   toggleDisclosure,
 } from "../src/core/tool-groups.js";
 import type { ParakeetSession } from "../src/session.js";
-import type { SessionFrame } from "@fungi.computer/shiitake/client";
+import type { SessionFrame } from "@fungi.computer/session-wire";
 
 Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", {
   configurable: true,

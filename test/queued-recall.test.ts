@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import type {
   CancelResult,
   SessionPendingPrompt,
-} from "@fungi.computer/shiitake/client";
+} from "@fungi.computer/session-wire";
 import {
   createQueuedRecall,
   type QueuedRecallState,

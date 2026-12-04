@@ -8,8 +8,8 @@ import type {
   SessionProgress,
   SessionSnapshot,
   SessionTerminal,
-} from "@fungi.computer/shiitake/client";
-import { appendSessionProgress } from "@fungi.computer/shiitake/client";
+} from "@fungi.computer/session-wire";
+import { appendSessionProgress } from "@fungi.computer/session-wire";
 
 import { sameRunningWork } from "./session-view-state.js";
 

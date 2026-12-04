@@ -2,8 +2,8 @@ import { parsePromptAnswer } from "@fungi.computer/whistle/wire";
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
-import { ShiitakeError } from "@fungi.computer/shiitake";
-import type { SessionMessage } from "@fungi.computer/shiitake/client";
+import { ShiitakeError } from "@fungi.computer/session-wire";
+import type { SessionMessage } from "@fungi.computer/session-wire";
 import {
   createWhistle,
   type WhistleInteraction,

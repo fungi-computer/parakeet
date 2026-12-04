@@ -55,21 +55,28 @@ function fakeSession(sessionId: string, failRead: boolean): ParakeetSession {
   };
 }
 
-function setup(failing: ReadonlySet<string>, reportsSelection = false) {
+function setup(
+  failing: ReadonlySet<string>,
+  reportsSelection = false,
+  createClient?: OpeningServices<ParakeetSession>["createClient"],
+) {
   const openSession = vi.fn((sessionId: string) =>
     fakeSession(sessionId, failing.has(sessionId)),
   );
+  const closeTransport = vi.fn(() => Promise.resolve());
   const services: OpeningServices<ParakeetSession> = {
     openAgent: () =>
       Promise.resolve({
         baseUrl: "https://agent.invalid",
         fetch: () => Promise.reject(new Error("no network in this test")),
-        close: () => Promise.resolve(),
+        close: closeTransport,
       }),
-    createClient: () => ({
-      session: openSession,
-      close: () => Promise.resolve(),
-    }),
+    createClient:
+      createClient ??
+      (() => ({
+        session: openSession,
+        close: () => Promise.resolve(),
+      })),
   };
   const events: string[] = [];
   let open: OpenConversation<ParakeetSession> | null = null;
@@ -97,7 +104,7 @@ function setup(failing: ReadonlySet<string>, reportsSelection = false) {
       events.push(`open:${conversation?.sessionId ?? "none"}`);
     },
     onError: (message) => {
-      error = message;
+      error = message instanceof Error ? message.message : message;
     },
   });
   return {
@@ -105,11 +112,66 @@ function setup(failing: ReadonlySet<string>, reportsSelection = false) {
     events,
     reportAgentSessionSelection,
     openSession,
+    closeTransport,
     state: () => ({ open, error, pending }),
   };
 }
 
 describe("conversation opening owner", () => {
+  it("closes a client that finishes loading after its view closes", async () => {
+    let release!: (
+      client: Awaited<
+        ReturnType<OpeningServices<ParakeetSession>["createClient"]>
+      >,
+    ) => void;
+    const ready = new Promise<
+      Awaited<ReturnType<OpeningServices<ParakeetSession>["createClient"]>>
+    >((resolve) => {
+      release = resolve;
+    });
+    const createClient = vi.fn(() => ready);
+    const client = {
+      session: vi.fn((id: string) => fakeSession(id, false)),
+      close: vi.fn(() => Promise.resolve()),
+    };
+    const harness = setup(new Set(), false, createClient);
+    harness.owner.select("agent", "session");
+    await vi.waitFor(() => {
+      expect(createClient).toHaveBeenCalledOnce();
+    });
+    harness.owner.close();
+    release(client);
+    await vi.waitFor(() => {
+      expect(client.close).toHaveBeenCalledOnce();
+    });
+    expect(harness.closeTransport).toHaveBeenCalledOnce();
+    expect(client.session).not.toHaveBeenCalled();
+  });
+
+  it("releases the Agent transport when the client cannot load", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const harness = setup(new Set(), false, () =>
+      Promise.reject(new Error("client module unavailable")),
+    );
+    let finishClose!: () => void;
+    const closing = new Promise<void>((resolve) => {
+      finishClose = resolve;
+    });
+    harness.closeTransport.mockReturnValueOnce(closing);
+    try {
+      harness.owner.select("agent", "session");
+      await vi.waitFor(() => {
+        expect(harness.state().error).toContain("client module unavailable");
+      });
+      expect(harness.closeTransport).toHaveBeenCalledOnce();
+    } finally {
+      finishClose();
+      await closing;
+      harness.owner.close();
+      log.mockRestore();
+    }
+  });
+
   it("does not report a replaced opening when its baseline arrives late", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
     let completeBaseline!: (

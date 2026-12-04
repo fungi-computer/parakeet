@@ -1,5 +1,5 @@
 import type {
-  ShiitakeSession,
+  Session,
   Accepted,
   CancelResult,
   ForkedSession,
@@ -12,7 +12,7 @@ import type {
   TitleCommand,
   ForkCommand,
   SessionCommand,
-} from "@fungi.computer/shiitake/client";
+} from "@fungi.computer/session-wire";
 
 /** A prompt may be recorded for a human without admitting Agent work. */
 export type ParakeetPromptResult =
@@ -43,7 +43,7 @@ export type ParakeetSessionCommand = {
 /** The exact Shiitake operations consumed by the retained conversation UI. */
 export type ParakeetSession = Readonly<
   Pick<
-    ShiitakeSession,
+    Session,
     "address" | "extension" | "read" | "watch" | "withdraw" | "latestPending"
   > & {
     /** Submit commands through this Session's admitted owner boundary. */

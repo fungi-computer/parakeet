@@ -5,7 +5,7 @@ import type {
   PromptCommand,
   SessionCompactionTrigger,
   SessionMessage,
-} from "@fungi.computer/shiitake/client";
+} from "@fungi.computer/session-wire";
 
 import type { ToolArguments } from "../core/tool-contract.js";
 import type { ToolCallView } from "../core/tool-view.js";
@@ -182,7 +182,7 @@ export type CompactionDividerItem = Readonly<{
   /** When the compaction ran, in milliseconds since the epoch. */
   at: number;
   /** Estimated context tokens the compaction started from. */
-  tokensBefore: number;
+  tokensBefore: number | null;
   /** Estimated context tokens right after it; null for older compactions. */
   tokensAfter: number | null;
 }>;

@@ -14,11 +14,11 @@ import {
   type ParakeetDraftIdentity,
 } from "../src/headless.js";
 import type { ParakeetSession } from "../src/session.js";
-import type { SessionFrame } from "@fungi.computer/shiitake/client";
+import type { SessionFrame } from "@fungi.computer/session-wire";
 import {
-  createShiitakeClient,
+  createSessionClient,
   type WithdrawResult,
-} from "@fungi.computer/shiitake/client";
+} from "@fungi.computer/session-wire";
 import {
   commandHandler,
   noExtension,
@@ -338,10 +338,10 @@ const identity: ParakeetDraftIdentity = {
 };
 // The same public producer as Local: version replacement changes both port and
 // serviceId, but neither belongs to the durable owner pair.
-const oldAddress = createShiitakeClient({
+const oldAddress = createSessionClient({
   baseUrl: "http://127.0.0.1:40123/service/old/agents/durable-agent",
 }).session(identity.sessionId).address;
-const replacementAddress = createShiitakeClient({
+const replacementAddress = createSessionClient({
   baseUrl: "http://127.0.0.1:40124/service/replacement/agents/durable-agent",
 }).session(identity.sessionId).address;
 
@@ -484,7 +484,7 @@ it("restores the owner-scoped draft across changed service addresses and isolate
     { ...identity, agentId: "different-agent" },
   ]) {
     const isolated = mount(localStorage, {
-      address: createShiitakeClient({
+      address: createSessionClient({
         baseUrl: `http://127.0.0.1:40124/service/replacement/agents/${other.agentId}`,
       }).session(other.sessionId).address,
       draftIdentity: other,

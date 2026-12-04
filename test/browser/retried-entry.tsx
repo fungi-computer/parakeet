@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { z } from "zod";
 
 import { Parakeet } from "../../src/parakeet.js";
-import type { SessionFrame } from "@fungi.computer/shiitake/client";
+import type { SessionFrame } from "@fungi.computer/session-wire";
 import type { ParakeetSession } from "../../src/session.js";
 import {
   commandHandler,

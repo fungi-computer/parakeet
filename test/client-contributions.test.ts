@@ -2,8 +2,8 @@ import {
   defineClientEntry,
   type ClientContributionV1,
 } from "@fungi.computer/shiitake/client-entry";
-import { ExtensionId } from "@fungi.computer/shiitake/extensions";
-import type { SessionExtensionSlots } from "@fungi.computer/shiitake/client";
+import { ExtensionId } from "@fungi.computer/session-wire/extension-contract";
+import type { SessionExtensionSlots } from "@fungi.computer/session-wire";
 import * as Schema from "effect/Schema";
 import { expect, it } from "vitest";
 import { createClientContributions } from "../src/core/client-contributions.js";

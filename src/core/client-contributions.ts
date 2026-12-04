@@ -4,8 +4,8 @@ import {
   type ClientContributionV1,
   type ClientEntryV1,
 } from "@fungi.computer/shiitake/client-entry";
-import type { SessionExtensionSlots } from "@fungi.computer/shiitake/client";
-import type { ExtensionSlotV0 } from "@fungi.computer/shiitake/extensions";
+import type { SessionExtensionSlots } from "@fungi.computer/session-wire";
+import { type ExtensionSlotV0 } from "@fungi.computer/session-wire/extensions";
 import { parseCatalog } from "@fungi.computer/whistle/catalog";
 import * as Schema from "effect/Schema";
 

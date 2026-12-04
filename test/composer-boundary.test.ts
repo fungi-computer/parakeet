@@ -1,21 +1,40 @@
 import { readFileSync, existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { expect, it } from "vitest";
+import ts from "typescript";
 
 const src = resolve(import.meta.dirname, "../src");
 
-/** The files a module pulls in at runtime: relative imports that are not type-only. */
+/** Static imports and re-exports, excluding TypeScript's type-only declarations. */
+function moduleSpecifier(statement: ts.Statement): ts.Expression | undefined {
+  if (
+    ts.isImportDeclaration(statement) &&
+    statement.importClause?.phaseModifier !== ts.SyntaxKind.TypeKeyword
+  )
+    return statement.moduleSpecifier;
+  if (ts.isExportDeclaration(statement) && !statement.isTypeOnly)
+    return statement.moduleSpecifier;
+  return undefined;
+}
+
+/** The files a module pulls in at runtime, decoded by TypeScript's parser. */
 function runtimeImports(file: string): string[] {
-  const text = readFileSync(file, "utf8");
-  const found: string[] = [];
-  for (const match of text.matchAll(
-    /^(?:import|export)\s+(?!type\b)[^;]*?from\s+"(\.{1,2}\/[^"]+)\.js";/gmu,
-  )) {
-    const base = resolve(dirname(file), match[1] ?? "");
-    for (const extension of [".ts", ".tsx"])
-      if (existsSync(base + extension)) found.push(base + extension);
-  }
-  return found;
+  const source = ts.createSourceFile(
+    file,
+    readFileSync(file, "utf8"),
+    ts.ScriptTarget.Latest,
+  );
+  return source.statements.flatMap((statement) => {
+    const specifier = moduleSpecifier(statement);
+    if (
+      !specifier ||
+      !ts.isStringLiteral(specifier) ||
+      !specifier.text.startsWith(".")
+    )
+      return [];
+    const base = resolve(dirname(file), specifier.text.replace(/\.js$/u, ""));
+    return [base + ".ts", base + ".tsx"].filter(existsSync);
+  });
 }
 
 function reachable(start: string): Set<string> {
@@ -43,4 +62,9 @@ it("keeps the composer hook from loading the conversation, its timeline builder 
     "core/execute-call.ts",
   ])
     expect(graph).not.toContain(heavy);
+});
+
+it("keeps the conversation view from loading the opener and its streaming client before selection", () => {
+  const graph = reachable(resolve(src, "conversation-view.ts"));
+  expect(graph.has(resolve(src, "conversation-opening.ts"))).toBe(false);
 });

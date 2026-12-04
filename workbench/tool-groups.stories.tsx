@@ -1,6 +1,6 @@
 import { nanoid } from "@fungi.computer/cairn";
 import type { StoryDefault } from "@ladle/react";
-import type { SessionMessage } from "@fungi.computer/shiitake/client";
+import type { SessionMessage } from "@fungi.computer/session-wire";
 import { useState } from "react";
 
 import { TimelineItem } from "../src/components/TimelineItem.js";
