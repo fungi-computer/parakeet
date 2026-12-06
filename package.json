@@ -1,6 +1,6 @@
 {
   "name": "@fungi.computer/parakeet",
-  "version": "0.21.9",
+  "version": "0.21.10",
   "author": "Levi <levi@technomancy.dev>",
   "private": false,
   "description": "Standalone React composer for a typed Shiitake Session",
@@ -96,7 +96,7 @@
     "@fungi.computer/agar": "0.35.0",
     "@fungi.computer/bird-dog": "0.3.11",
     "@fungi.computer/cairn": "0.1.1",
-    "@fungi.computer/caps": "0.17.0",
+    "@fungi.computer/caps": "0.17.1",
     "@fungi.computer/gills": "0.4.0",
     "@fungi.computer/knapsack": "0.4.47",
     "@fungi.computer/mule": "0.4.2",
