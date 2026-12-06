@@ -244,8 +244,20 @@ export type ComposerController = Readonly<{
   retry: () => void;
   /** Remove one failed local admission from this conversation. */
   dismissFailed: (requestId: string) => void;
-  /** Submit the current draft with the requested delivery intent. */
-  send: (delivery?: PromptDelivery) => void;
+  /**
+   * Submit the current draft with the requested delivery intent. A caller that
+   * must send a prompt once however often it asks (such as a Team's setup
+   * prompt, from any tab) names the prompt's `requestId`: the Agent admits one
+   * request ID once.
+   */
+  send: (delivery?: PromptDelivery, requestId?: string) => void;
+  /**
+   * Send `text` as its own prompt under `requestId`, text only, with the
+   * default delivery. The composer's draft, its images and its stored delivery
+   * are never read, replaced or consumed, so a person's unsent work is safe
+   * and the Agent replays the same request ID as the same work.
+   */
+  sendPrompt: (text: string, requestId: string) => void;
   /**
    * Run a host command, such as Whistle slash dispatch, for the current draft.
    * Parakeet clears the draft only when the command handled it without
@@ -1460,7 +1472,7 @@ function createConversationAtoms(
   });
   const sendAtom = atom(
     null,
-    (get, set, delivery: PromptDelivery = "steer") => {
+    (get, set, delivery: PromptDelivery = "steer", requestId?: string) => {
       const draft = get(draftAtom);
       const content = draft;
       if (get(recallStateAtom).kind === "recalling") return;
@@ -1484,7 +1496,7 @@ function createConversationAtoms(
         content,
         delivery: get(draftDeliveryAtom) ?? delivery,
         images: get(draftImagesAtom),
-        requestId: nanoid(),
+        requestId: requestId ?? nanoid(),
         submittedDraft: draft,
         restoreDraft: true,
         status: offline ? "queued-local" : "admitting",
@@ -1493,6 +1505,37 @@ function createConversationAtoms(
       set(latestSubmissionIdAtom, admission.requestId);
       set(admissionErrorAtom, undefined);
       set(dispatchAdmissionAtom, { admission, consumeDraft: true });
+    },
+  );
+  const sendPromptAtom = atom(
+    null,
+    (get, set, text: string, requestId: string) => {
+      if (text.trim() === "") return;
+      const admissions = get(admissionsAtom);
+      if (
+        admissions.some((candidate) => candidate.requestId === requestId) ||
+        admissions.filter(({ status }) => status !== "failed").length >=
+          MAX_UNRESOLVED_LOCAL_ADMISSIONS
+      )
+        return;
+      const offline =
+        get(observationAtom).status !== "live" ||
+        admissions.some(
+          ({ status, requestId: id }) =>
+            status === "queued-local" ||
+            (status === "admitting" && fromQueue.has(id)),
+        );
+      const admission: SubmittedPromptAdmission = {
+        content: text,
+        delivery: "steer",
+        images: undefined,
+        requestId,
+        submittedDraft: "",
+        restoreDraft: false,
+        status: offline ? "queued-local" : "admitting",
+      };
+      set(rawAdmissionsAtom, [...admissions, admission]);
+      set(dispatchAdmissionAtom, { admission, consumeDraft: false });
     },
   );
   const submitCommandAtom = atom(
@@ -1746,6 +1789,7 @@ function createConversationAtoms(
     setDraftAtom,
     setImagesAtom,
     sendAtom,
+    sendPromptAtom,
     snapshotAtom,
     statusAtom,
     viewStateAtom,

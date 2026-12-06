@@ -19,6 +19,7 @@ export function useComposer(): ComposerController {
   const setImages = useStoreSetter(atoms.setImagesAtom);
   const checkpointDraft = useStoreSetter(atoms.checkpointDraftAtom);
   const send = useStoreSetter(atoms.sendAtom);
+  const sendPrompt = useStoreSetter(atoms.sendPromptAtom);
   const submitCommand = useStoreSetter(atoms.submitCommandAtom);
   const retry = useStoreSetter(atoms.retryAtom);
   const retryLatest = useCallback(() => {
@@ -39,6 +40,7 @@ export function useComposer(): ComposerController {
       failure,
       retry: retryLatest,
       send,
+      sendPrompt,
       setDraft,
       setImages,
       submitCommand,
@@ -55,6 +57,7 @@ export function useComposer(): ComposerController {
       failure,
       retryLatest,
       send,
+      sendPrompt,
       setDraft,
       setImages,
       submitCommand,

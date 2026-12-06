@@ -1,5 +1,20 @@
 # @fungi.computer/parakeet
 
+## 0.21.14
+
+### Patch Changes
+
+- Changes since 0.21.13:
+
+  - fix(grove): send the setup prompt as its own delivery, only into an empty
+    thread
+  - fix(grove): send the setup prompt once per Team, on hosted Teams too
+
+- Updated dependencies
+  - @fungi.computer/agar@0.37.0
+  - @fungi.computer/session-wire@0.0.8
+  - @fungi.computer/shiitake@0.25.10
+
 ## 0.21.13
 
 ### Patch Changes

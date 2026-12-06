@@ -208,7 +208,8 @@ type ComposerController = Readonly<{
   admissionError: "queue_full" | undefined;
   retry: () => void;
   dismissFailed: (requestId) => void;
-  send: (delivery?) => void;
+  send: (delivery?, requestId?) => void;
+  sendPrompt: (text, requestId) => void;
   submitCommand: (run) => Promise<WhistleExecutionOutcome | undefined>;
   setDraft: (value) => void;
   setImages: (images) => void;
