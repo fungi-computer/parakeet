@@ -11,12 +11,12 @@ describe("the simple transcript", () => {
       </ChatMessage>,
     );
     expect(pending).toContain('role="status"');
-    expect(pending).toContain("Sending");
+    expect(pending).toContain("Waiting to send");
     expect(
       renderToStaticMarkup(
         <ChatMessage speaker="user">Keep these words</ChatMessage>,
       ),
-    ).not.toContain("Sending");
+    ).not.toContain("Waiting to send");
   });
   it("renders visitor Markdown labels without loading images or unsafe links", () => {
     const markup = renderToStaticMarkup(

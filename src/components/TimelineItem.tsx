@@ -57,6 +57,8 @@ export const TimelineItem = memo(function TimelineItem({
   switch (item.kind) {
     case "user_message": {
       const pending = item.status === "pending" || item.status === "queued";
+      // Held on this device while the service is out: no owner command yet.
+      const offline = item.status === "queued" && item.commandId === undefined;
       const requestId = item.requestId;
       const commandId = item.commandId;
       const cancelAction =
@@ -131,7 +133,7 @@ export const TimelineItem = memo(function TimelineItem({
               data-agent-message={item.author.id}
               data-author={item.author.id}
             >
-              <PendingMessageStatus pending={pending} />
+              <PendingMessageStatus pending={pending} offline={offline} />
               <button
                 aria-expanded={open}
                 className="text-dim flex w-full min-w-0 items-center gap-sm text-left"
@@ -182,7 +184,7 @@ export const TimelineItem = memo(function TimelineItem({
             </div>
           ) : null}
           {/* Awaiting admission and owner-queued prompts share the same fade. */}
-          <ChatMessage pending={pending} speaker="user">
+          <ChatMessage pending={pending} offline={offline} speaker="user">
             {item.text}
           </ChatMessage>
           {failed}

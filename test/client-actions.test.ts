@@ -55,7 +55,8 @@ function fixture(
     commands: execution ?? commands,
     interactions,
     contributions: () => contributions,
-    online: () => online,
+    unreachable: () =>
+      online ? undefined : "Can't reach the service: Disconnected",
   });
   return {
     action,
@@ -194,8 +195,14 @@ it("refuses stale and offline rows and drops a late selected-Session result", as
   const offline = fixture(() => {
     return Promise.reject(new Error("Offline action ran"));
   });
+  const offlineToasts: unknown[] = [];
+  offline.interactions.subscribeToasts((toast) => offlineToasts.push(toast));
   offline.disconnect();
   await offline.actions.execute("probe", offline.action, true);
+  // The click is never silent: the unreachable service is named, once.
+  expect(offlineToasts).toEqual([
+    { variant: "error", message: "Can't reach the service: Disconnected" },
+  ]);
   offline.actions.dispose();
   const stale = fixture(() => {
     return Promise.reject(new Error("Stale action ran"));

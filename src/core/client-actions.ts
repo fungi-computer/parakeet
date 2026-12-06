@@ -31,7 +31,8 @@ function advertisedActions(
 export function createClientActions(
   options: Readonly<{
     contributions: () => readonly ClientContribution[];
-    online: () => boolean;
+    /** Why the Session's service cannot be reached now; undefined while it can. */
+    unreachable: () => string | undefined;
     commands: Pick<WhistleRuntime, "execute">;
     interactions: ParakeetInteractions;
   }>,
@@ -95,12 +96,17 @@ export function createClientActions(
         .find((value) => value.entryId === entryId);
       if (
         retired() ||
-        !options.online() ||
         entry === undefined ||
         !advertisedActions(entry).includes(action) ||
         (waiting && entry.value.waiting?.cancel !== action)
       )
         return;
+      // Never a silent no-op: an unreachable service is a toast with its cause.
+      const unreachable = options.unreachable();
+      if (unreachable !== undefined) {
+        options.interactions.toast({ variant: "error", message: unreachable });
+        return;
+      }
       // A decision answers in the composer; the row only asks for it.
       if (action.awaiting !== undefined) {
         options.interactions.awaiting.focus();

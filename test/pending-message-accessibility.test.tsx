@@ -77,14 +77,19 @@ describe.each(authors)("$label", ({ author }) => {
       view.render(message(status, author));
       const announcements = view.host.querySelectorAll('[role="status"]');
       expect(announcements).toHaveLength(1);
-      expect(announcements[0]?.textContent).toBe("Sending");
-      expect(announcements[0]?.classList.contains("sr-only")).toBe(true);
+      // Held on this device (no owner command yet) says it is reconnecting.
+      expect(announcements[0]?.textContent).toBe(
+        status === "queued"
+          ? "Reconnecting… sends when back"
+          : "Waiting to send",
+      );
+      expect(announcements[0]?.classList.contains("sr-only")).toBe(false);
       expect(announcements[0]?.closest("button")).toBeNull();
       expect(view.host.textContent).toContain("Keep these exact words");
       if (author?.kind === "agent") {
         const disclosure = view.host.querySelector("button[aria-expanded]");
         expect(disclosure?.getAttribute("aria-expanded")).toBe("false");
-        expect(disclosure?.textContent).not.toContain("Sending");
+        expect(disclosure?.textContent).not.toContain("send");
       }
     },
   );

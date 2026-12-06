@@ -52,6 +52,7 @@ import {
   type ChatComposerProps,
 } from "./components/ChatComposer.js";
 import type { ParakeetToast } from "./commands/interactions.js";
+import { stopCause } from "./core/stop-cause.js";
 import { ClientRows } from "./components/ClientRows.js";
 import { useClientActions } from "./client-contributions.js";
 import { placeClientTimeline } from "./core/client-timeline.js";
@@ -561,7 +562,7 @@ function ConversationTimeline({
   return (
     <RetriedCallsContext.Provider value={retriedCalls}>
       <div
-        className="prose relative min-h-0 flex-1"
+        className="prose relative flex min-h-0 flex-1 flex-col"
         // The reading width caps a conversation, not the empty state: its prompt
         // is centred in the pane.
         style={count === 0 ? { maxWidth: "none" } : undefined}
@@ -571,22 +572,24 @@ function ConversationTimeline({
         </div>
         {sessionStatus.observation.status === "unavailable" ? (
           <div
-            className="flex items-center justify-between gap-2 px-3 py-1 text-xs text-dim"
+            className="flex h-8 shrink-0 items-center justify-between gap-2 overflow-hidden px-3 text-xs text-dim"
             role="status"
           >
-            <span>{sessionStatus.observation.reason}</span>
+            <span className="min-w-0 truncate">
+              {sessionStatus.observation.reason}
+            </span>
             <Button
               variant="outline"
               size="xs"
               onClick={() => void sessionStatus.reconnect()}
               type="button"
             >
-              Reconnect
+              Reconnect now
             </Button>
           </div>
         ) : null}
         <div
-          className="h-full min-h-0 overflow-y-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset caps-focus-color"
+          className="min-h-0 flex-1 overflow-y-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset caps-focus-color"
           data-chat-scroller
           ref={scrollerRef}
           onScroll={(event) => {
@@ -826,18 +829,22 @@ function RunStopped({
     return null;
   const bounded = cause === undefined ? undefined : boundedDiagnostic(cause);
   // Diagnostic metadata is useful to the owner, not a public explanation.
-  const publicCause =
+  const stop = stopCause(
     bounded !== undefined &&
-    !bounded.startsWith("reason_unavailable:") &&
-    !/\b(?:run|session)=/iu.test(bounded)
-      ? bounded.replace(/[.\s]+$/u, "")
-      : undefined;
+      !bounded.startsWith("reason_unavailable:") &&
+      !/\b(?:run|session)=/iu.test(bounded)
+      ? bounded
+      : undefined,
+  );
+  // A bare `area:reason` code never reaches the thread.
   const message =
-    publicCause === undefined || failure === "cancelled"
+    failure === "cancelled" || stop.kind === "none"
       ? stoppedMessages[failure]
-      : failure === "interrupted"
-        ? `This turn stopped before it finished: ${publicCause}.`
-        : `The run stopped: ${publicCause}.`;
+      : stop.kind === "sentence"
+        ? stop.text
+        : failure === "interrupted"
+          ? `This turn stopped before it finished: ${stop.text}.`
+          : `The run stopped: ${stop.text}.`;
   return (
     <FailureLine
       message={message}

@@ -21,6 +21,12 @@ export type DecisionController = Readonly<{
   dispatch: (intent: DecisionIntent) => void;
   /** Postpone this decision: it leaves the composer and waits in the footer. */
   later: () => void;
+  /**
+   * Answer with words written elsewhere (the composer) through the same
+   * reducer as a click: checked options ride along, and the card goes to
+   * `sending`. False when the answer was not taken.
+   */
+  answerWith: (text: string) => boolean;
 }>;
 
 type Held = Readonly<{
@@ -98,6 +104,45 @@ export function useDecision(
     item.draft?.remember(next, prompt.prompt);
     setHeld(latest.current);
   };
+  const dispatch = (intent: DecisionIntent) => {
+    if (prompt === undefined) return;
+    const now = host.snapshot();
+    if (now.prompt === undefined && now.status === "failed") {
+      // The conversation failed after the person answered: try it again.
+      if (intent.type === "enter") host.retry();
+      else if (intent.type === "escape") context.later();
+      return;
+    }
+    const outcome = reduceDecision(
+      visibleState(held(), now),
+      intent,
+      prompt.prompt,
+    );
+    const effect = outcome.effect;
+    // Backing out of a second question returns to nothing selected.
+    remember(
+      effect?.type === "back"
+        ? { ...outcome.state, highlight: -1 }
+        : outcome.state,
+    );
+    if (effect?.type === "later") context.later();
+    else if (effect?.type === "answer") {
+      const answer: WhistleDecisionAnswer = { selected: effect.selected };
+      if (effect.text !== undefined) answer.text = effect.text;
+      const accepted = host.answer(prompt.sequence, answer);
+      if (!accepted)
+        remember(
+          reduceDecision(
+            outcome.state,
+            {
+              type: "refused",
+              message: "That answer was not accepted. Choose again.",
+            },
+            prompt.prompt,
+          ).state,
+        );
+    }
+  };
   return {
     view:
       prompt === undefined
@@ -108,44 +153,11 @@ export function useDecision(
             total: context.total,
           }),
     later: context.later,
-    dispatch: (intent) => {
-      if (prompt === undefined) return;
-      const now = host.snapshot();
-      if (now.prompt === undefined && now.status === "failed") {
-        // The conversation failed after the person answered: try it again.
-        if (intent.type === "enter") host.retry();
-        else if (intent.type === "escape") context.later();
-        return;
-      }
-      const outcome = reduceDecision(
-        visibleState(held(), now),
-        intent,
-        prompt.prompt,
-      );
-      const effect = outcome.effect;
-      // Backing out of a second question returns to nothing selected.
-      remember(
-        effect?.type === "back"
-          ? { ...outcome.state, highlight: -1 }
-          : outcome.state,
-      );
-      if (effect?.type === "later") context.later();
-      else if (effect?.type === "answer") {
-        const answer: WhistleDecisionAnswer = { selected: effect.selected };
-        if (effect.text !== undefined) answer.text = effect.text;
-        const accepted = host.answer(prompt.sequence, answer);
-        if (!accepted)
-          remember(
-            reduceDecision(
-              outcome.state,
-              {
-                type: "refused",
-                message: "That answer was not accepted. Choose again.",
-              },
-              prompt.prompt,
-            ).state,
-          );
-      }
+    dispatch,
+    answerWith: (text) => {
+      dispatch({ type: "type", text });
+      dispatch({ type: "enter" });
+      return latest.current?.state.phase === "sending";
     },
   };
 }

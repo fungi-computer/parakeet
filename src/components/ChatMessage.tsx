@@ -5,10 +5,15 @@ import { ThinkingBlock } from "./ThinkingBlock.js";
 /** User-message admission state, shared by full and compact transcript rows. */
 export function PendingMessageStatus({
   pending,
-}: Readonly<{ pending: boolean | undefined }>) {
+  offline,
+}: Readonly<{
+  pending: boolean | undefined;
+  /** Held on this device until the connection is back. */
+  offline?: boolean | undefined;
+}>) {
   return pending ? (
-    <span className="sr-only" role="status">
-      Sending
+    <span className="block pt-1 text-xs text-dim" role="status">
+      {offline === true ? "Reconnecting… sends when back" : "Waiting to send"}
     </span>
   ) : null;
 }
@@ -17,6 +22,7 @@ export function ChatMessage({
   children,
   isError,
   pending,
+  offline,
   speaker,
   thinking,
   markdownPolicy,
@@ -24,6 +30,7 @@ export function ChatMessage({
   children: string;
   isError?: boolean;
   pending?: boolean;
+  offline?: boolean;
   speaker: "agent" | "user";
   thinking?: string;
   markdownPolicy?: "session" | "visitor";
@@ -34,7 +41,7 @@ export function ChatMessage({
   if (speaker === "user") {
     return (
       <div
-        className={`px-3 py-2 transition-opacity motion-reduce:transition-none ${pending ? "opacity-50" : ""}`}
+        className="px-3 py-2"
         data-pending={pending ? "true" : undefined}
         data-speaker="user"
         style={{
@@ -42,8 +49,8 @@ export function ChatMessage({
           borderLeft: "3px solid var(--color-primary)",
         }}
       >
-        <PendingMessageStatus pending={pending} />
         <div className="message-body text-base-content">{content}</div>
+        <PendingMessageStatus pending={pending} offline={offline} />
       </div>
     );
   }

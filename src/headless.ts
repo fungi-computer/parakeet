@@ -11,6 +11,11 @@ export type {
   ParakeetDraftStorage,
 } from "./core/draft-storage.js";
 export { sanitizeDisplayText } from "./core/display-text.js";
+export {
+  humanizedCode,
+  knownCauseSentence,
+  splitDiagnosticCode,
+} from "./core/stop-cause.js";
 export { formatContextUsage, formatTokenCount } from "./core/format-context.js";
 export { formatWhen, oneLine } from "./core/picker-text.js";
 export { providerChoices } from "./provider-choices.js";

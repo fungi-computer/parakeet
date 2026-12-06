@@ -34,7 +34,13 @@ export function useClientActions(commands: ParakeetCommandRuntime) {
     const selected = createClientActions({
       commands,
       contributions: () => input.current.contributions,
-      online: () => input.current.observation.status === "live",
+      unreachable: () => {
+        const { observation: seen } = input.current;
+        if (seen.status === "live") return undefined;
+        return seen.status === "unavailable"
+          ? `Can't reach the service: ${seen.reason}`
+          : "Reconnecting to the session. Try again in a moment.";
+      },
       interactions,
     });
     setOwner(selected);
@@ -53,8 +59,8 @@ export function useClientActions(commands: ParakeetCommandRuntime) {
   return {
     /** Current Session-owned state of admitted action intents. */
     state,
-    /** Observation is live and this Session's action owner is attached. */
-    enabled: owner !== undefined && observation.status === "live",
+    /** This Session's action owner is attached; an unreachable service answers with a toast. */
+    enabled: owner !== undefined,
     /** Execute an admitted intent through its owning advertised command. */
     execute: (
       entryId: string,

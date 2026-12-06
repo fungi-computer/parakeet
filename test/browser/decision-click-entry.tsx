@@ -97,6 +97,9 @@ function Card() {
       total={queue.total}
       onLater={() => undefined}
       takeFocus={false}
+      onWrite={() => undefined}
+      onWriting={() => undefined}
+      registerAnswer={() => undefined}
     />
   );
 }

@@ -19,12 +19,16 @@ import { sessionSilenceDeadlineMs } from "@fungi.computer/session-wire";
 
 type SessionObservation =
   | Readonly<{ kind: "opening" }>
+  /** The watch dropped; the query's own retry reopens it. */
+  | Readonly<{ kind: "lost"; reason: string }>
   | Readonly<{ kind: "snapshot"; value: SessionSnapshot }>
   | Readonly<{ kind: "frame"; value: SessionFrame; snapshot: SessionSnapshot }>;
 
 type SessionProjection = Readonly<{
   /** Whether the current watch has supplied a fresh owner baseline. */
-  observation: "connecting" | "live";
+  observation: "connecting" | "live" | "lost";
+  /** Why the watch dropped, while `observation` is `lost`. */
+  lostReason?: string | undefined;
   /** Last coherent durable Session state, absent before the first snapshot. */
   snapshot: SessionSnapshot | undefined;
   /** Last successful watch connect or delivered frame, not a cached seed. */
@@ -80,59 +84,121 @@ function latestPrompt(
   return previous;
 }
 
+/** Backoff between reopen attempts: 1 s doubling to 30 s, with jitter. */
+function reopenDelayMs(failures: number): number {
+  const base = Math.min(1_000 * 2 ** failures, 30_000);
+  return Math.min(30_000, base * (0.8 + 0.4 * Math.random()));
+}
+
+/**
+ * Wait out a backoff, but never past the moment the browser comes back online
+ * or the window regains focus: those are the person's cue to try now.
+ */
+function waitToReopen(delay: number, signal: AbortSignal): Promise<boolean> {
+  return new Promise((resolve) => {
+    // A terminal has no window to come back online or regain focus.
+    const target: EventTarget | undefined = Reflect.has(
+      globalThis,
+      "addEventListener",
+    )
+      ? globalThis
+      : undefined;
+    const done = () => {
+      clearTimeout(timer);
+      target?.removeEventListener("online", done);
+      target?.removeEventListener("focus", done);
+      signal.removeEventListener("abort", done);
+      // Whether the view went away while it waited.
+      resolve(signal.aborted);
+    };
+    const timer = setTimeout(done, delay);
+    target?.addEventListener("online", done);
+    target?.addEventListener("focus", done);
+    signal.addEventListener("abort", done);
+  });
+}
+
+/**
+ * One watch at a time, for as long as the query lives. When it drops the
+ * person sees the loss at once, then it reopens by itself with a capped,
+ * jittered backoff that starts over after every successful reopen. A session
+ * that finds its own way back (the terminal re-reads its service) turns this
+ * off and lets the error surface instead.
+ */
 async function* observeSession(
   session: ParakeetSession,
   signal: AbortSignal,
 ): AsyncGenerator<SessionObservation> {
-  yield { kind: "opening" };
-  const watch = await session.watch({ limit: LIVE_HISTORY_LIMIT });
-  let closing: Promise<void> | undefined;
-  const close = (): Promise<void> => {
-    closing ??= watch.close();
-    return closing;
-  };
-  const onAbort = (): void => {
-    // The generator finalizer collects this same promise; observe it immediately.
-    void close().catch((cause: unknown) => {
-      reportFailure("close aborted Session watch", cause);
-    });
-  };
-  signal.addEventListener("abort", onAbort, { once: true });
+  let failures = 0;
+  for (;;) {
+    try {
+      yield { kind: "opening" };
+      const watch = await session.watch({ limit: LIVE_HISTORY_LIMIT });
+      let closing: Promise<void> | undefined;
+      const close = (): Promise<void> => {
+        closing ??= watch.close();
+        return closing;
+      };
+      const onAbort = (): void => {
+        // The generator finalizer collects this same promise; observe it immediately.
+        void close().catch((cause: unknown) => {
+          reportFailure("close aborted Session watch", cause);
+        });
+      };
+      signal.addEventListener("abort", onAbort, { once: true });
 
-  try {
-    if (signal.aborted) return;
-    let snapshot = watch.snapshot;
-    yield { kind: "snapshot", value: snapshot };
-    const frames = Stream.fromAsyncIterable(
-      watch.changes,
-      (cause) => cause,
-    ).pipe(
-      Stream.timeoutOrElse({
-        duration: sessionSilenceDeadlineMs,
-        orElse: () =>
-          Stream.fail(
-            new Error(
-              "Session feed is connected but silent; the service may be busy",
-            ),
-          ),
-      }),
-      Stream.toAsyncIterable,
-    );
-    for await (const frame of frames) {
-      snapshot = applySessionFrame(snapshot, frame);
-      if (snapshot.messages.length > LIVE_HISTORY_REFRESH_AT) {
-        snapshot = await session.read({ limit: LIVE_HISTORY_LIMIT });
+      try {
+        if (signal.aborted) return;
+        let snapshot = watch.snapshot;
+        // A watch that delivers its baseline starts the backoff over.
+        failures = 0;
         yield { kind: "snapshot", value: snapshot };
-      } else {
-        yield { kind: "frame", value: frame, snapshot };
+        const frames = Stream.fromAsyncIterable(
+          watch.changes,
+          (cause) => cause,
+        ).pipe(
+          Stream.timeoutOrElse({
+            duration: sessionSilenceDeadlineMs,
+            orElse: () =>
+              Stream.fail(
+                new Error(
+                  "Session feed is connected but silent; the service may be busy",
+                ),
+              ),
+          }),
+          Stream.toAsyncIterable,
+        );
+        for await (const frame of frames) {
+          snapshot = applySessionFrame(snapshot, frame);
+          if (snapshot.messages.length > LIVE_HISTORY_REFRESH_AT) {
+            snapshot = await session.read({ limit: LIVE_HISTORY_LIMIT });
+            yield { kind: "snapshot", value: snapshot };
+          } else {
+            yield { kind: "frame", value: frame, snapshot };
+          }
+        }
+        throw new Error("Session watch ended; current activity is unavailable");
+      } catch (error) {
+        if (!signal.aborted) throw error;
+        return;
+      } finally {
+        signal.removeEventListener("abort", onAbort);
+        await close();
       }
+    } catch (error) {
+      if (signal.aborted) return;
+      yield {
+        kind: "lost",
+        reason:
+          error instanceof Error && error.message.trim().length > 0
+            ? error.message
+            : "Session history is unavailable",
+      };
+      if (session.reopensOnLoss === false) throw error;
+      // Unmounted during the wait: no watch is opened for a view that is gone.
+      if (await waitToReopen(reopenDelayMs(failures), signal)) return;
+      failures += 1;
     }
-    throw new Error("Session watch ended; current activity is unavailable");
-  } catch (error) {
-    if (!signal.aborted) throw error;
-  } finally {
-    signal.removeEventListener("abort", onAbort);
-    await close();
   }
 }
 
@@ -141,7 +207,13 @@ function reduceObservation(
   observation: SessionObservation,
 ): SessionProjection {
   if (observation.kind === "opening")
-    return { ...projection, observation: "connecting" };
+    return { ...projection, observation: "connecting", lostReason: undefined };
+  if (observation.kind === "lost")
+    return {
+      ...projection,
+      observation: "lost",
+      lostReason: observation.reason,
+    };
   if (observation.kind === "snapshot")
     return {
       observation: "live",

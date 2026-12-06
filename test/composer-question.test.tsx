@@ -109,7 +109,7 @@ const decision: Json = {
 
 let sessionNumber = 0;
 
-async function mount(asking: boolean) {
+async function mount(asking: boolean, prompt: Json = decision) {
   const pending: SessionFrame[] = [];
   let deliver: ((value: IteratorResult<SessionFrame>) => void) | undefined;
   const changes: AsyncIterable<SessionFrame> = {
@@ -151,7 +151,7 @@ async function mount(asking: boolean) {
     Promise.resolve(
       answers(args)
         ? { type: "done", notice: { type: "success", message: "Answer sent." } }
-        : decision,
+        : prompt,
     ),
   );
   const session: ParakeetSession = {
@@ -404,6 +404,135 @@ it("a card over a field that holds a draft leaves the caret where it is", async 
       expect(page.group()).not.toBeNull();
     });
     expect(document.activeElement).toBe(page.textarea());
+  } finally {
+    await page.close();
+  }
+});
+
+it("Other moves to the normal composer, and what is sent there answers the question", async () => {
+  const page = await mount(true);
+  try {
+    await vi.waitFor(async () => {
+      await page.settle();
+      expect(page.group()).not.toBeNull();
+    });
+    // The card has no field of its own for a written answer.
+    expect(page.group()?.querySelector("input")).toBeNull();
+    await page.key("3");
+    expect(
+      page.container.querySelector("[data-highlight]")?.textContent,
+    ).toContain("3. Other…");
+    await page.key("Enter");
+    expect(document.activeElement).toBe(page.textarea());
+    await page.type("hello world");
+    expect(page.textarea().value).toBe("hello world");
+    await page.settle(() => {
+      page.textarea().dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Enter",
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    });
+    await vi.waitFor(async () => {
+      await page.settle();
+      expect(page.call).toHaveBeenCalledWith(
+        "answerFlow",
+        expect.objectContaining({
+          stage: "decision",
+          answer: { selected: [], text: "hello world" },
+        }),
+      );
+    });
+    await vi.waitFor(async () => {
+      await page.settle();
+      expect(page.group()).toBeNull();
+    });
+    expect(page.textarea().value).toBe("");
+  } finally {
+    await page.close();
+  }
+});
+
+it("never writes slash-command text or an error line between the thread and the composer", async () => {
+  const page = await mount(true);
+  try {
+    await vi.waitFor(async () => {
+      await page.settle();
+      expect(page.group()).not.toBeNull();
+    });
+    expect(page.container.textContent).not.toContain("/goal");
+    const composer = page.container.querySelector(".chat-composer");
+    expect(composer?.querySelector('[role="alert"]')).toBeNull();
+  } finally {
+    await page.close();
+  }
+});
+
+it("answers Other from the composer with the checked options kept, and says so in the composer", async () => {
+  const multiple: Json = {
+    type: "prompt",
+    prompt: {
+      type: "decision",
+      message: "Which colors?",
+      multiple: true,
+      options: [
+        { value: "Blue", label: "Blue" },
+        { value: "Green", label: "Green" },
+      ],
+      other: { label: "Other…", maxLength: 100 },
+    },
+    next: {
+      arguments: {
+        stage: "decision",
+        askId: "ask-1",
+        requestId: "request-1",
+        index: 0,
+        answers: {},
+      },
+      answer: "answer",
+    },
+  };
+  const page = await mount(true, multiple);
+  try {
+    await vi.waitFor(async () => {
+      await page.settle();
+      expect(page.group()).not.toBeNull();
+    });
+    await page.key("1");
+    await page.key(" ");
+    await page.key("2");
+    await page.key(" ");
+    await page.key("3");
+    await page.key("Enter");
+    // The composer says it is answering, and the card's Send does not disagree.
+    expect(page.textarea().placeholder).toBe("Type your answer…");
+    expect(
+      [...page.container.querySelectorAll("button")].some(
+        (button) => button.textContent === "Send",
+      ),
+    ).toBe(false);
+    await page.type("and also red");
+    await page.settle(() => {
+      page.textarea().dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Enter",
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    });
+    await vi.waitFor(async () => {
+      await page.settle();
+      expect(page.call).toHaveBeenCalledWith(
+        "answerFlow",
+        expect.objectContaining({
+          stage: "decision",
+          answer: { selected: ["Blue", "Green"], text: "and also red" },
+        }),
+      );
+    });
   } finally {
     await page.close();
   }

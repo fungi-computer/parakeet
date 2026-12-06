@@ -1,5 +1,24 @@
 # @fungi.computer/parakeet
 
+## 0.21.13
+
+### Patch Changes
+
+- Changes since 0.21.12:
+
+  - fix(chat): requeue every in-flight prompt on a lost feed and check abort
+    after the backoff
+  - fix(chat): keep the terminal goal hint in its pane and wait for live in a
+    race test
+  - fix(chat): answer Other in the composer, queue in order, reopen the feed,
+    and show quiet states
+
+- Updated dependencies
+  - @fungi.computer/agar@0.36.0
+  - @fungi.computer/session-wire@0.0.7
+  - @fungi.computer/shiitake@0.25.9
+  - @fungi.computer/knapsack@0.4.48
+
 ## 0.21.12
 
 ### Patch Changes

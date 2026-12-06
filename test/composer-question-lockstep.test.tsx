@@ -32,6 +32,8 @@ for (const fixture of awaitingFixtures)
             dispatch={() => undefined}
             onLater={() => undefined}
             takeFocus={false}
+            onWrite={() => undefined}
+            onWriting={() => undefined}
           />,
         );
         await Promise.resolve();
@@ -57,7 +59,8 @@ for (const fixture of awaitingFixtures)
       const typed = group?.querySelector<HTMLInputElement>(
         'input:not([type="checkbox"])',
       );
-      expect(typed?.value ?? "").toBe(view.other?.text ?? "");
+      // The Other row has no field: a written answer lives in the composer.
+      expect(typed).toBeNull();
       const highlighted = [
         ...(group?.querySelectorAll("[data-highlight]") ?? []),
       ];
@@ -79,7 +82,11 @@ for (const fixture of awaitingFixtures)
       const send = [...container.querySelectorAll("button")].find(
         (button) => button.textContent === "Send",
       );
-      expect(send?.disabled).toBe(!view.canSend);
+      // With Other chosen the composer sends the written answer, so the card
+      // shows no Send key to disagree with it.
+      if (view.rows.some((row) => row.kind === "other" && row.highlighted))
+        expect(send).toBeUndefined();
+      else expect(send?.disabled).toBe(!view.canSend);
     } finally {
       act(() => {
         root.unmount();

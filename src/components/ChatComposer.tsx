@@ -647,6 +647,36 @@ export const ChatComposer = memo(function ChatComposer({
     (message: string) => toast?.({ variant: "error", message }) === true,
     [toast],
   );
+  // The card whose Other row is chosen: the composer's text answers it.
+  const [writingFor, setWritingFor] = useState<string>();
+  const writing = takeoverKey !== undefined && writingFor === takeoverKey;
+  const onWriting = useCallback(
+    (chosen: boolean) => {
+      setWritingFor(chosen ? takeoverKey : undefined);
+    },
+    [takeoverKey],
+  );
+  const writtenAnswer = useRef<((text: string) => boolean) | undefined>(
+    undefined,
+  );
+  const registerAnswer = useCallback(
+    (answer: ((text: string) => boolean) | undefined) => {
+      writtenAnswer.current = answer;
+    },
+    [],
+  );
+  const focusComposer = useCallback(() => {
+    textareaRef.current?.focus();
+  }, [textareaRef]);
+  // A full queue is a toast naming the limit, never text above the field.
+  useEffect(() => {
+    if (admissionError === undefined) return;
+    toast?.({
+      variant: "error",
+      message:
+        "32 messages are already waiting to send, so this one was not added. Wait for some to send, then try again.",
+    });
+  }, [admissionError, toast]);
   const seenTakeover = useRef<string | undefined>(undefined);
   const hadFocus = useRef(false);
   const takesFocus = useRef(false);
@@ -696,6 +726,26 @@ export const ChatComposer = memo(function ChatComposer({
     queueWhileBusy: true,
     blocked: recallBusy,
   });
+  // With Other chosen, what is sent here answers the waiting question through
+  // the card's own host, exactly as a pick does; nothing becomes a prompt.
+  const sendFromComposer = (delivery: PromptDelivery) => {
+    const text = draft.trim();
+    const pending = writing ? takeover?.host.snapshot().prompt : undefined;
+    if (text === "" || pending?.request.type !== "decision") {
+      onSend(delivery);
+      return;
+    }
+    const limit = pending.request.other?.maxLength;
+    if (limit !== undefined && text.length > limit) {
+      refuse(
+        `That answer is ${String(text.length)} characters and the limit is ${String(limit)}. Shorten it and send again.`,
+      );
+      return;
+    }
+    // The card's own reducer shapes the answer (checked options ride along)
+    // and moves the card to `sending`; a refusal is its toast.
+    if (writtenAnswer.current?.(text) === true) onChange("");
+  };
   const sendLabel = busy ? "Queue follow-up" : "Send message";
   const sendAction = (
     <SendAction
@@ -706,7 +756,7 @@ export const ChatComposer = memo(function ChatComposer({
         (recallBusy || status === "queued" || status === "cancelling")
       }
       onClick={() => {
-        onSend(busy ? "followUp" : "steer");
+        sendFromComposer(busy ? "followUp" : "steer");
       }}
       onStop={onAbort}
       state={sendState}
@@ -770,13 +820,6 @@ export const ChatComposer = memo(function ChatComposer({
 
   return (
     <div className="chat-composer not-prose flex-shrink-0">
-      {admissionError !== undefined ? (
-        <div className="px-3 py-1.5 text-xs text-error" role="alert">
-          {admissionError === "offline_queue_full"
-            ? "One prompt is already queued; it sends when the service is back."
-            : "Too many prompts are still awaiting admission. Try again shortly."}
-        </div>
-      ) : null}
       {slash?.interactions.notice === undefined ? null : (
         <div
           className="parakeet-command-notice px-3 py-1.5 text-xs"
@@ -828,16 +871,19 @@ export const ChatComposer = memo(function ChatComposer({
                 }}
                 takeFocus={takesFocus.current}
                 onRefusal={refuse}
+                onWrite={focusComposer}
+                onWriting={onWriting}
+                registerAnswer={registerAnswer}
               />
             )}
             <div>
               <HostComposerTextarea
                 queuedRecall={queuedRecall}
-                placeholder={placeholder}
+                placeholder={writing ? "Type your answer…" : placeholder}
                 onChange={onChange}
                 onAbort={onAbort}
                 onSend={() => {
-                  onSend(busy ? "followUp" : "steer");
+                  sendFromComposer(busy ? "followUp" : "steer");
                 }}
                 slash={slash}
                 slashListId={slashListId}

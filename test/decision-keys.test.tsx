@@ -24,6 +24,8 @@ async function mount() {
   const host = createWhistleInteractionHost({ title: "Question" });
   const session = host.begin();
   const answers: WhistleDecisionAnswer[] = [];
+  const writes: boolean[] = [];
+  let writing = false;
   void session.interaction.prompt(ask).then((given) => {
     answers.push(given);
   });
@@ -44,6 +46,13 @@ async function mount() {
         total={1}
         onLater={() => undefined}
         takeFocus
+        onWrite={() => {
+          writes.push(true);
+        }}
+        onWriting={(chosen) => {
+          writing = chosen;
+        }}
+        registerAnswer={() => undefined}
       />,
     );
     await Promise.resolve();
@@ -71,6 +80,8 @@ async function mount() {
     );
   return {
     answers,
+    writes,
+    writing: () => writing,
     container,
     list,
     press,
@@ -129,47 +140,33 @@ it("picks the highlighted option with Enter or Space, and nothing before a move"
   }
 });
 
-it("Tab moves to the type-it field, Shift+Tab returns, and focus stays on a control", async () => {
+it("Enter and Space on Other hand the answer to the composer, with no field in the card", async () => {
   const card = await mount();
   try {
-    expect(document.activeElement).toBe(card.list());
-    await card.press("j");
-    await card.press("Tab");
-    const field = card.container.querySelector("input");
-    expect(field).not.toBeNull();
-    expect(document.activeElement).toBe(field);
-    await card.press("Tab", true);
-    expect(document.activeElement).toBe(card.list());
-    // Shift+Tab gives back the highlight Tab left, not a neighbouring option.
-    expect(card.highlighted()[0]).toContain("Help with a project");
-    expect(card.answers).toEqual([]);
-  } finally {
-    await card.close();
-  }
-});
-
-it("leaving the field never highlights an option the person did not choose", async () => {
-  const card = await mount();
-  try {
-    // Tab from nothing highlighted, then Shift+Tab: still nothing to send.
-    await card.press("Tab");
-    expect(document.activeElement).toBe(card.container.querySelector("input"));
-    await card.press("Tab", true);
-    expect(card.highlighted()).toEqual([]);
+    expect(card.container.querySelector("input")).toBeNull();
+    await card.press("4");
+    expect(card.highlighted()[0]).toContain("Other…");
+    expect(card.writing()).toBe(true);
     await card.press("Enter");
     await card.press(" ");
+    expect(card.writes).toHaveLength(2);
+    expect(card.container.querySelector("input")).toBeNull();
     expect(card.answers).toEqual([]);
+    // Leaving the row means the composer no longer answers.
+    await card.press("k");
+    expect(card.writing()).toBe(false);
   } finally {
     await card.close();
   }
 });
 
-it("starts the type-it answer with any letter but j and k", async () => {
+it("a letter or Tab does not start a typed answer inside the card", async () => {
   const card = await mount();
   try {
     await card.press("x");
-    const field = card.container.querySelector("input");
-    expect(field?.value).toBe("x");
+    await card.press("Tab");
+    expect(card.container.querySelector("input")).toBeNull();
+    expect(card.highlighted()).toEqual([]);
     expect(card.answers).toEqual([]);
   } finally {
     await card.close();

@@ -1,6 +1,5 @@
 import { Checkbox } from "@fungi.computer/caps/components/checkbox";
 import { KeycapButton } from "@fungi.computer/caps/components/keycap";
-import { Input } from "@fungi.computer/caps/components/input";
 import { Listbox } from "@fungi.computer/caps/components/listbox";
 import { isImeComposing } from "@fungi.computer/caps/lib/ime";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
@@ -31,6 +30,12 @@ export type DecisionComposerProps = Readonly<{
    * did (or without this), the card shows the text inline instead.
    */
   onRefusal?: ((message: string) => boolean) | undefined;
+  /** The person chose the Other row: their answer is written in the composer. */
+  onWrite: () => void;
+  /** Whether the Other row is the chosen one, so the composer's text answers. */
+  onWriting: (writing: boolean) => void;
+  /** Hand the composer this card's way to take a written answer; undefined when it leaves. */
+  registerAnswer: (answer: ((text: string) => boolean) | undefined) => void;
 }>;
 
 const kindNames = { question: "Question", approval: "Approval" } as const;
@@ -47,8 +52,19 @@ export function DecisionComposer({
   onLater,
   takeFocus,
   onRefusal,
+  onWrite,
+  onWriting,
+  registerAnswer,
 }: DecisionComposerProps) {
   const decision = useDecision(item, { position, total, later: onLater });
+  const answerWith = useRef(decision.answerWith);
+  answerWith.current = decision.answerWith;
+  useEffect(() => {
+    registerAnswer((text) => answerWith.current(text));
+    return () => {
+      registerAnswer(undefined);
+    };
+  }, [registerAnswer]);
   if (decision.view === undefined) return null;
   return (
     <DecisionPanel
@@ -57,6 +73,8 @@ export function DecisionComposer({
       onLater={decision.later}
       takeFocus={takeFocus}
       onRefusal={onRefusal}
+      onWrite={onWrite}
+      onWriting={onWriting}
     />
   );
 }
@@ -71,12 +89,16 @@ export function DecisionPanel({
   onLater,
   takeFocus,
   onRefusal,
+  onWrite,
+  onWriting,
 }: Readonly<{
   view: DecisionView;
   dispatch: (intent: DecisionIntent) => void;
   onLater: () => void;
   takeFocus: boolean;
   onRefusal?: ((message: string) => boolean) | undefined;
+  onWrite: () => void;
+  onWriting: (writing: boolean) => void;
 }>) {
   // A refusal is a toast, never text that reflows the card; it stays inline
   // only when no toast surface took it.
@@ -88,28 +110,16 @@ export function DecisionPanel({
   }, [refused, onRefusal]);
   const refusal = toasted === refused ? refused : undefined;
   const list = useRef<HTMLDivElement | null>(null);
-  const input = useRef<HTMLInputElement | null>(null);
-  const typing = view.phase === "other";
-  // The highlighted row before Tab went to the type-it field; -1 for none.
-  const returnTo = useRef(-1);
-  const wasTyping = useRef(false);
   useEffect(() => {
     if (takeFocus) list.current?.focus();
   }, [takeFocus]);
-  useEffect(() => {
-    if (typing) input.current?.focus();
-    // The field leaves the page with its row, which drops focus to the body;
-    // focus returns to the options instead of being lost.
-    else if (
-      wasTyping.current &&
-      (document.activeElement === input.current ||
-        document.activeElement === document.body)
-    )
-      list.current?.focus();
-    wasTyping.current = typing;
-  }, [typing]);
   const rows = view.rows;
-  const field = view.other;
+  // The Other row has no field of its own: the answer is written in the
+  // composer, and while the row is chosen whatever is sent there answers.
+  const writing = rows.some((row) => row.kind === "other" && row.highlighted);
+  useEffect(() => {
+    onWriting(writing);
+  }, [writing, onWriting]);
   const sending = view.phase === "sending";
   const act = (event: KeyboardEvent, handled: boolean, run: () => void) => {
     if (!handled) return false;
@@ -118,76 +128,32 @@ export function DecisionPanel({
     return true;
   };
   const onListKey = (event: KeyboardEvent<HTMLDivElement>) => {
-    // Keys typed in the Other row's field belong to the field.
-    if (event.target instanceof HTMLInputElement) return;
     if (isImeComposing(event)) return;
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     const { key } = event;
     if (
-      // Arrows and Vim's j/k move; any other letter starts the type-it answer
-      // with that letter, as the terminal does.
+      // Arrows and Vim's j/k move.
       act(event, key === "ArrowDown" || key === "j", () => {
         dispatch({ type: "move", delta: 1 });
       }) ||
       act(event, key === "ArrowUp" || key === "k", () => {
         dispatch({ type: "move", delta: -1 });
       }) ||
+      // Enter picks a single choice; on the Other row it moves to the composer.
       act(event, key === "Enter", () => {
-        dispatch({ type: "enter" });
+        if (writing) onWrite();
+        else dispatch({ type: "enter" });
       }) ||
       // Space picks a single choice like Enter, and toggles one of several.
       act(event, key === " ", () => {
-        dispatch({ type: view.multiple ? "toggle" : "enter" });
+        if (writing) onWrite();
+        else dispatch({ type: view.multiple ? "toggle" : "enter" });
       }) ||
-      // Tab leaves the list for the type-it field when the card has one.
-      act(
-        event,
-        key === "Tab" && !event.shiftKey && field !== undefined,
-        () => {
-          // Remember what was highlighted, so Shift+Tab gives it back.
-          returnTo.current = rows.findIndex((row) => row.highlighted);
-          dispatch({ type: "pick", number: rows.length });
-        },
-      ) ||
       act(event, key === "Escape", () => {
         dispatch({ type: "escape" });
       }) ||
       act(event, /^[1-9]$/u.test(key), () => {
         dispatch({ type: "pick", number: Number(key) });
-      }) ||
-      act(event, key.length === 1, () => {
-        dispatch({ type: "append", text: key });
-      })
-    )
-      return;
-  };
-  const onOtherKey = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (isImeComposing(event)) return;
-    const { key } = event;
-    if (
-      act(event, key === "ArrowDown", () => {
-        dispatch({ type: "move", delta: 1 });
-      }) ||
-      act(event, key === "ArrowUp", () => {
-        dispatch({ type: "move", delta: -1 });
-      }) ||
-      act(event, key === "Enter", () => {
-        dispatch({ type: "enter" });
-      }) ||
-      act(event, key === "Escape", () => {
-        dispatch({ type: "escape" });
-      }) ||
-      // Shift+Tab returns from the field to the options.
-      act(event, key === "Tab" && event.shiftKey, () => {
-        // Back to what was highlighted before Tab, or to nothing: leaving the
-        // field never chooses an option the person did not.
-        const back = returnTo.current;
-        returnTo.current = -1;
-        dispatch(
-          back >= 0 && back < rows.length - 1
-            ? { type: "pick", number: back + 1 }
-            : { type: "escape" },
-        );
       })
     )
       return;
@@ -261,39 +227,11 @@ export function DecisionPanel({
         isDisabled={() => sending}
         items={rows}
         rootRef={list}
-        renderItem={(row) =>
-          row.kind === "other" && field !== undefined ? (
-            <span
-              className="flex items-center gap-xs"
-              data-highlight={row.highlighted || undefined}
-              data-row="other"
-            >
-              {view.multiple ? check(row) : null}
-              <span className="shrink-0">
-                {view.multiple ? row.caption : row.text}
-              </span>
-              {row.highlighted || field.text !== "" ? (
-                <Input
-                  aria-label={field.label}
-                  autoComplete="off"
-                  disabled={sending}
-                  maxLength={field.maxLength}
-                  onChange={(event) => {
-                    dispatch({ type: "type", text: event.target.value });
-                  }}
-                  onKeyDown={onOtherKey}
-                  placeholder={field.placeholder}
-                  ref={input}
-                  value={field.text}
-                />
-              ) : null}
-            </span>
-          ) : (
-            <span data-highlight={row.highlighted || undefined}>
-              {rowContent(row)}
-            </span>
-          )
-        }
+        renderItem={(row) => (
+          <span data-highlight={row.highlighted || undefined}>
+            {rowContent(row)}
+          </span>
+        )}
         onKeyDown={onListKey}
         {...(view.multiple
           ? {
@@ -313,6 +251,7 @@ export function DecisionPanel({
                 if (clicked === undefined) return;
                 dispatch({ type: "pick", number: clicked.index + 1 });
                 if (clicked.kind === "option") dispatch({ type: "toggle" });
+                else onWrite();
               },
             }
           : {
@@ -323,8 +262,8 @@ export function DecisionPanel({
               ) => {
                 if (row !== null) {
                   dispatch({ type: "pick", number: row.index + 1 });
-                  if (view.submitOnSelect && row.kind === "option")
-                    dispatch({ type: "enter" });
+                  if (row.kind === "other") onWrite();
+                  else if (view.submitOnSelect) dispatch({ type: "enter" });
                 }
               },
             })}
@@ -343,15 +282,17 @@ export function DecisionPanel({
       )}
       <div className="parakeet-decision-actions">
         <KeycapButton label="Later" tone="neutral" onClick={onLater} />
-        <KeycapButton
-          disabled={!view.canSend}
-          label="Send"
-          onClick={() => {
-            dispatch({ type: "enter" });
-          }}
-          // A disabled Send is a muted key, never a tinted one that reads as an error.
-          tone={view.canSend ? "primary" : "neutral"}
-        />
+        {writing ? null : (
+          <KeycapButton
+            disabled={!view.canSend}
+            label="Send"
+            onClick={() => {
+              dispatch({ type: "enter" });
+            }}
+            // A disabled Send is a muted key, never a tinted one that reads as an error.
+            tone={view.canSend ? "primary" : "neutral"}
+          />
+        )}
       </div>
     </div>
   );

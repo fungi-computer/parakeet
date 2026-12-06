@@ -48,5 +48,10 @@ export type ParakeetSession = Readonly<
   > & {
     /** Submit commands through this Session's admitted owner boundary. */
     command: ParakeetSessionCommand;
+    /**
+     * A Session whose host reopens a lost watch itself (the terminal re-reads
+     * its service) sets this false; otherwise Parakeet reopens it.
+     */
+    reopensOnLoss?: boolean;
   }
 >;

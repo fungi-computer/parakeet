@@ -239,7 +239,7 @@ export type ComposerController = Readonly<{
   /** Typed reason the latest prompt did not complete. */
   failure: "admission" | "failed" | "cancelled" | "interrupted" | undefined;
   /** Current send could not enter the bounded local admission queue. */
-  admissionError: "offline_queue_full" | "queue_full" | undefined;
+  admissionError: "queue_full" | undefined;
   /** Retry the exact most recent failed prompt. */
   retry: () => void;
   /** Remove one failed local admission from this conversation. */
@@ -1058,17 +1058,36 @@ function createConversationAtoms(
     )?.outcome;
     return outcome === "completed" ? undefined : outcome;
   });
+  // The same loss reported twice (the watch dropping, then the query giving
+  // up on an attempt) is one observation, so recovery runs once for it.
+  let observed: ParakeetObservation | undefined;
   const observationAtom = atom<ParakeetObservation>((get) => {
     const query = get(queryAtom);
-    if (query.isError)
-      return {
-        status: "unavailable",
-        reason:
-          query.error instanceof Error && query.error.message.trim().length > 0
-            ? query.error.message
-            : "Session history is unavailable",
-      };
-    return query.data?.observation === "live" ? live : connecting;
+    const next: ParakeetObservation = query.isError
+      ? {
+          status: "unavailable",
+          reason:
+            query.error instanceof Error &&
+            query.error.message.trim().length > 0
+              ? query.error.message
+              : "Session history is unavailable",
+        }
+      : query.data?.observation === "lost"
+        ? {
+            status: "unavailable",
+            reason: query.data.lostReason ?? "Session history is unavailable",
+          }
+        : query.data?.observation === "live"
+          ? live
+          : connecting;
+    if (
+      observed?.status === "unavailable" &&
+      next.status === "unavailable" &&
+      observed.reason === next.reason
+    )
+      return observed;
+    observed = next;
+    return next;
   });
   const statusAtom = atom((get) => {
     if (get(observationAtom).status === "unavailable") return "disconnected";
@@ -1279,6 +1298,20 @@ function createConversationAtoms(
         recovering.has(admission.requestId)
       )
         continue;
+      // Only a lost feed puts it back; a refusal from the owner is a failure.
+      if (reason === "Disconnected") {
+        // Back to the head of the queue; it is sent again once the feed is live.
+        recoveryReasons.delete(admission.requestId);
+        const requeued = get(rawAdmissionsAtom).map(
+          (candidate): SubmittedPromptAdmission =>
+            candidate.requestId === admission.requestId
+              ? { ...candidate, status: "queued-local" }
+              : candidate,
+        );
+        set(rawAdmissionsAtom, requeued);
+        set(persistAtom);
+        continue;
+      }
       recovering.add(admission.requestId);
       void boundWithdrawal(session.withdraw(admission.requestId))
         .then((resolution) => {
@@ -1353,14 +1386,21 @@ function createConversationAtoms(
         });
     }
   });
+  // Prompts that left the offline queue in this mount: a message typed while
+  // one is still in flight waits behind it. Any prompt in flight when the
+  // watch drops (queued or sent live) goes back to the head of the queue under
+  // the same request id (the owner admits an id once), never to the draft, so
+  // the owner still receives them in the order they were sent.
+  const fromQueue = new Set<string>();
   const maintainRecoveryAtom = atom(null, (get, set) => {
     const observation = get(observationAtom).status;
     const admissions = get(rawAdmissionsAtom);
     if (observation === "live") {
-      if (get(admissionErrorAtom) === "offline_queue_full")
-        set(admissionErrorAtom, undefined);
+      // Offline prompts leave one at a time, oldest first, so the owner
+      // receives them in the order they were sent.
       const queued = admissions.find(({ status }) => status === "queued-local");
-      if (queued !== undefined) {
+      const inFlight = admissions.some(({ status }) => status === "admitting");
+      if (queued !== undefined && !inFlight) {
         const sending: SubmittedPromptAdmission = {
           ...queued,
           status: "admitting",
@@ -1371,6 +1411,7 @@ function createConversationAtoms(
           ),
         );
         // Preserve the idempotent request id when reconnect admits the prompt.
+        fromQueue.add(sending.requestId);
         set(dispatchAdmissionAtom, { admission: sending, consumeDraft: false });
       }
     }
@@ -1427,14 +1468,14 @@ function createConversationAtoms(
         return;
       const admissions = get(admissionsAtom);
       const unresolved = admissions.filter(({ status }) => status !== "failed");
-      const offline = get(observationAtom).status !== "live";
-      if (
-        offline &&
-        unresolved.some(({ status }) => status === "queued-local")
-      ) {
-        set(admissionErrorAtom, "offline_queue_full");
-        return;
-      }
+      // A message sent after the feed returns still waits behind older ones.
+      const offline =
+        get(observationAtom).status !== "live" ||
+        unresolved.some(
+          ({ status, requestId }) =>
+            status === "queued-local" ||
+            (status === "admitting" && fromQueue.has(requestId)),
+        );
       if (unresolved.length >= MAX_UNRESOLVED_LOCAL_ADMISSIONS) {
         set(admissionErrorAtom, "queue_full");
         return;
@@ -1621,6 +1662,18 @@ function createConversationAtoms(
             kind: "failed",
             cause: observationCause(query.state.error),
           });
+        // The watch reopens by itself, so a failed attempt is a `lost`
+        // observation, not an error: the first one after this click answers it.
+        else if (query.state.dataUpdateCount > priorData) {
+          const seen = queryClient.getQueryData(
+            sessionQueryOptions(session).queryKey,
+          );
+          if (seen?.observation === "lost")
+            finish({
+              kind: "failed",
+              cause: observationCause(new Error(seen.lostReason)),
+            });
+        }
       };
       unsubscribe = queryClient.getQueryCache().subscribe((event) => {
         if (event.query === query) inspect();
@@ -1636,6 +1689,12 @@ function createConversationAtoms(
             kind: "failed",
             cause,
           });
+          // The failure is shown, but the Session keeps reopening by itself.
+          get(queryAtom)
+            .refetch()
+            .catch((failure: unknown) => {
+              reportFailure("reopen Session after reconnect timeout", failure);
+            });
         });
       }, 10_000);
       // A live stream does not settle its refetch promise until the watch closes.

@@ -1,6 +1,6 @@
 {
   "name": "@fungi.computer/parakeet",
-  "version": "0.21.12",
+  "version": "0.21.13",
   "author": "Levi <levi@technomancy.dev>",
   "private": false,
   "description": "Standalone React composer for a typed Shiitake Session",
@@ -66,6 +66,7 @@
     "browser:contract": "pnpm run build:css && node test/browser/contract.mjs",
     "smoke": "node test/stranger/runtime.mjs",
     "browser:retried": "pnpm run build:css && node test/browser/retried.mjs",
+    "browser:setup-chat": "pnpm run build:css && node test/browser/setup-chat.mjs",
     "browser:question-card": "pnpm run build:css && node test/browser/question-card.mjs",
     "browser:client-inspections": "pnpm run build:css && node test/browser/client-inspections.mjs",
     "prepack": "node scripts/prepare-package.mjs"
@@ -76,7 +77,7 @@
     "react-dom": "^18.2.0 || ^19.2.0"
   },
   "devDependencies": {
-    "@fungi.computer/parakeet-testing": "0.3.8",
+    "@fungi.computer/parakeet-testing": "0.3.9",
     "@ladle/react": "5.1.1",
     "@tailwindcss/cli": "4.2.1",
     "@tailwindcss/typography": "0.5.19",
@@ -93,14 +94,14 @@
   },
   "dependencies": {
     "@earendil-works/pi-ai": "1.5.2",
-    "@fungi.computer/agar": "0.35.0",
+    "@fungi.computer/agar": "0.36.0",
     "@fungi.computer/bird-dog": "0.3.11",
     "@fungi.computer/cairn": "0.1.1",
     "@fungi.computer/caps": "0.17.1",
     "@fungi.computer/gills": "0.4.0",
-    "@fungi.computer/knapsack": "0.4.47",
+    "@fungi.computer/knapsack": "0.4.48",
     "@fungi.computer/mule": "0.4.2",
-    "@fungi.computer/shiitake": "0.25.8",
+    "@fungi.computer/shiitake": "0.25.9",
     "@fungi.computer/sigils": "0.3.2",
     "@fungi.computer/sprite": "0.2.3",
     "@fungi.computer/sprite-zdog": "0.3.3",
@@ -116,7 +117,7 @@
     "lucide-react": "0.460.0",
     "strip-ansi": "7.2.0",
     "zod": "4.4.3",
-    "@fungi.computer/session-wire": "0.0.6"
+    "@fungi.computer/session-wire": "0.0.7"
   },
   "dependenciesMeta": {
     "@fungi.computer/caps": {

@@ -360,6 +360,16 @@ it("projects a goal-only Session update independently of run status", async () =
 
 const roots = new Set<Root>();
 
+/** Prompts sent before the feed is live wait in the offline queue; these tests are about the live path. */
+async function untilLive(container: HTMLElement) {
+  await vi.waitFor(async () => {
+    await settle();
+    expect(container.firstElementChild?.getAttribute("data-observation")).toBe(
+      "live",
+    );
+  });
+}
+
 afterEach(async () => {
   await act(async () => {
     for (const root of roots) root.unmount();
@@ -411,7 +421,8 @@ it("recovers the exact submitted text after closing before acceptance and reopen
   });
 });
 
-for (const mode of ["timeout", "service loss", "disconnect", "refusal"]) {
+// A dropped feed puts the prompt back in the queue instead (see below).
+for (const mode of ["timeout", "refusal"]) {
   it(`recovers ${mode} during a running turn without losing newer typing`, async () => {
     vi.useFakeTimers();
     let connected = mode !== "service loss";
@@ -577,113 +588,98 @@ it("refuses a prompt holding a secret with a settings toast, never a failed row 
   expect(view.container.querySelectorAll("[data-state]")).toHaveLength(0);
 });
 
-it.each(["unknown", "accepted", "unavailable"] as const)(
-  "settles held admission after watch loss without reconnect or elapsed time (%s)",
-  async (outcome) => {
-    vi.useFakeTimers();
-    const startedAt = Date.now();
-    const changes = frameQueue();
-    const commands: PromptCommand[] = [];
-    const reply = new Promise<Accepted>(() => undefined);
-    const withdraw = vi.fn<ParakeetSession["withdraw"]>(() => {
-      if (outcome === "unavailable")
-        return Promise.reject(new Error("Withdrawal is unavailable"));
-      return Promise.resolve(
-        outcome === "accepted"
-          ? { status: "accepted", commandId: "recorded-owner-entry" }
-          : { status: "unknown" },
-      );
-    });
-    const open = vi.fn(() => watch(changes));
-    const session: ParakeetSession = {
-      address: `test://watch-loss-held-ack/${outcome}`,
-      latestPending: () => Promise.resolve(null),
-      withdraw,
-      command: commandHandler((input) => {
-        commands.push(input);
-        return reply;
-      }),
-      extension: noExtension,
-      read: () => Promise.resolve(sessionSnapshot()),
-      watch: open,
-    };
-    let current: ComposerController | undefined;
-    const composer = () => {
-      if (current === undefined) throw new Error("Missing composer");
-      return current;
-    };
-    const view = mount(
-      session,
-      new QueryClient({ defaultOptions: { queries: { retry: false } } }),
-      undefined,
-      undefined,
-      {
-        onComposer: (value) => {
-          current = value;
-        },
+it("puts a live prompt held in flight back at the head of the queue when the watch drops, and resends it under the same request id", async () => {
+  vi.useFakeTimers();
+  const changes = frameQueue();
+  const commands: PromptCommand[] = [];
+  const reply = new Promise<Accepted>(() => undefined);
+  const withdraw = vi.fn<ParakeetSession["withdraw"]>(() =>
+    Promise.resolve({ status: "unknown" }),
+  );
+  const open = vi
+    .fn<ParakeetSession["watch"]>()
+    .mockImplementationOnce(() => watch(changes))
+    .mockImplementation(() => watch(frameQueue()));
+  const session: ParakeetSession = {
+    address: "test://watch-loss-held-requeue",
+    latestPending: () => Promise.resolve(null),
+    withdraw,
+    command: commandHandler((input) => {
+      commands.push(input);
+      return reply;
+    }),
+    extension: noExtension,
+    read: () => Promise.resolve(sessionSnapshot()),
+    watch: open,
+  };
+  let current: ComposerController | undefined;
+  const composer = () => {
+    if (current === undefined) throw new Error("Missing composer");
+    return current;
+  };
+  const view = mount(
+    session,
+    new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+    undefined,
+    undefined,
+    {
+      onComposer: (value) => {
+        current = value;
       },
-    );
-    const tick = () =>
-      act(async () => {
-        await vi.advanceTimersByTimeAsync(0);
-      });
-    await tick();
-    const input = view.container.querySelector("input");
-    const send = view.container.querySelector("button");
-    if (!input || !send) throw new Error("Composer unavailable");
-    const original = "  Exact held text\nwith whitespace  ";
-    act(() => {
-      composer().setDraft(original);
+    },
+  );
+  const tick = (ms = 0) =>
+    act(async () => {
+      await vi.advanceTimersByTimeAsync(ms);
     });
-    act(() => {
-      send.click();
-    });
-    act(() => {
-      change(input, "Newer draft");
-    });
-    await tick();
-    const submitted = commands[0];
-    if (submitted === undefined) throw new Error("Missing held command");
-    expect(submitted.text).toBe(original);
-    expect(withdraw).not.toHaveBeenCalled();
-    act(() => {
-      changes.fail(new Error("Watch failed while reply is held"));
-    });
-    await tick();
-    await tick();
-    expect(
-      view.container.firstElementChild?.getAttribute("data-observation"),
-    ).toBe("unavailable");
-    expect(withdraw).toHaveBeenCalledExactlyOnceWith(submitted.requestId);
-    expect(open).toHaveBeenCalledTimes(1);
-    expect(Date.now()).toBe(startedAt);
-    const journal = draftJournal(session.address, localStorage).read();
-    if (outcome === "unknown") {
-      expect(composer().draft).toBe(`Newer draft\n\n${original}`);
-      expect(journal.draft).toBe(composer().draft);
-      expect(journal.pending).toEqual([]);
-      expect(
-        view.container.querySelector('[data-state="failed"]'),
-      ).not.toBeNull();
-    } else {
-      expect(input.value).toBe("Newer draft");
-      expect(view.container.querySelector('[data-state="failed"]')).toBeNull();
-      if (outcome === "unavailable") {
-        expect(journal.pending).toHaveLength(1);
-        expect(journal.pending[0]).toMatchObject({
-          requestId: submitted.requestId,
-          content: original,
-        });
-      } else {
-        expect(journal.pending).toEqual([]);
-        expect(
-          view.container.querySelectorAll('[data-state="accepted"]'),
-        ).toHaveLength(1);
-      }
-    }
-    expect(commands).toHaveLength(1);
-  },
-);
+  await tick();
+  await untilLive(view.container);
+  const input = view.container.querySelector("input");
+  const send = view.container.querySelector("button");
+  if (!input || !send) throw new Error("Composer unavailable");
+  const original = "  Exact held text\nwith whitespace  ";
+  act(() => {
+    composer().setDraft(original);
+  });
+  act(() => {
+    send.click();
+  });
+  act(() => {
+    change(input, "Newer draft");
+  });
+  await tick();
+  const submitted = commands[0];
+  if (submitted === undefined) throw new Error("Missing held command");
+  expect(submitted.text).toBe(original);
+  act(() => {
+    changes.fail(new Error("Watch failed while reply is held"));
+  });
+  await tick();
+  await tick();
+  expect(
+    view.container.firstElementChild?.getAttribute("data-observation"),
+  ).toBe("unavailable");
+  // Not withdrawn to the draft: it keeps its place in the queue.
+  expect(withdraw).not.toHaveBeenCalled();
+  expect(input.value).toBe("Newer draft");
+  expect(view.container.querySelector('[data-state="failed"]')).toBeNull();
+  const journal = draftJournal(session.address, localStorage).read();
+  expect(journal.pending).toHaveLength(1);
+  expect(journal.pending[0]).toMatchObject({
+    requestId: submitted.requestId,
+    content: original,
+    status: "queued-local",
+  });
+  // The feed returns by itself and the same prompt goes out again, once.
+  await tick(2_000);
+  await tick();
+  await tick();
+  expect(commands.map(({ requestId }) => requestId)).toEqual([
+    submitted.requestId,
+    submitted.requestId,
+  ]);
+  expect(withdraw).not.toHaveBeenCalled();
+});
 
 it("keeps an admitted send on reopen and preserves the newer durable draft", async () => {
   let requestId: string | undefined;
@@ -2009,6 +2005,7 @@ it("prevents duplicate draft sends while allowing changed drafts during admissio
     observed.push(items);
   }).container;
   await settle();
+  await untilLive(container);
   const input = container.querySelector('input[aria-label="Draft"]');
   if (!(input instanceof HTMLInputElement))
     throw new Error("Draft input is unavailable");
@@ -2120,9 +2117,18 @@ it("reconciles a watch-before-ack row by owner command id", async () => {
   };
   const container = render(session);
   await settle();
+  await untilLive(container);
   const input = container.querySelector('input[aria-label="Draft"]');
   if (!(input instanceof HTMLInputElement))
     throw new Error("Draft input is unavailable");
+  // A prompt sent before the feed is live waits in the offline queue, and the
+  // next one waits behind it; this test is about the live path.
+  await vi.waitFor(async () => {
+    await settle();
+    expect(container.firstElementChild?.getAttribute("data-observation")).toBe(
+      "live",
+    );
+  });
   await settle(() => {
     change(input, "Visible before admission response");
     container.querySelector<HTMLButtonElement>("button")?.click();
@@ -2429,6 +2435,7 @@ it("keeps one failed prompt visible beside a later accepted prompt", async () =>
   };
   const container = render(session);
   await settle();
+  await untilLive(container);
   const input = container.querySelector('input[aria-label="Draft"]');
   if (!(input instanceof HTMLInputElement))
     throw new Error("Draft input is unavailable");
@@ -2490,6 +2497,7 @@ it("restores the exact refused draft after newer text without losing either", as
   };
   const container = render(session);
   await settle();
+  await untilLive(container);
   const input = container.querySelector('input[aria-label="Draft"]');
   if (!(input instanceof HTMLInputElement))
     throw new Error("Draft unavailable");
@@ -2530,6 +2538,7 @@ it("preserves a failed draft and retries with a fresh identity without replacing
   };
   const container = render(session);
   await settle();
+  await untilLive(container);
   const input = container.querySelector('input[aria-label="Draft"]');
   if (!(input instanceof HTMLInputElement))
     throw new Error("Draft input is unavailable");
@@ -2621,6 +2630,7 @@ it("admission Retry preserves newer same-text image cargo restored by Recall", a
   );
   await vi.waitFor(async () => {
     await settle();
+    await untilLive(container);
     expect(container.firstElementChild?.getAttribute("data-status")).toBe(
       "idle",
     );
@@ -2710,6 +2720,7 @@ it.each([false, true])(
       },
     );
     await settle();
+    await untilLive(container);
     const input = container.querySelector('input[aria-label="Draft"]');
     if (!(input instanceof HTMLInputElement))
       throw new Error("Draft unavailable");
@@ -2918,6 +2929,7 @@ it.each(["interrupted", "failed"] as const)(
     };
     const container = render(session);
     await settle();
+    await untilLive(container);
     const input = container.querySelector<HTMLInputElement>(
       'input[aria-label="Draft"]',
     );
@@ -3311,6 +3323,7 @@ it("preserves explicit follow-up intent with a fresh identity after withdrawal",
   };
   const container = render(session);
   await settle();
+  await untilLive(container);
   const input = container.querySelector('input[aria-label="Draft"]');
   if (!(input instanceof HTMLInputElement)) throw new Error("Missing composer");
   await settle(() => {

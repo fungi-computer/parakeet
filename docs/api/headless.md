@@ -1160,6 +1160,7 @@ type DecisionController = Readonly<{
   view: DecisionView | undefined;
   dispatch: (intent) => void;
   later: () => void;
+  answerWith: (text) => boolean;
 }>;
 ```
 
@@ -1426,11 +1427,11 @@ Ordinary advertised actions over the current admitted rows and observation.
 
 #### Returns
 
-| Name        | Type                                                                                                                                                                          | Description                                                       |
-| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| `state`     | `ReadonlyMap`\<\{ `id`: `string`; `label`: `string`; `input?`: \{ \[`key`: `string`\]: `Json`; \}; `awaiting?`: `"question"`; \}, `Readonly`\<\{ `pending`: `boolean`; \}\>\> | Current Session-owned state of admitted action intents.           |
-| `enabled`   | `boolean`                                                                                                                                                                     | Observation is live and this Session's action owner is attached.  |
-| `execute()` | (`entryId`, `action`, `waiting`) => `Promise`\<`void`\>                                                                                                                       | Execute an admitted intent through its owning advertised command. |
+| Name        | Type                                                                                                                                                                          | Description                                                                           |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| `state`     | `ReadonlyMap`\<\{ `id`: `string`; `label`: `string`; `input?`: \{ \[`key`: `string`\]: `Json`; \}; `awaiting?`: `"question"`; \}, `Readonly`\<\{ `pending`: `boolean`; \}\>\> | Current Session-owned state of admitted action intents.                               |
+| `enabled`   | `boolean`                                                                                                                                                                     | This Session's action owner is attached; an unreachable service answers with a toast. |
+| `execute()` | (`entryId`, `action`, `waiting`) => `Promise`\<`void`\>                                                                                                                       | Execute an admitted intent through its owning advertised command.                     |
 
 ---
 
@@ -2257,7 +2258,8 @@ Apply one already-decoded Shiitake frame to its authoritative projection.
 
 ```ts
 function sessionQueryOptions(session): OmitKeyof<UseQueryOptions<Readonly<{
-  observation: "live" | "connecting";
+  observation: "live" | "connecting" | "lost";
+  lostReason?: string;
   snapshot:   | Readonly<{
      parent?: {
         agentId: string;
@@ -2324,7 +2326,8 @@ function sessionQueryOptions(session): OmitKeyof<UseQueryOptions<Readonly<{
    }>
      | undefined;
 }>, Error, Readonly<{
-  observation: "live" | "connecting";
+  observation: "live" | "connecting" | "lost";
+  lostReason?: string;
   snapshot:   | Readonly<{
      parent?: {
         agentId: string;
@@ -2391,7 +2394,8 @@ function sessionQueryOptions(session): OmitKeyof<UseQueryOptions<Readonly<{
    }>
      | undefined;
 }>, readonly ["shiitake-session", string]>, "queryFn"> & object & QueryKeyWithDataTag<readonly ["shiitake-session", string], Readonly<{
-  observation: "live" | "connecting";
+  observation: "live" | "connecting" | "lost";
+  lostReason?: string;
   snapshot:   | Readonly<{
      parent?: {
         agentId: string;
@@ -2485,29 +2489,30 @@ One shared TanStack observation keyed by Shiitake's logical Session address.
 #### Returns
 
 `OmitKeyof`\<`UseQueryOptions`\<`Readonly`\<\{ `observation`: `"live"` \|
-`"connecting"`; `snapshot`: \| `Readonly`\<\{ `parent?`: \{ `agentId`: `string`;
-`sessionId`: `string`; `name`: `string`; \}; `sessionId`: `string`; `cursor`:
-`string` \| `null`; `hasMore`: `boolean`; `oldestCursor?`: `string` \| `null`;
-`messages`: readonly `Readonly`\<\{ `requestId?`: ...; `meta?`: ...; `data?`:
-...; `origin?`: ...; `id`: ...; `sequence`: ...; `commandId`: ...; `value`: ...;
-\}\>[]; `terminals`: readonly `Readonly`\<\{ `commandId`: ...; `outcome`: ...;
-`sequence`: ...; `diagnostic`: ...; `meta?`: ...; \}\>[]; `compactions?`:
-readonly `Readonly`\<...\>[]; `compactionNotices?`: readonly
-`Readonly`\<...\>[]; `sandboxFailures?`: readonly `object`[]; `pending`:
-`SessionPendingPrompts`; `activity`: `SessionActivity`; `progress`: \|
-`Readonly`\<\{ `messageId`: ...; `revision`: ...; `text`: ...; `thinking`: ...;
-`textOffset`: ...; `thinkingOffset`: ...; `textTruncated`: ...;
-`thinkingTruncated`: ...; \}\> \| `null`; `toolOutput`: readonly `Readonly`\<\{
-`toolCallId`: ...; `revision`: ...; `tail`: ...; `droppedBytes`: ...;
-`totalBytes`: ...; \}\>[]; `extensions`: `SessionExtensionSlots`; `attention`:
-readonly `object`[]; `context?`: `Readonly`\<\{ `tokens`: ...; `window`: ...;
-\}\>; \}\> \| `undefined`; `lastReplyAt`: `number` \| `undefined`;
-`latestPrompt`: \| `Readonly`\<\{ `commandId`: `string`; `text`: `string`;
-`images`: readonly `object`[] \| `undefined`; \}\> \| `undefined`; \}\>,
-`Error`, `Readonly`\<\{ `observation`: `"live"` \| `"connecting"`; `snapshot`:
-\| `Readonly`\<\{ `parent?`: \{ `agentId`: `string`; `sessionId`: `string`;
-`name`: `string`; \}; `sessionId`: `string`; `cursor`: `string` \| `null`;
-`hasMore`: `boolean`; `oldestCursor?`: `string` \| `null`; `messages`: readonly
+`"connecting"` \| `"lost"`; `lostReason?`: `string`; `snapshot`: \|
+`Readonly`\<\{ `parent?`: \{ `agentId`: `string`; `sessionId`: `string`; `name`:
+`string`; \}; `sessionId`: `string`; `cursor`: `string` \| `null`; `hasMore`:
+`boolean`; `oldestCursor?`: `string` \| `null`; `messages`: readonly
+`Readonly`\<\{ `requestId?`: ...; `meta?`: ...; `data?`: ...; `origin?`: ...;
+`id`: ...; `sequence`: ...; `commandId`: ...; `value`: ...; \}\>[]; `terminals`:
+readonly `Readonly`\<\{ `commandId`: ...; `outcome`: ...; `sequence`: ...;
+`diagnostic`: ...; `meta?`: ...; \}\>[]; `compactions?`: readonly
+`Readonly`\<...\>[]; `compactionNotices?`: readonly `Readonly`\<...\>[];
+`sandboxFailures?`: readonly `object`[]; `pending`: `SessionPendingPrompts`;
+`activity`: `SessionActivity`; `progress`: \| `Readonly`\<\{ `messageId`: ...;
+`revision`: ...; `text`: ...; `thinking`: ...; `textOffset`: ...;
+`thinkingOffset`: ...; `textTruncated`: ...; `thinkingTruncated`: ...; \}\> \|
+`null`; `toolOutput`: readonly `Readonly`\<\{ `toolCallId`: ...; `revision`:
+...; `tail`: ...; `droppedBytes`: ...; `totalBytes`: ...; \}\>[]; `extensions`:
+`SessionExtensionSlots`; `attention`: readonly `object`[]; `context?`:
+`Readonly`\<\{ `tokens`: ...; `window`: ...; \}\>; \}\> \| `undefined`;
+`lastReplyAt`: `number` \| `undefined`; `latestPrompt`: \| `Readonly`\<\{
+`commandId`: `string`; `text`: `string`; `images`: readonly `object`[] \|
+`undefined`; \}\> \| `undefined`; \}\>, `Error`, `Readonly`\<\{ `observation`:
+`"live"` \| `"connecting"` \| `"lost"`; `lostReason?`: `string`; `snapshot`: \|
+`Readonly`\<\{ `parent?`: \{ `agentId`: `string`; `sessionId`: `string`; `name`:
+`string`; \}; `sessionId`: `string`; `cursor`: `string` \| `null`; `hasMore`:
+`boolean`; `oldestCursor?`: `string` \| `null`; `messages`: readonly
 `Readonly`\<\{ `requestId?`: ...; `meta?`: ...; `data?`: ...; `origin?`: ...;
 `id`: ...; `sequence`: ...; `commandId`: ...; `value`: ...; \}\>[]; `terminals`:
 readonly `Readonly`\<\{ `commandId`: ...; `outcome`: ...; `sequence`: ...;
@@ -2526,16 +2531,17 @@ readonly `Readonly`\<\{ `commandId`: ...; `outcome`: ...; `sequence`: ...;
 `undefined`; \}\> \| `undefined`; \}\>, readonly \[`"shiitake-session"`,
 `string`\]\>, `"queryFn"`\> & `object` & `QueryKeyWithDataTag`\<readonly
 \[`"shiitake-session"`, `string`\], `Readonly`\<\{ `observation`: `"live"` \|
-`"connecting"`; `snapshot`: \| `Readonly`\<\{ `parent?`: \{ `agentId`: `string`;
-`sessionId`: `string`; `name`: `string`; \}; `sessionId`: `string`; `cursor`:
-`string` \| `null`; `hasMore`: `boolean`; `oldestCursor?`: `string` \| `null`;
-`messages`: readonly `Readonly`\<\{ `requestId?`: ... \| ...; `meta?`: ... \|
-...; `data?`: ... \| ...; `origin?`: ... \| ...; `id`: `string`; `sequence`:
-`number`; `commandId`: ... \| ...; `value`: `ModelMessage`; \}\>[]; `terminals`:
-readonly `Readonly`\<\{ `commandId`: `string`; `outcome`: ... \| ... \| ... \|
-...; `sequence`: `number`; `diagnostic`: ... \| ...; `meta?`: ... \| ...;
-\}\>[]; `compactions?`: readonly `Readonly`\<\{ `id`: ...; `sequence`: ...;
-`at`: ...; `tokensBefore`: ...; `tokensAfter`: ...; `trigger`: ...; \}\>[];
+`"connecting"` \| `"lost"`; `lostReason?`: `string`; `snapshot`: \|
+`Readonly`\<\{ `parent?`: \{ `agentId`: `string`; `sessionId`: `string`; `name`:
+`string`; \}; `sessionId`: `string`; `cursor`: `string` \| `null`; `hasMore`:
+`boolean`; `oldestCursor?`: `string` \| `null`; `messages`: readonly
+`Readonly`\<\{ `requestId?`: ... \| ...; `meta?`: ... \| ...; `data?`: ... \|
+...; `origin?`: ... \| ...; `id`: `string`; `sequence`: `number`; `commandId`:
+... \| ...; `value`: `ModelMessage`; \}\>[]; `terminals`: readonly
+`Readonly`\<\{ `commandId`: `string`; `outcome`: ... \| ... \| ... \| ...;
+`sequence`: `number`; `diagnostic`: ... \| ...; `meta?`: ... \| ...; \}\>[];
+`compactions?`: readonly `Readonly`\<\{ `id`: ...; `sequence`: ...; `at`: ...;
+`tokensBefore`: ...; `tokensAfter`: ...; `trigger`: ...; \}\>[];
 `compactionNotices?`: readonly `Readonly`\<\{ `id`: ...; `sequence`: ...; `at`:
 ...; `trigger`: ...; `result`: ...; `diagnostic`: ...; \}\>[];
 `sandboxFailures?`: readonly `object`[]; `pending`: `SessionPendingPrompts`;
@@ -2674,6 +2680,72 @@ Coarse activity for a view state: what the composer gates on.
 #### Returns
 
 [`SessionActivityStatus`](#sessionactivitystatus)
+
+---
+
+### splitDiagnosticCode()
+
+```ts
+function splitDiagnosticCode(text):
+  | Readonly<{
+      code: string;
+      rest: string;
+    }>
+  | undefined;
+```
+
+Split `area:reason` or `area:reason: sentence`; undefined for plain words.
+
+#### Parameters
+
+| Parameter | Type     |
+| --------- | -------- |
+| `text`    | `string` |
+
+#### Returns
+
+\| `Readonly`\<\{ `code`: `string`; `rest`: `string`; \}\> \| `undefined`
+
+---
+
+### knownCauseSentence()
+
+```ts
+function knownCauseSentence(code): string | undefined;
+```
+
+The plain sentence for a known code; undefined until one is written.
+
+#### Parameters
+
+| Parameter | Type     |
+| --------- | -------- |
+| `code`    | `string` |
+
+#### Returns
+
+`string` \| `undefined`
+
+---
+
+### humanizedCode()
+
+```ts
+function humanizedCode(code): string;
+```
+
+`instructions:rejected` as "instructions rejected", for a code with no sentence
+yet.
+
+#### Parameters
+
+| Parameter | Type     |
+| --------- | -------- |
+| `code`    | `string` |
+
+#### Returns
+
+`string`
 
 ---
 

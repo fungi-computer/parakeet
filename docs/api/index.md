@@ -205,7 +205,7 @@ type ComposerController = Readonly<{
   recall: () => Promise<QueuedRecallOutcome>;
   checkpointDraft: () => ParakeetDraftCheckpoint;
   failure: "admission" | "failed" | "cancelled" | "interrupted" | undefined;
-  admissionError: "offline_queue_full" | "queue_full" | undefined;
+  admissionError: "queue_full" | undefined;
   retry: () => void;
   dismissFailed: (requestId) => void;
   send: (delivery?) => void;

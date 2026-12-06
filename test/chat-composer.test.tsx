@@ -77,7 +77,7 @@ it("keeps prompt copy sans on the composer surface, with one Caps send key", () 
   expect(keys[0]?.closest(".caps-composer-bar")).not.toBeNull();
 });
 
-it("explains the single offline queue slot without implying an admission flood", () => {
+it("never draws an admission refusal as text between the thread and the composer", () => {
   const container = document.createElement("div");
   const root = createRoot(container);
   roots.add(root);
@@ -86,7 +86,7 @@ it("explains the single offline queue slot without implying an admission flood",
       <ChatComposer
         queuedRecall={undefined}
         draft="Keep this second draft"
-        admissionError="offline_queue_full"
+        admissionError="queue_full"
         onAbort={vi.fn()}
         onChange={vi.fn()}
         onSend={vi.fn()}
@@ -96,9 +96,8 @@ it("explains the single offline queue slot without implying an admission flood",
       />,
     );
   });
-  expect(container.querySelector('[role="alert"]')?.textContent).toBe(
-    "One prompt is already queued; it sends when the service is back.",
-  );
+  expect(container.querySelector('[role="alert"]')).toBeNull();
+  expect(container.textContent).not.toContain("already queued");
 });
 
 function enter(textarea: HTMLTextAreaElement, init: KeyboardEventInit = {}) {

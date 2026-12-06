@@ -226,7 +226,9 @@ it("keeps one dimmed row per prompt until the Agent takes it, then snaps it in p
     expect(rowOf("Second while busy")).toBe(second);
     for (const row of [first, second]) {
       expect(dimmed(row)).toBe(true);
-      expect(row.querySelector('[role="status"]')?.textContent).toBe("Sending");
+      expect(row.querySelector('[role="status"]')?.textContent).toBe(
+        "Waiting to send",
+      );
     }
   };
 
@@ -296,7 +298,9 @@ it("keeps one dimmed row per prompt until the Agent takes it, then snaps it in p
   expect(rowOf("Second while busy")).toBe(second);
   expect(dimmed(second)).toBe(true);
   expect(first.querySelector('[role="status"]')).toBeNull();
-  expect(second.querySelector('[role="status"]')?.textContent).toBe("Sending");
+  expect(second.querySelector('[role="status"]')?.textContent).toBe(
+    "Waiting to send",
+  );
 
   // A bounded reconnect can retain the owner's terminal without the older
   // message page. The accepted row must not remain an optimistic ghost.
