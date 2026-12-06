@@ -1,5 +1,16 @@
 # @fungi.computer/parakeet
 
+## 0.21.11
+
+### Patch Changes
+
+- Changes since 0.21.10:
+
+  - fix(hub): submit the Team hand-off from a React form and settle the boot
+    proof
+  - fix(hub): open a Team without a hand-off page and keep failures uncovered
+  - fix(hub): keep one boot curtain and avatar from sign-in to desktop
+
 ## 0.21.10
 
 ### Patch Changes

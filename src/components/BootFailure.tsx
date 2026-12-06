@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 
+import { useBootCurtainSuppressed } from "./BootCurtain.js";
 import { ShiitakeAvatar } from "./ShiitakeAvatar.js";
 
 /**
@@ -23,6 +24,7 @@ export function BootFailure({
   /** A short request id or code the person can quote. */
   reference?: string | undefined;
 }) {
+  useBootCurtainSuppressed();
   return (
     <div className="boot-curtain" data-boot-failure="" role="alert">
       <span className="boot-curtain-stage">

@@ -1108,33 +1108,59 @@ Defaults only, with no reader choices.
 
 ## Functions
 
-### BootCurtain()
+### BootCurtainMessage()
 
 ```ts
-function BootCurtain(__namedParameters): Element;
+function BootCurtainMessage(__namedParameters): null;
 ```
 
-The one full-viewport wait a person sees between signing in and a ready desktop.
-Every pre-ready state of that journey renders this component at this fixed
-position, so the Hub's separate documents read as one loader. It shows the
-Shiitake mascot thinking and one line of copy, never a spinner; Sprite holds the
-face still under reduced motion, so the copy alone carries the state. The stage
-keeps its size from the first frame and shows the Caps Loader until the live
-face reports ready, then the face fades in inside the same box: no drawing
-stands in for it and nothing moves. Only a state that cannot fail, or one that
-lifts the curtain on its own error, may render it: the curtain sits above
-toasts.
+One step of the sign-in to desktop journey claims the curtain with its message
+for as long as it is mounted, and draws nothing itself. The single
+`BootCurtainHost` shows the newest claim, so a step handing over to the next
+changes the copy in place instead of unmounting one curtain and mounting
+another.
 
 #### Parameters
 
-| Parameter                   | Type                       |
-| --------------------------- | -------------------------- |
-| `__namedParameters`         | \{ `message`: `string`; \} |
-| `__namedParameters.message` | `string`                   |
+| Parameter                    | Type                                  |
+| ---------------------------- | ------------------------------------- |
+| `__namedParameters`          | \{ `message?`: `string` \| `null`; \} |
+| `__namedParameters.message?` | `string` \| `null`                    |
 
 #### Returns
 
-`Element`
+`null`
+
+---
+
+### BootCurtainHost()
+
+```ts
+function BootCurtainHost(__namedParameters): Element | null;
+```
+
+The one full-viewport wait a person sees between signing in and a ready desktop.
+Mount one host at the app root and never inside a route: it stays mounted, so
+the avatar is never rebuilt, while steps claim it with `BootCurtainMessage`. The
+Shiitake mascot follows the pointer with its head and cycles idle animations
+while it waits; under reduced motion it stays still. The copy crossfades in a
+fixed-size line, so nothing moves. The curtain lifts only after every claim has
+ended and no new one arrived within the hand-off grace, so a step handing to the
+next never shows a gap. Only a state that cannot fail, or one that lifts the
+curtain on its own error, may claim it: the curtain sits above toasts.
+`initialMessage` is the copy the document's static first frame already shows, so
+the host takes over from it without a change.
+
+#### Parameters
+
+| Parameter                           | Type                               |
+| ----------------------------------- | ---------------------------------- |
+| `__namedParameters`                 | \{ `initialMessage?`: `string`; \} |
+| `__namedParameters.initialMessage?` | `string`                           |
+
+#### Returns
+
+`Element` \| `null`
 
 ---
 
@@ -1249,6 +1275,21 @@ the terminal draws; the command, not the page, defines the steps.
 #### Returns
 
 `Element`
+
+---
+
+### liftBootCurtain()
+
+```ts
+function liftBootCurtain(): void;
+```
+
+Lift the curtain at once when the step that held it ends in failure, so the
+cause shows without a hand-off wait. Call it before the step lets go.
+
+#### Returns
+
+`void`
 
 ---
 

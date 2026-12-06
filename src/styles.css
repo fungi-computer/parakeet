@@ -16,8 +16,9 @@
 @plugin "@tailwindcss/typography";
 
 /* The boot curtain: one fixed, full-viewport wait for the whole sign-in to
- * desktop journey. The Hub document carries the same classes as static markup
- * so a page that has not run its script yet already shows it. */
+ * desktop journey, drawn by the single BootCurtainHost. The Hub document
+ * carries the same classes as static markup so a page that has not run its
+ * script yet already shows it: an empty stage and the copy, never a loader. */
 .boot-curtain {
   position: fixed;
   inset: 0;
@@ -30,6 +31,11 @@
   background: var(--color-base-100, #eff1f5);
   color: var(--color-base-content, #4c4f69);
   font-family: system-ui, sans-serif;
+  transition: opacity 220ms ease-out;
+}
+.boot-curtain[data-leaving] {
+  opacity: 0;
+  pointer-events: none;
 }
 @media (prefers-color-scheme: dark) {
   .boot-curtain {
@@ -48,17 +54,25 @@
   inset: 0;
 }
 /* The live face stays invisible until Sprite reports it drawn, then fades in
- * inside the same box; the empty stage already holds its size. */
+ * inside the same box; the empty stage already holds its size. The head turns
+ * toward the pointer through --look-x and --look-y (-1 to 1), set without a
+ * re-render. */
 .boot-curtain-live {
   opacity: 0;
-  transition: opacity 150ms ease-out;
+  transition:
+    opacity 150ms ease-out,
+    transform 180ms ease-out;
+  transform: perspective(300px) rotateY(calc(var(--look-x, 0) * 22deg))
+    rotateX(calc(var(--look-y, 0) * -16deg));
 }
 .boot-curtain-live[data-ready] {
   opacity: 1;
 }
 @media (prefers-reduced-motion: reduce) {
+  .boot-curtain,
   .boot-curtain-live {
     transition: none;
+    transform: none;
   }
 }
 .boot-curtain-face {
@@ -72,6 +86,40 @@
   padding-inline: 1rem;
   font-size: 0.9375rem;
   text-align: center;
+}
+/* One fixed-height cell holds the line being left and the line arriving on top
+ * of each other, so changing the copy never moves the avatar. */
+.boot-curtain-lines {
+  display: grid;
+  height: 1.5rem;
+  line-height: 1.5rem;
+  width: min(32rem, 100vw);
+}
+.boot-curtain-line {
+  grid-area: 1 / 1;
+  animation: boot-curtain-line-in 220ms ease-out both;
+}
+.boot-curtain-line[data-leaving] {
+  animation: boot-curtain-line-out 220ms ease-out both;
+}
+@keyframes boot-curtain-line-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes boot-curtain-line-out {
+  to {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .boot-curtain-line,
+  .boot-curtain-line[data-leaving] {
+    animation: none;
+  }
+  .boot-curtain-line[data-leaving] {
+    opacity: 0;
+  }
 }
 
 :root {
