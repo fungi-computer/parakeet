@@ -1,5 +1,17 @@
 # @fungi.computer/parakeet
 
+## 0.21.15
+
+### Patch Changes
+
+- Changes since 0.21.14:
+
+  - fix(hub): migrate older connector receipts and keep readable Apps
+  - fix(shiitake): name why tool setup failed and keep readable connectors
+
+- Updated dependencies
+  - @fungi.computer/shiitake@0.25.11
+
 ## 0.21.14
 
 ### Patch Changes
