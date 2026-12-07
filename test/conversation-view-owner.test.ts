@@ -23,6 +23,7 @@ const b: ConversationTarget = { agentId: "agent", sessionId: "b" };
 function harness(options: {
   /** Hold a Session's prompt admission until released. */
   holdPrompt?: ReadonlySet<string>;
+  read?: (sessionId: string) => Promise<ReturnType<typeof sessionSnapshot>>;
   loadOpening?: ConversationViewOptions<ParakeetSession>["loadOpening"];
   navigate?: (target: ConversationTarget | null) => Promise<void>;
   shownRoute?: () => ConversationTarget | null;
@@ -41,7 +42,7 @@ function harness(options: {
         });
       return commandResult(input);
     }),
-    read: () => Promise.resolve(sessionSnapshot()),
+    read: () => options.read?.(sessionId) ?? Promise.resolve(sessionSnapshot()),
     watch: () => Promise.reject(new Error("no watch in this test")),
   });
   const openAgent = vi.fn(() =>
@@ -121,6 +122,44 @@ describe("the conversation view owner", () => {
     await vi.waitFor(() => {
       expect(shown()).toBe("b");
     });
+  });
+
+  it("opens the person's created Session without reporting the superseded baseline as a failure", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    let completeBaseline!: (
+      snapshot: ReturnType<typeof sessionSnapshot>,
+    ) => void;
+    const baseline = new Promise<ReturnType<typeof sessionSnapshot>>(
+      (resolve) => {
+        completeBaseline = resolve;
+      },
+    );
+    const read = vi.fn((id: string) =>
+      id === "a" ? baseline : Promise.resolve(sessionSnapshot()),
+    );
+    const { view, shown, closed } = harness({ read });
+    try {
+      const auto = view.create("auto");
+      view.created(auto.ticket ?? 0, a);
+      await vi.waitFor(() => {
+        expect(read).toHaveBeenCalledWith("a");
+      });
+      const person = view.create("person");
+      expect(view.created(person.ticket ?? 0, b).accepted).toBe(true);
+      await vi.waitFor(() => {
+        expect(shown()).toBe("b");
+        expect(closed).toContain("a");
+      });
+      completeBaseline(sessionSnapshot());
+      await baseline;
+      expect(shown()).toBe("b");
+      expect(view.snapshot().error).toBeNull();
+      expect(log).not.toHaveBeenCalled();
+    } finally {
+      completeBaseline(sessionSnapshot());
+      view.close();
+      log.mockRestore();
+    }
   });
 
   it("auto-open is refused once anything is in view", async () => {

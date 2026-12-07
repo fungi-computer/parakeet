@@ -47,6 +47,12 @@ does not cancel accepted work or close a borrowed Agent. When replacing a
 Session, provide its new handle rather than copying a snapshot into another
 writable store.
 
+The shared conversation-opening owner treats superseding a pending opening,
+clearing it or closing its view as normal cancellation and releases its client.
+A late baseline cannot replace the newer selection or report an opening failure.
+Actual Session read failures still follow the failure path and preserve the
+previous conversation.
+
 On touch-primary devices, Enter inserts a newline and the Send button submits
 the draft. On desktop, Enter submits and Shift+Enter inserts a newline.
 

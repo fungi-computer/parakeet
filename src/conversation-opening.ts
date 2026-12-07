@@ -152,23 +152,23 @@ function prepareConversation(
       )
         throw cause;
       await new Promise<void>((resolve) => setTimeout(resolve, 150));
-      if (cancelled)
-        throw new Error("Conversation opening cancelled", { cause });
+      if (cancelled) return undefined;
       return session.read();
     }
   };
   let cancel!: () => void;
-  const cancelledRead = new Promise<never>((_, reject) => {
+  const cancelledRead = new Promise<undefined>((resolve) => {
     cancel = () => {
-      reject(new Error("Conversation opening cancelled"));
+      resolve(undefined);
     };
   });
-  const ready = Promise.race([readBaseline(), cancelledRead]).then(
-    (snapshot) => {
-      if (cancelled) throw new Error("Conversation opening cancelled");
-      seedSessionQuery(queryClient, session, snapshot);
-    },
-  );
+  const ready = Promise.race([readBaseline(), cancelledRead]).then<
+    "ready" | "cancelled"
+  >((snapshot) => {
+    if (cancelled || snapshot === undefined) return "cancelled";
+    seedSessionQuery(queryClient, session, snapshot);
+    return "ready";
+  });
   return {
     ready,
     close: () => {
@@ -300,7 +300,8 @@ export function createConversationOpeningOwner<
               Promise.allSettled([client.close(), transport.close()]),
             );
         };
-        await observation.ready;
+        if ((await observation.ready) === "cancelled" || !isCurrent(opening))
+          return;
         if (options.reportsSelection !== false) {
           await connection.ui.reportAgentSessionSelection({
             agentId,

@@ -1,5 +1,13 @@
 # @fungi.computer/parakeet
 
+## 0.21.16
+
+### Patch Changes
+
+- Changes since 0.21.15:
+
+  - fix(parakeet): settle superseded conversation openings normally
+
 ## 0.21.15
 
 ### Patch Changes

@@ -198,12 +198,86 @@ describe("conversation opening owner", () => {
       });
       completeBaseline(sessionSnapshot());
       await setImmediate();
+      expect(log).not.toHaveBeenCalled();
       expect(
         harness.reportAgentSessionSelection,
       ).toHaveBeenCalledExactlyOnceWith({
         agentId: "agent-1",
         sessionId: "current",
       });
+    } finally {
+      harness.owner.close();
+      log.mockRestore();
+    }
+  });
+
+  it.each(["clear", "close"] as const)(
+    "%s cancels a pending read without reporting a failure or leaking its client",
+    async (action) => {
+      const log = vi
+        .spyOn(console, "error")
+        .mockImplementation(() => undefined);
+      let completeBaseline!: (
+        snapshot: ReturnType<typeof sessionSnapshot>,
+      ) => void;
+      const baseline = new Promise<ReturnType<typeof sessionSnapshot>>(
+        (resolve) => {
+          completeBaseline = resolve;
+        },
+      );
+      const read = vi.fn(() => baseline);
+      const closeClient = vi.fn(() => Promise.resolve());
+      const harness = setup(new Set(), true, () => ({
+        session: (id) => ({ ...fakeSession(id, false), read }),
+        close: closeClient,
+      }));
+      try {
+        harness.owner.select("agent", "pending");
+        await vi.waitFor(() => {
+          expect(read).toHaveBeenCalledOnce();
+        });
+        harness.owner[action]();
+        await vi.waitFor(() => {
+          expect(closeClient).toHaveBeenCalledOnce();
+        });
+        expect(harness.closeTransport).toHaveBeenCalledOnce();
+        completeBaseline(sessionSnapshot());
+        await setImmediate();
+        expect(harness.state()).toEqual({
+          open: null,
+          pending: null,
+          error: null,
+        });
+        expect(
+          harness.reportAgentSessionSelection,
+        ).toHaveBeenCalledExactlyOnceWith(null);
+        expect(log).not.toHaveBeenCalled();
+      } finally {
+        completeBaseline(sessionSnapshot());
+        harness.owner.close();
+        log.mockRestore();
+      }
+    },
+  );
+
+  it("still reports a read failure even when its message names cancellation", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const cause = new Error("Conversation opening cancelled");
+    const harness = setup(new Set(), true);
+    harness.openSession.mockReturnValueOnce({
+      ...fakeSession("broken", false),
+      read: () => Promise.reject(cause),
+    });
+    try {
+      harness.owner.select("agent", "broken");
+      await vi.waitFor(() => {
+        expect(harness.state().error).toContain(cause.message);
+      });
+      expect(log).toHaveBeenCalledExactlyOnceWith(
+        "Chat Session opening failed",
+        cause,
+      );
+      expect(harness.state().open).toBeNull();
     } finally {
       harness.owner.close();
       log.mockRestore();
