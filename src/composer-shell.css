@@ -116,17 +116,25 @@
   gap: 0;
 }
 
-/* The status dot stays beside Send when usage yields to Settings; the model
-   label then yields to ellipsis.
-   Edge keys never shrink or change rows. The budget is the shell's width:
-   Grove's split pane can be narrower at 900px than at 640px. */
-@container (max-width: 34rem) {
-  .parakeet-composer-readout {
+/* With the usage line showing, a pane under 30rem keeps the Settings key as
+   its icon (it keeps its accessible name), so no label is clipped. */
+@container (max-width: 30rem) {
+  .parakeet-composer-row .composer-settings-label {
     display: none;
   }
 }
 
+/* The status dot stays beside Send when usage yields to Settings; the model
+   label then yields to ellipsis.
+   Edge keys never shrink or change rows. The budget is the shell's width:
+   Grove's split pane can be narrower at 900px than at 640px. Grove's default
+   window is 480px wide, and its usage line shows there: it yields only below
+   the width where the model label itself shrinks. */
 @container (max-width: 26rem) {
+  .parakeet-composer-readout {
+    display: none;
+  }
+
   .parakeet-composer-row .parakeet-composer-model-key {
     min-width: 0;
     max-width: none;

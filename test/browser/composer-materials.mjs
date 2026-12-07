@@ -390,7 +390,8 @@ try {
     0,
   );
   // The native shared model key yields its label before moving edge actions.
-  for (const width of [390, 1400]) {
+  // 480px is Grove's default window: the usage line shows there.
+  for (const width of [390, 480, 1400]) {
     await page.setViewportSize({ width, height: 900 });
     const layout = await page
       .locator("#root > main .parakeet-composer-row")
@@ -449,9 +450,15 @@ try {
       layout.attentionWidth <= 1,
       "the status dot retains its caption accessibly without visible row text",
     );
+    if (width === 480 && process.env.COMPOSER_480_SHOT)
+      await page.screenshot({ path: process.env.COMPOSER_480_SHOT });
     if (width === 390) {
       assert.equal(layout.modelClipped, true, "the long model gives up width");
       assert.equal(layout.readoutDisplay, "none");
+      assert.equal(layout.statusDisplay, "none");
+    } else if (width === 480) {
+      // The usage line stays; the quiet Session chip yields below 42rem.
+      assert.notEqual(layout.readoutDisplay, "none");
       assert.equal(layout.statusDisplay, "none");
     } else {
       assert.notEqual(layout.readoutDisplay, "none");
@@ -459,7 +466,7 @@ try {
     }
   }
   process.stdout.write(
-    "desktop Enter sends; touch-primary Enter inserts a newline and Send submits; 390/1400px composer controls stay on one row.\n",
+    "desktop Enter sends; touch-primary Enter inserts a newline and Send submits; 390/480/1400px composer controls stay on one row.\n",
   );
 } finally {
   if (browser) await browser.close();

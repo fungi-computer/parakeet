@@ -1,5 +1,16 @@
 # @fungi.computer/parakeet
 
+## 0.21.18
+
+### Patch Changes
+
+- Changes since 0.21.17:
+
+  - fix(parakeet): keep Grove's usage line and the Settings key unclipped at
+    480px
+  - fix(hub): lift the curtain onto a route failure and show Grove's usage line
+    at its default width
+
 ## 0.21.17
 
 ### Patch Changes
