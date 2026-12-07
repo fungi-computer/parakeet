@@ -39,7 +39,7 @@ import {
   useQueryClient,
   type QueryClient,
 } from "@tanstack/react-query";
-import { atom, createStore, type Atom } from "jotai/vanilla";
+import { atom, createStore, type Atom, type Getter } from "jotai/vanilla";
 import {
   atomWithInfiniteQuery,
   atomWithMutation,
@@ -71,7 +71,7 @@ import {
 import { isCancelledOutcome } from "./commands/run.js";
 import type { ParakeetSession } from "./session.js";
 import type { LocalPromptAdmission, TimelineItem } from "./store/types.js";
-import { reportFailure } from "./lib/failure.js";
+import { reportFailure, stopFailureMessage } from "./lib/failure.js";
 import {
   createQueuedRecall,
   type QueuedRecall,
@@ -910,6 +910,9 @@ function createConversationAtoms(
       set(draftAtom, "");
     },
   );
+  // Stop names the work it ends. A send still being admitted has no command
+  // yet: Stop is remembered and sent the moment the owner admits it.
+  let stopOnAdmission: string | undefined;
   const abortAtom = atomWithMutation(
     () => ({
       mutationFn: (commandId: string) =>
@@ -917,6 +920,15 @@ function createConversationAtoms(
     }),
     () => queryClient,
   );
+  // A failed stop rejects so the caller presents it where the person asked:
+  // the TUI's /cancel line, or the web composer's toast.
+  const stopWork = (get: Getter, commandId: string): Promise<void> =>
+    get(abortAtom)
+      .mutateAsync(commandId)
+      .then((result) => {
+        if (result.status === "unknown")
+          throw new Error("the Agent has no record of that turn");
+      });
 
   // One unresolved queued gesture per mounted conversation, like Recall.
   // Accepted masks last only while that identity remains in the bounded owner
@@ -1202,6 +1214,8 @@ function createConversationAtoms(
             )
           )
             return;
+          const stopRequested = stopOnAdmission === admission.requestId;
+          if (stopRequested) stopOnAdmission = undefined;
           if (accepted.status === "recorded") {
             set(rawAdmissionsAtom, (current) =>
               current.filter(
@@ -1232,8 +1246,20 @@ function createConversationAtoms(
           );
           set(reconcileAdmissionsAtom);
           set(persistAtom);
+          if (stopRequested)
+            // No caller waits on a stop deferred until admission; say it here.
+            stopWork(get, accepted.commandId).catch((cause: unknown) => {
+              reportFailure("stop current turn", cause);
+              if (mounted)
+                interactions.toast({
+                  variant: "error",
+                  message: stopFailureMessage(cause),
+                });
+            });
         })
         .catch((cause: unknown) => {
+          if (stopOnAdmission === admission.requestId)
+            stopOnAdmission = undefined;
           if (!mounted) return;
           if (
             cause instanceof ShiitakeError &&
@@ -1649,13 +1675,23 @@ function createConversationAtoms(
       set(latestSubmissionIdAtom, remaining.at(-1)?.requestId);
   });
   let cancellation: Promise<void> | undefined;
+  // Stop ends whatever the composer shows as current work: the owner's running
+  // or queued command, else this composer's oldest admitted send, else a send
+  // still being admitted.
   const cancelAtom = atom(null, (get): Promise<void> => {
     if (cancellation !== undefined) return cancellation;
     const queue = get(snapshotAtom)?.activity.queue;
-    if (queue?.state !== "running") return Promise.resolve();
-    const operation = get(abortAtom)
-      .mutateAsync(queue.commandId)
-      .then(() => undefined);
+    const admissions = get(admissionsAtom);
+    const commandId =
+      queue !== undefined && queue.state !== "idle"
+        ? queue.commandId
+        : admissions.find(({ status }) => status === "accepted")?.commandId;
+    if (commandId === undefined) {
+      const admitting = admissions.find(({ status }) => status === "admitting");
+      if (admitting !== undefined) stopOnAdmission = admitting.requestId;
+      return Promise.resolve();
+    }
+    const operation = stopWork(get, commandId);
     const tracked = operation.finally(() => {
       if (cancellation === tracked) cancellation = undefined;
     });
@@ -1758,7 +1794,6 @@ function createConversationAtoms(
   return {
     cancelQueuedAtom,
     reconcileQueuedCancellationAtom,
-    abortAtom,
     draftImagesAtom,
     recallStateAtom,
     recallAtom,

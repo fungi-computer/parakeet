@@ -169,7 +169,8 @@ function HostComposerTextarea({
   placeholder: string | undefined;
   onChange: (value: string) => void;
   onSend: () => void;
-  onAbort: () => void;
+  /** What Esc stops; undefined leaves Esc to the browser. */
+  onAbort: (() => void) | undefined;
   slash: SlashCommandController | undefined;
   slashListId: string;
   textareaId: string;
@@ -224,7 +225,7 @@ function HostComposerTextarea({
           return;
         }
       }
-      if (event.key === "Escape") {
+      if (event.key === "Escape" && onAbort !== undefined) {
         event.preventDefault();
         onAbort();
         return;
@@ -746,15 +747,16 @@ export const ChatComposer = memo(function ChatComposer({
     // and moves the card to `sending`; a refusal is its toast.
     if (writtenAnswer.current?.(text) === true) onChange("");
   };
+  // Esc stops only a turn already running; queued work or a send still being
+  // admitted is stopped by the explicit Stop key.
+  const escapeStops =
+    status === "thinking" || status === "streaming" || status === "retrying";
   const sendLabel = busy ? "Queue follow-up" : "Send message";
   const sendAction = (
     <SendAction
       aria-label={sendLabel}
       className="composer-send-key"
-      disabled={
-        sendState === "busy" &&
-        (recallBusy || status === "queued" || status === "cancelling")
-      }
+      disabled={sendState === "busy" && (recallBusy || status === "cancelling")}
       onClick={() => {
         sendFromComposer(busy ? "followUp" : "steer");
       }}
@@ -881,7 +883,7 @@ export const ChatComposer = memo(function ChatComposer({
                 queuedRecall={queuedRecall}
                 placeholder={writing ? "Type your answer…" : placeholder}
                 onChange={onChange}
-                onAbort={onAbort}
+                onAbort={escapeStops ? onAbort : undefined}
                 onSend={() => {
                   sendFromComposer(busy ? "followUp" : "steer");
                 }}

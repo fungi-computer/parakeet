@@ -28,12 +28,14 @@ import {
   type ParakeetSessionViewState,
   ParakeetProvider,
   useParakeetKeySettings,
+  useParakeetInteractions,
   useClientContributions,
   useDismissFailedPrompt,
   useStatus,
   useTimeline,
 } from "./conversation.js";
 import { useComposer } from "./composer.js";
+import { reportFailure, stopFailureMessage } from "./lib/failure.js";
 import {
   initialToolDisclosure,
   retriedCallsFor,
@@ -951,9 +953,16 @@ function ConversationComposer({
   useEffect(() => {
     if (composer.failure !== undefined) textareaRef.current?.focus();
   }, [composer.failure, textareaRef]);
+  const interactions = useParakeetInteractions();
   const abort = useCallback(() => {
-    void composer.cancel();
-  }, [composer.cancel]);
+    composer.cancel().catch((cause: unknown) => {
+      reportFailure("stop current turn", cause);
+      interactions.toast({
+        variant: "error",
+        message: stopFailureMessage(cause),
+      });
+    });
+  }, [composer.cancel, interactions]);
   // A prompt refused for holding a key links to the host's existing key
   // settings (Model keys); the Vault page takes this over when it exists.
   const openKeySettings = hostFacts.modelSetup?.fix.onSelect;

@@ -1,5 +1,14 @@
 # @fungi.computer/parakeet
 
+## 0.21.20
+
+### Patch Changes
+
+- Changes since 0.21.19:
+
+  - fix(parakeet): let each host say why stop failed
+  - fix(parakeet): stop ends a turn that is still being sent or queued
+
 ## 0.21.19
 
 ### Patch Changes
