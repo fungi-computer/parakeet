@@ -4,7 +4,23 @@ Parakeet shows a conversation with an AI agent: the messages, the box you type
 in, and the status. Browsers get a React view, and terminals get the same pieces
 as hooks.
 
-![A Parakeet conversation: turns, a tool call and the composer in the Ladle workbench](docs/media/readme-transcript.png)
+![A Parakeet conversation: a short chat with a formatted answer and the composer ready for the next message](docs/media/readme-transcript.png)
+
+The messages, the Markdown answers and the composer all come from the package
+
+## Why use it
+
+- A whole conversation in one component: the history, live work, the composer
+  and any errors.
+- Markdown answers render for you, and `useMarkdown` is there when you draw your
+  own.
+- Terminals too: the same history, composer and status are available as headless
+  hooks.
+- Safe for visitors: `markdownPolicy="visitor"` skips images and unsafe links,
+  and `visitor` mode hides model, usage and command controls.
+- You keep control: the Session, sign-in and credentials stay with your app, and
+  closing the view never cancels the Agent's work. and take their colours from
+  your theme.
 
 ## Quick start
 
@@ -14,9 +30,9 @@ Install it:
 npm install @fungi.computer/parakeet
 ```
 
-Illustrative: your host supplies the authorized `ParakeetSession` and a browser
-bundler that handles CSS. This component owns its query cache and clears it on
-unmount. It does not create an Agent, sign in or grant tools.
+Your host supplies the authorized `ParakeetSession` and a browser bundler that
+handles CSS. This component owns its query cache and clears it on unmount. It
+does not create an Agent, sign in or grant tools.
 
 ```tsx
 import { useEffect, useState } from "react";

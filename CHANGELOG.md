@@ -1,5 +1,26 @@
 # @fungi.computer/parakeet
 
+## 0.21.25
+
+### Patch Changes
+
+- Changes since 0.21.24:
+
+  - fix(parakeet): lead the readme with why to use it
+  - fix(parakeet): describe the readme screenshot
+
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/caps@0.18.3
+  - @fungi.computer/sigils@0.3.3
+  - @fungi.computer/sprite-zdog@0.3.4
+  - @fungi.computer/sprite@0.2.4
+  - @fungi.computer/agar@0.38.3
+  - @fungi.computer/session-wire@0.0.13
+  - @fungi.computer/shiitake@0.25.16
+
 ## 0.21.24
 
 ### Patch Changes

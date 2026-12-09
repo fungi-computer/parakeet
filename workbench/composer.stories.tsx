@@ -17,6 +17,7 @@ import {
 } from "../src/core/awaiting-answer.js";
 import type { TimelineItem as TimelineRow } from "../src/store/types.js";
 import { approvalCardCopy } from "../src/core/approval-decision.js";
+import "@fungi.computer/caps/styles.css";
 import "@fungi.computer/parakeet/styles.css";
 
 export default { title: "Parakeet / Composer" } satisfies StoryDefault;
@@ -160,7 +161,49 @@ function slashFor(item: AwaitingItem | undefined): SlashCommandController {
   };
 }
 
+const gardenTurns: readonly TimelineRow[] = [
+  {
+    id: "garden-ask",
+    kind: "user_message",
+    status: "confirmed",
+    at: start,
+    text: "Can you make me a game where a mushroom catches raindrops?",
+  },
+  {
+    id: "garden-answer",
+    kind: "assistant_message",
+    pending: false,
+    at: start + 6_000,
+    thinking: "A catcher, falling drops, a score. Keep it small and quick.",
+    text: [
+      "Yes. I started with a garden, one mushroom and a rainy sky.",
+      "",
+      "- **Arrow keys** slide the cap left and right.",
+      "- Every drop you catch grows the cap a little.",
+      "- Miss three drops and the garden dries out.",
+      "",
+      "Open `garden.ts` to change the rain speed.",
+    ].join("\n"),
+  },
+  {
+    id: "garden-again",
+    kind: "user_message",
+    status: "confirmed",
+    at: start + 90_000,
+    text: "Make the rain slower, please.",
+  },
+  {
+    id: "garden-reply",
+    kind: "assistant_message",
+    pending: false,
+    at: start + 96_000,
+    thinking: "",
+    text: "Done. The rain now falls about half as fast, and the cap grows a little more with each catch.",
+  },
+];
+
 type Scene = Readonly<{
+  turns?: readonly TimelineRow[];
   status?: ChatComposerProps["status"];
   draft?: string;
   images?: boolean;
@@ -191,8 +234,15 @@ function page(scene: Scene): Story {
         className="fixed inset-0 flex flex-col bg-base-100"
         data-composer-page=""
       >
-        <div className="parakeet prose min-h-0 w-full max-w-none flex-1 overflow-y-auto px-md py-md">
-          {turns.map((item) => (
+        <div
+          className="parakeet prose min-h-0 w-full max-w-none flex-1 overflow-y-auto px-md py-md"
+          style={
+            scene.turns === undefined
+              ? undefined
+              : { maxWidth: "48rem", marginInline: "auto" }
+          }
+        >
+          {(scene.turns ?? turns).map((item) => (
             <div data-parakeet-entry={item.kind} key={item.id}>
               <TimelineItem item={item} />
             </div>
@@ -228,6 +278,11 @@ function page(scene: Scene): Story {
 }
 
 export const Empty = page({});
+/** A short conversation with the composer ready for the next message. */
+export const Conversation = page({
+  turns: gardenTurns,
+  draft: "Add a score counter in the corner",
+});
 export const TypingMultiLine = page({
   draft:
     "Use SQLite for now.\n\n- Keep notes on this computer.\n- One table per garden bed.\n- Show me the schema before you write the migration.",
