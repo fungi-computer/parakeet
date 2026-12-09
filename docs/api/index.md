@@ -561,6 +561,7 @@ Whether a model is connected, with the one fix the host offers.
 type ParakeetHostFacts = Readonly<{
   modelSetup?: ParakeetModelSetup;
   billing?: boolean;
+  addCredit?: () => void;
   starters?: readonly string[];
 }>;
 ```

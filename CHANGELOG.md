@@ -1,5 +1,21 @@
 # @fungi.computer/parakeet
 
+## 0.21.26
+
+### Patch Changes
+
+- Changes since 0.21.25:
+
+  - fix(grove): say Not enough credit so the line stays one row at 390px
+  - fix(grove): reuse one billing opener and prove the credit line at 390px
+  - fix(grove): offer Add credit when a chat is refused for credit
+
+- Updated dependencies
+  - @fungi.computer/mule@0.4.3
+  - @fungi.computer/knapsack@0.4.52
+  - @fungi.computer/session-wire@0.0.14
+  - @fungi.computer/shiitake@0.25.17
+
 ## 0.21.25
 
 ### Patch Changes

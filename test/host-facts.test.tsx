@@ -57,6 +57,7 @@ it("names the cause of a model failure in plain words and never shows the code",
     setup: false,
     toolsUnsupported: false,
     usageLimit: false,
+    needsCredit: false,
     message: "Couldn’t reach the model",
     detail: failedText,
   });
@@ -70,6 +71,7 @@ it("names the cause of a model failure in plain words and never shows the code",
     setup: false,
     toolsUnsupported: false,
     usageLimit: false,
+    needsCredit: false,
     message: "The model provider refused the request",
     detail: "Model request failed (provider_rejected).",
   });
@@ -93,6 +95,7 @@ it.each([
       setup: false,
       toolsUnsupported: false,
       usageLimit: code === "usage-limit-reached",
+      needsCredit: false,
       message,
       detail: "Arbitrary display text, not a protocol.",
     });
@@ -303,3 +306,26 @@ it.each([null, 400])(
     );
   },
 );
+
+it("offers Add credit, never Retry, for a refusal typed insufficient_credit", () => {
+  const addCredit = vi.fn();
+  const run: Row = {
+    ...failedRun,
+    text: "This model needs more credit than your Team has.",
+    modelFailure: { provider: "hub", cause: { code: "insufficient_credit" } },
+    repeatCount: 1,
+  };
+  const container = render(
+    { addCredit },
+    <TimelineItem item={run} onRetry={() => undefined} />,
+  );
+  expect(container.textContent).toContain("Not enough credit for this model.");
+  const buttons = [...container.querySelectorAll("button")];
+  expect(buttons.map((button) => button.textContent)).toEqual(["Add credit"]);
+  act(() => {
+    buttons[0]?.click();
+  });
+  expect(addCredit).toHaveBeenCalledOnce();
+  const bare = render({}, <TimelineItem item={run} />);
+  expect(bare.querySelector("button")).toBeNull();
+});

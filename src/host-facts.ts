@@ -20,6 +20,8 @@ export type ParakeetHostFacts = Readonly<{
   modelSetup?: ParakeetModelSetup | undefined;
   /** False when the host has no billing, so no sentence promises or denies credits. Default true. */
   billing?: boolean | undefined;
+  /** Opens the host's billing so a Team out of credit can add some; absent, the failure offers no button. */
+  addCredit?: (() => void) | undefined;
   /** One-click prompts the empty conversation offers; each sends as written. */
   starters?: readonly string[] | undefined;
 }>;
@@ -50,6 +52,8 @@ export type PlainModelFailure = Readonly<{
   toolsUnsupported: boolean;
   /** Exhausted usage or account quota cannot be fixed by retrying this request. */
   usageLimit: boolean;
+  /** The Team's credit cannot cover the request; the fix is adding credit, not a retry. */
+  needsCredit: boolean;
   message: string;
   detail: string;
 }>;
@@ -65,6 +69,7 @@ export function plainModelFailure(
     setup: false,
     toolsUnsupported: false,
     usageLimit: false,
+    needsCredit: false,
     detail: text,
   };
   const code = failure.cause.code;
@@ -76,6 +81,12 @@ export function plainModelFailure(
       message: `${name} usage limit reached.`,
     };
   }
+  if (code === "insufficient_credit")
+    return {
+      ...base,
+      needsCredit: true,
+      message: "Not enough credit for this model.",
+    };
   return {
     ...base,
     unreachable: code === "provider_unavailable",

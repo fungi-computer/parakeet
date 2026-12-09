@@ -215,6 +215,22 @@ export const TimelineItem = memo(function TimelineItem({
               variant="inline"
             />
           );
+        // The cause is the whole message: one line, one button, no details.
+        if (modelFailure.needsCredit)
+          return (
+            <div data-failure={item.id}>
+              <FailureLine
+                message={modelFailure.message}
+                {...(facts.addCredit === undefined
+                  ? {}
+                  : {
+                      onRetry: facts.addCredit,
+                      retryLabel: "Add credit",
+                      retryAriaLabel: "Add credit",
+                    })}
+              />
+            </div>
+          );
         const tries = item.repeatCount ?? 1;
         return (
           <div data-failure={item.id}>
