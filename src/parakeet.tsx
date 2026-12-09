@@ -162,6 +162,8 @@ export type ParakeetViewProps = Readonly<{
   hostFacts?: ParakeetHostFacts | undefined;
   /** Focus the composer when the conversation opens, so the person can just type. */
   autoFocus?: boolean | undefined;
+  /** A new value puts the caret back in the composer, even when already open. */
+  focusRequest?: string | undefined;
   /**
    * Optional host Whistle runtime holding the host's own commands. Parakeet
    * adds its built-ins and the Session's advertised commands to it, and makes
@@ -180,6 +182,7 @@ export function ParakeetView({
   empty,
   hostFacts,
   autoFocus,
+  focusRequest,
   commands,
   renderToolActions,
   claimsToolMedia,
@@ -192,8 +195,9 @@ export function ParakeetView({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   // Opening a conversation puts the caret in the composer; a click elsewhere keeps it.
   useEffect(() => {
-    if (autoFocus === true) textareaRef.current?.focus();
-  }, [autoFocus]);
+    if (autoFocus === true || focusRequest !== undefined)
+      textareaRef.current?.focus();
+  }, [autoFocus, focusRequest]);
   const [ownCommands] = useState(() => createWhistle());
   const slash = useSlashCommands({
     enabled: visitor === undefined,

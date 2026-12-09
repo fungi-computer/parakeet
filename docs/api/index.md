@@ -631,6 +631,7 @@ type ParakeetViewProps = Readonly<{
   empty?: ReactNode;
   hostFacts?: ParakeetHostFacts;
   autoFocus?: boolean;
+  focusRequest?: string;
   commands?: ParakeetCommandRuntime;
 }>;
 ```
