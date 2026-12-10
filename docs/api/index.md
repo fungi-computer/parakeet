@@ -1152,45 +1152,22 @@ ended and no new one arrived within the hand-off grace, so a step handing to the
 next never shows a gap. Only a state that cannot fail, or one that lifts the
 curtain on its own error, may claim it: the curtain sits above toasts.
 `initialMessage` is the copy the document's static first frame already shows, so
-the host takes over from it without a change.
+the host takes over from it without a change. A document whose first frame is
+not the curtain (a desktop's own menu bar) passes `staticFirstFrame={false}`:
+the host starts hidden, and `initialMessage` is only the copy a later wait
+starts from.
 
 #### Parameters
 
-| Parameter                           | Type                               |
-| ----------------------------------- | ---------------------------------- |
-| `__namedParameters`                 | \{ `initialMessage?`: `string`; \} |
-| `__namedParameters.initialMessage?` | `string`                           |
+| Parameter                             | Type                                                               |
+| ------------------------------------- | ------------------------------------------------------------------ |
+| `__namedParameters`                   | \{ `initialMessage?`: `string`; `staticFirstFrame?`: `boolean`; \} |
+| `__namedParameters.initialMessage?`   | `string`                                                           |
+| `__namedParameters.staticFirstFrame?` | `boolean`                                                          |
 
 #### Returns
 
 `Element` \| `null`
-
----
-
-### BootFailure()
-
-```ts
-function BootFailure(__namedParameters): Element;
-```
-
-A boot wait that failed, in the curtain's own centered layout: the mascot
-looking concerned, one plain line naming the real cause, a short reference when
-the failure carries one, and the host's actions (a compact Reload). It replaces
-the curtain, so a failure is never left underneath it.
-
-#### Parameters
-
-| Parameter                      | Type                                                                                            | Description                                                      |
-| ------------------------------ | ----------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| `__namedParameters`            | \{ `children?`: `ReactNode`; `message`: `string`; `note?`: `string`; `reference?`: `string`; \} | -                                                                |
-| `__namedParameters.children?`  | `ReactNode`                                                                                     | The recovery actions, such as a Caps Button that reloads.        |
-| `__namedParameters.message`    | `string`                                                                                        | One plain sentence naming the real cause.                        |
-| `__namedParameters.note?`      | `string`                                                                                        | A second plain line, such as why a recovery attempt also failed. |
-| `__namedParameters.reference?` | `string`                                                                                        | A short request id or code the person can quote.                 |
-
-#### Returns
-
-`Element`
 
 ---
 

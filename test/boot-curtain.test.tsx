@@ -8,7 +8,6 @@ import {
   BootCurtainMessage,
 } from "../src/components/BootCurtain.js";
 import { liftBootCurtain } from "../src/components/boot-curtain-store.js";
-import { BootFailure } from "../src/components/BootFailure.js";
 
 Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", {
   configurable: true,
@@ -200,6 +199,32 @@ it("drops the curtain at once on a page that never claims it, with no hand-off w
   expect(container.querySelector("[data-boot-curtain]")).toBeNull();
 });
 
+it("draws no curtain on a document whose first frame is not one, until a step claims it", async () => {
+  const container = mount(
+    <BootCurtainHost
+      initialMessage="Getting things ready"
+      staticFirstFrame={false}
+    />,
+  );
+  expect(container.querySelector("[data-boot-curtain]")).toBeNull();
+  await settle(0);
+  expect(container.querySelector("[data-boot-curtain]")).toBeNull();
+});
+
+it("starts a later wait on such a document from the document's own copy, never an empty line", async () => {
+  const claimed = mount(
+    <>
+      <BootCurtainHost
+        initialMessage="Getting things ready"
+        staticFirstFrame={false}
+      />
+      <BootCurtainMessage />
+    </>,
+  );
+  await settle(0);
+  expect(shownCopy(claimed)).toEqual(["Getting things ready"]);
+});
+
 it("lifts at once when the last step ends in failure", async () => {
   const container = document.createElement("div");
   document.body.append(container);
@@ -218,38 +243,8 @@ it("lifts at once when the last step ends in failure", async () => {
   expect(container.querySelector("[data-boot-curtain]")).toBeNull();
 });
 
-it("never covers a failure screen, even while a claim from another bundle is held", async () => {
-  const container = mount(
-    <>
-      <BootCurtainHost />
-      <BootCurtainMessage message="Opening your desktop" />
-      <BootFailure message="Your desktop didn't load: the Hub answered 503" />
-    </>,
-  );
-  await settle(0);
-  expect(container.querySelector("[data-boot-curtain]")).toBeNull();
-  expect(container.querySelector("[data-boot-failure]")).not.toBeNull();
-});
-
 it("keeps its shared store under a versioned name", async () => {
   mount(<BootCurtainHost />);
   await settle(0);
   expect(globalThis.fungiBootCurtainStore_v1).toBeDefined();
-});
-
-it("shows a boot failure as an alert with the cause, a reference and its actions", () => {
-  const container = mount(
-    <BootFailure
-      message="Your desktop didn't load: the Hub answered 503"
-      reference="req_1"
-    >
-      <button type="button">Reload</button>
-    </BootFailure>,
-  );
-  const failure = container.querySelector("[data-boot-failure]");
-  expect(failure?.getAttribute("role")).toBe("alert");
-  expect(failure?.textContent).toContain("the Hub answered 503");
-  expect(failure?.textContent).toContain("Ref req_1");
-  expect(failure?.querySelector("button")?.textContent).toBe("Reload");
-  expect(container.querySelector("[data-boot-curtain]")).toBeNull();
 });

@@ -1,5 +1,10 @@
 import { createContext } from "react";
-import { providerDisplayNames, type ModelFailure } from "@fungi.computer/mule";
+import {
+  providerDisplayNames,
+  supplierCause,
+  supplierCauseSentence,
+  type ModelFailure,
+} from "@fungi.computer/mule";
 
 /** Whether a model is connected, with the one fix the host offers. */
 export type ParakeetModelSetup = Readonly<{
@@ -36,10 +41,6 @@ const failureMessages: ReadonlyMap<ModelFailure["cause"]["code"], string> =
       "tools_unsupported",
       "This model can’t use tools here. Pick one marked tools.",
     ],
-    ["provider_unavailable", "Couldn’t reach the model"],
-    ["rate-limit", "The model provider is receiving too many requests"],
-    ["overloaded", "The model provider is overloaded"],
-    ["provider_rejected", "The model provider refused the request"],
     ["request_failed", "The model request failed"],
   ]);
 
@@ -87,11 +88,15 @@ export function plainModelFailure(
       needsCredit: true,
       message: "Not enough credit for this model.",
     };
+  const supplier = supplierCause(failure.cause);
   return {
     ...base,
     unreachable: code === "provider_unavailable",
     setup: code === "setup_required",
     toolsUnsupported: code === "tools_unsupported",
-    message: failureMessages.get(code) ?? "The model request failed",
+    message:
+      supplier.kind === "unknown"
+        ? (failureMessages.get(code) ?? "The model request failed")
+        : supplierCauseSentence(supplier),
   };
 }

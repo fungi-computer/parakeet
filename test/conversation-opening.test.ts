@@ -342,4 +342,58 @@ describe("conversation opening owner", () => {
     });
     expect(harness.state().open).toBeNull();
   });
+
+  it("fails with its cause when the host never answers, and a retry opens it", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.spyOn(console, "error").mockImplementation(() => undefined);
+      let hung = true;
+      const errors: (string | null)[] = [];
+      let open: OpenConversation<ParakeetSession> | null = null;
+      const owner = createConversationOpeningOwner<ParakeetSession>({
+        connection: {
+          capabilities: createCapabilityRegistry(),
+          ui: { reportAgentSessionSelection: () => Promise.resolve() },
+        },
+        queryClient: new QueryClient(),
+        services: {
+          openAgent: () =>
+            hung
+              ? new Promise<never>(() => undefined)
+              : Promise.resolve({
+                  baseUrl: "https://agent.invalid",
+                  fetch: () => Promise.reject(new Error("no network")),
+                  close: () => Promise.resolve(),
+                }),
+          createClient: () => ({
+            session: (sessionId) => fakeSession(sessionId, false),
+            close: () => Promise.resolve(),
+          }),
+        },
+        onPending: () => undefined,
+        onConversation: (conversation) => {
+          open = conversation;
+        },
+        onError: (message) => {
+          errors.push(message instanceof Error ? message.message : message);
+        },
+        openDeadlineMs: 20_000,
+      });
+      owner.select("agent-1", "slow");
+      await vi.advanceTimersByTimeAsync(19_999);
+      expect(errors).toEqual([null]);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(errors.at(-1)).toBe(
+        "Could not open this Session: the conversation did not open within 20 seconds. Try opening it again.",
+      );
+      expect(open).toBeNull();
+
+      hung = false;
+      owner.select("agent-1", "slow");
+      await vi.advanceTimersByTimeAsync(0);
+      expect(open).toMatchObject({ sessionId: "slow" });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

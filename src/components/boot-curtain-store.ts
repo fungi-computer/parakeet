@@ -16,8 +16,6 @@ export type Snapshot = {
   readonly message: string | null;
   /** The one host allowed to draw: the first that registered. */
   readonly host: number | undefined;
-  /** A failure screen is up: the curtain must not cover it. */
-  readonly suppressed: boolean;
   /** The last step ended in failure: lift at once, with no hand-off wait. */
   readonly lifting: boolean;
 };
@@ -26,7 +24,6 @@ type Store = {
   claims: Claim[];
   hosts: number[];
   nextHost: number;
-  suppressions: number;
   lifting: boolean;
   snapshot: Snapshot;
   listeners: Set<() => void>;
@@ -46,13 +43,11 @@ function store(): Store {
     claims: [],
     hosts: [],
     nextHost: 1,
-    suppressions: 0,
     lifting: false,
     snapshot: {
       active: false,
       message: null,
       host: undefined,
-      suppressed: false,
       lifting: false,
     },
     listeners: new Set(),
@@ -68,17 +63,15 @@ function publish(current: Store): void {
       .at(-1) ?? null;
   const active = current.claims.length > 0;
   const host = current.hosts[0];
-  const suppressed = current.suppressions > 0;
   const lifting = current.lifting && !active;
   if (
     active === current.snapshot.active &&
     message === current.snapshot.message &&
     host === current.snapshot.host &&
-    suppressed === current.snapshot.suppressed &&
     lifting === current.snapshot.lifting
   )
     return;
-  current.snapshot = { active, message, host, suppressed, lifting };
+  current.snapshot = { active, message, host, lifting };
   for (const listener of current.listeners) listener();
 }
 
@@ -135,20 +128,4 @@ export function liftBootCurtain(): void {
   const current = store();
   current.lifting = true;
   publish(current);
-}
-
-/**
- * A failure screen holds this while it is up: the one curtain draws nothing, so
- * no step's claim (including one from a separate bundle) can cover the failure.
- */
-export function suppressBootCurtain() {
-  const current = store();
-  current.suppressions++;
-  publish(current);
-  return {
-    release() {
-      current.suppressions--;
-      publish(current);
-    },
-  };
 }

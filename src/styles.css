@@ -30,7 +30,7 @@
   gap: 1rem;
   background: var(--color-base-100, #eff1f5);
   color: var(--color-base-content, #4c4f69);
-  font-family: system-ui, sans-serif;
+  font-family: var(--font-sans, system-ui, sans-serif);
   transition: opacity 220ms ease-out;
 }
 .boot-curtain[data-leaving] {

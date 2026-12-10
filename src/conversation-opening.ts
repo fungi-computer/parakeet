@@ -69,6 +69,33 @@ export type Services = Readonly<{
   ) => InboxClient | Promise<InboxClient>;
 }>;
 
+/**
+ * How long opening one conversation may take, from reaching its Agent to its
+ * first read and the host's selection report. A healthy open takes well under
+ * a second; this is generous so a slow host never trips it, and it exists so a
+ * host that never answers ends in a stated failure, not "Opening
+ * conversation…" for good.
+ */
+const defaultOpenDeadlineMs = 20_000;
+
+/** Rejects with a plain cause when the open has not settled within `ms`. */
+function withOpenDeadline(work: Promise<void>, ms: number): Promise<void> {
+  const seconds = Math.max(1, Math.round(ms / 1000));
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const limit = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => {
+      reject(
+        new Error(
+          `the conversation did not open within ${String(seconds)} ${seconds === 1 ? "second" : "seconds"}`,
+        ),
+      );
+    }, ms);
+  });
+  return Promise.race([work, limit]).finally(() => {
+    clearTimeout(timer);
+  });
+}
+
 /** How long a closing conversation waits for its sends to settle. */
 const sendSettleLimitMs = 30_000;
 
@@ -224,9 +251,12 @@ export function createConversationOpeningOwner<
     onError: (message: string | ConversationCodeUnavailable | null) => void;
     /** Only the primary conversation is the selection the host shell sees. */
     reportsSelection?: boolean;
+    /** How long one open may take before it fails; tests shorten it. */
+    openDeadlineMs?: number;
   }>,
 ) {
   const { connection, queryClient, services } = options;
+  const openDeadlineMs = options.openDeadlineMs ?? defaultOpenDeadlineMs;
   let pending: Opening | null = null;
   let current: OpenConversation<Session> | null = null;
   let currentClose: (() => void) | null = null;
@@ -263,61 +293,63 @@ export function createConversationOpeningOwner<
     pending = opening;
     options.onPending(selection);
 
+    const attempt = async () => {
+      const transport = await services.openAgent(connection.capabilities, {
+        agentId,
+      });
+      if (!isCurrent(opening)) {
+        await transport.close();
+        return;
+      }
+      let client: OpeningClient<Session>;
+      try {
+        client = await services.createClient({
+          baseUrl: transport.baseUrl,
+          eventSource: eventSourceFor(transport.fetch),
+          fetch: transport.fetch,
+        });
+      } catch (cause) {
+        // Report the loading failure even if remote capability disposal waits.
+        void Promise.allSettled([transport.close()]);
+        throw cause;
+      }
+      if (!isCurrent(opening)) {
+        await Promise.allSettled([client.close(), transport.close()]);
+        return;
+      }
+      const tracking = trackSends(client.session(sessionId));
+      const session = tracking.session;
+      const observation = prepareConversation(queryClient, session);
+      openedClose = () => {
+        observation.close();
+        // A send in flight is never aborted by a view change.
+        void tracking
+          .settled()
+          .then(() => Promise.allSettled([client.close(), transport.close()]));
+      };
+      if ((await observation.ready) === "cancelled" || !isCurrent(opening))
+        return;
+      if (options.reportsSelection !== false) {
+        await connection.ui.reportAgentSessionSelection({
+          agentId,
+          sessionId,
+        });
+      }
+      if (!isCurrent(opening)) return;
+
+      const conversation = { agentId, sessionId, session };
+      const previousClose = currentClose;
+      pending = null;
+      current = conversation;
+      currentClose = opening.close;
+      options.onConversation(conversation);
+      options.onPending(null);
+      previousClose?.();
+    };
+
     void (async () => {
       try {
-        const transport = await services.openAgent(connection.capabilities, {
-          agentId,
-        });
-        if (!isCurrent(opening)) {
-          await transport.close();
-          return;
-        }
-        let client: OpeningClient<Session>;
-        try {
-          client = await services.createClient({
-            baseUrl: transport.baseUrl,
-            eventSource: eventSourceFor(transport.fetch),
-            fetch: transport.fetch,
-          });
-        } catch (cause) {
-          // Report the loading failure even if remote capability disposal waits.
-          void Promise.allSettled([transport.close()]);
-          throw cause;
-        }
-        if (!isCurrent(opening)) {
-          await Promise.allSettled([client.close(), transport.close()]);
-          return;
-        }
-        const tracking = trackSends(client.session(sessionId));
-        const session = tracking.session;
-        const observation = prepareConversation(queryClient, session);
-        openedClose = () => {
-          observation.close();
-          // A send in flight is never aborted by a view change.
-          void tracking
-            .settled()
-            .then(() =>
-              Promise.allSettled([client.close(), transport.close()]),
-            );
-        };
-        if ((await observation.ready) === "cancelled" || !isCurrent(opening))
-          return;
-        if (options.reportsSelection !== false) {
-          await connection.ui.reportAgentSessionSelection({
-            agentId,
-            sessionId,
-          });
-        }
-        if (!isCurrent(opening)) return;
-
-        const conversation = { agentId, sessionId, session };
-        const previousClose = currentClose;
-        pending = null;
-        current = conversation;
-        currentClose = opening.close;
-        options.onConversation(conversation);
-        options.onPending(null);
-        previousClose?.();
+        await withOpenDeadline(attempt(), openDeadlineMs);
       } catch (cause: unknown) {
         console.error("Chat Session opening failed", cause);
         opening.close();

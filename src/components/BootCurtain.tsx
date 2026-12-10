@@ -10,7 +10,6 @@ import {
 import {
   bootCurtainSnapshot,
   claimBootCurtain,
-  suppressBootCurtain,
   registerBootCurtainHost,
   subscribeBootCurtain,
 } from "./boot-curtain-store.js";
@@ -44,19 +43,6 @@ export function BootCurtainMessage({
   return null;
 }
 
-/**
- * A failure screen calls this while it is on screen: the curtain draws nothing,
- * so a claim from any bundle cannot cover the failure.
- */
-export function useBootCurtainSuppressed(): void {
-  useLayoutEffect(() => {
-    const suppression = suppressBootCurtain();
-    return () => {
-      suppression.release();
-    };
-  }, []);
-}
-
 function usePrefersReducedMotion(): boolean {
   const [reduced, setReduced] = useState(
     () => window.matchMedia("(prefers-reduced-motion: reduce)").matches,
@@ -88,12 +74,16 @@ type Line = { id: number; text: string; leaving: boolean };
  * state that cannot fail, or one that lifts the curtain on its own error, may
  * claim it: the curtain sits above toasts. `initialMessage` is the copy the
  * document's static first frame already shows, so the host takes over from it
- * without a change.
+ * without a change. A document whose first frame is not the curtain (a
+ * desktop's own menu bar) passes `staticFirstFrame={false}`: the host starts
+ * hidden, and `initialMessage` is only the copy a later wait starts from.
  */
 export function BootCurtainHost({
   initialMessage,
+  staticFirstFrame = true,
 }: {
   initialMessage?: string;
+  staticFirstFrame?: boolean;
 }) {
   const snapshot = useSyncExternalStore(
     subscribeBootCurtain,
@@ -110,13 +100,12 @@ export function BootCurtainHost({
   }, []);
   const drawing = hostId !== undefined && snapshot.host === hostId;
 
+  const staticCurtain = initialMessage !== undefined && staticFirstFrame;
   const [phase, setPhase] = useState<"shown" | "leaving" | "gone">(
-    initialMessage === undefined ? "gone" : "shown",
+    staticCurtain ? "shown" : "gone",
   );
   const [lines, setLines] = useState<Line[]>(
-    initialMessage === undefined
-      ? []
-      : [{ id: 0, text: initialMessage, leaving: false }],
+    staticCurtain ? [{ id: 0, text: initialMessage, leaving: false }] : [],
   );
   const lineId = useRef(1);
   const waiting = snapshot.message;
@@ -127,7 +116,15 @@ export function BootCurtainHost({
     if (!active) return;
     everClaimed.current = true;
     setPhase("shown");
-  }, [active]);
+    // A claim with no copy of its own, on a document that drew no curtain,
+    // starts from the document's copy rather than an empty line.
+    if (initialMessage !== undefined)
+      setLines((current) =>
+        current.length > 0
+          ? current
+          : [{ id: lineId.current++, text: initialMessage, leaving: false }],
+      );
+  }, [active, initialMessage]);
   useLayoutEffect(() => {
     if (waiting === null) return;
     setLines((current) => {
@@ -193,7 +190,7 @@ export function BootCurtainHost({
   const [ready, setReady] = useState(false);
   const [activityIndex, setActivityIndex] = useState(0);
   const live = useRef<HTMLSpanElement>(null);
-  const showing = drawing && phase !== "gone" && !snapshot.suppressed;
+  const showing = drawing && phase !== "gone";
 
   useEffect(() => {
     if (!showing || reduced) return undefined;

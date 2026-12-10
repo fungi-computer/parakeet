@@ -1,5 +1,27 @@
 # @fungi.computer/parakeet
 
+## 0.21.34
+
+### Patch Changes
+
+- Changes since 0.21.33:
+
+  - fix(agent): name the model provider's real failure cause
+  - fix(hub): show a desktop that will not open as one toast over its frame
+  - fix(hub): open a Team's desktop on its own menu bar, with no curtain
+  - fix(grove): show why a conversation or list is not loading
+
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar@0.40.2
+  - @fungi.computer/caps@0.20.3
+  - @fungi.computer/mule@0.4.4
+  - @fungi.computer/shiitake@0.25.22
+  - @fungi.computer/session-wire@0.0.19
+  - @fungi.computer/knapsack@0.4.54
+
 ## 0.21.33
 
 ### Patch Changes

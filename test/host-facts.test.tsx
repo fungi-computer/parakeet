@@ -58,7 +58,7 @@ it("names the cause of a model failure in plain words and never shows the code",
     toolsUnsupported: false,
     usageLimit: false,
     needsCredit: false,
-    message: "Couldn’t reach the model",
+    message: "We could not reach the model provider.",
     detail: failedText,
   });
   expect(
@@ -72,15 +72,15 @@ it("names the cause of a model failure in plain words and never shows the code",
     toolsUnsupported: false,
     usageLimit: false,
     needsCredit: false,
-    message: "The model provider refused the request",
+    message: "The model provider rejected the request (400).",
     detail: "Model request failed (provider_rejected).",
   });
   expect(plainModelFailure(undefined, failedText)).toBeUndefined();
 });
 
 it.each([
-  ["rate-limit", "The model provider is receiving too many requests"],
-  ["overloaded", "The model provider is overloaded"],
+  ["rate-limit", "The model provider is rate limiting us (429)."],
+  ["overloaded", "The model provider had an internal error (529)."],
   ["usage-limit-reached", "OpenAI usage limit reached."],
 ] as const)(
   "names the typed %s cause instead of a generic failure",
@@ -152,7 +152,7 @@ it("uses the typed cause, not provider prose, to decide whether Retry is offered
     />,
   );
   expect(container.querySelector(".caps-failure-line")?.textContent).toContain(
-    "The model provider refused the request",
+    "The model provider rejected the request (400).",
   );
   act(() => container.querySelector("button")?.click());
   expect(retry).toHaveBeenCalledOnce();
@@ -185,7 +185,7 @@ it("folds four identical failures into one line with a count and no raw code", (
   const container = render({}, <TimelineItem item={failedRun} />);
   expect(container.querySelectorAll(".caps-failure-line")).toHaveLength(1);
   expect(container.querySelector(".caps-failure-line")?.textContent).toContain(
-    "Couldn’t reach the model · 4 tries",
+    "We could not reach the model provider. · 4 tries",
   );
   expect(container.textContent).not.toContain("x4");
   // The raw code lives only behind the details disclosure.
