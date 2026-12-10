@@ -1,9 +1,11 @@
 import type { Story, StoryDefault } from "@ladle/react";
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import {
   ChatComposer,
   type ChatComposerProps,
 } from "../src/components/ChatComposer.js";
+import { TimelineItem } from "../src/components/TimelineItem.js";
+import { ParakeetHostFactsContext } from "../src/host-facts.js";
 import { ClientRows } from "../src/components/ClientRows.js";
 import type { ClientContributionV1 } from "@fungi.computer/shiitake/client-entry";
 import {
@@ -100,7 +102,11 @@ const idleSession: ParakeetSession = {
     }),
 };
 const queryClient = new QueryClient();
-function goal(initial: FixtureGoal["state"], offline = false): Story {
+function goal(
+  initial: FixtureGoal["state"],
+  offline = false,
+  above?: ReactNode,
+): Story {
   return () => {
     const [state, setState] = useState(initial);
     const rows: ClientContributionV1["panel"] = [
@@ -109,6 +115,7 @@ function goal(initial: FixtureGoal["state"], offline = false): Story {
         title:
           "Build and preview the field-notes App, then wait for my approval before publishing.",
         detail: `Goal · ${state}`,
+        tone: state === "paused" ? "attention" : undefined,
         actions:
           state === "active" || state === "paused"
             ? [
@@ -132,7 +139,8 @@ function goal(initial: FixtureGoal["state"], offline = false): Story {
     return (
       <QueryClientProvider client={queryClient}>
         <ParakeetProvider session={idleSession}>
-          <div className="mx-auto max-w-[48rem] p-md">
+          <div className="parakeet mx-auto max-w-[48rem] p-md">
+            {above}
             <ClientRows
               entryId="example"
               rows={rows}
@@ -159,3 +167,25 @@ export const PausedGoal = goal("paused");
 export const CompletedGoal = goal("complete");
 export const BlockedGoal = goal("blocked");
 export const DisconnectedGoal = goal("active", true);
+/** A credit failure sits on the same left edge as the goal row under it. */
+export const CreditFailureBesideGoal = goal(
+  "paused",
+  false,
+  <ParakeetHostFactsContext.Provider value={{ addCredit: () => undefined }}>
+    <TimelineItem
+      item={{
+        id: "error-credit",
+        kind: "assistant_message",
+        isError: true,
+        pending: false,
+        at: 1,
+        text: "Not enough credit for this model.",
+        modelFailure: {
+          provider: "fungi",
+          cause: { code: "insufficient_credit" },
+        },
+        usage: { cost: 0, tokens: 0 },
+      }}
+    />
+  </ParakeetHostFactsContext.Provider>,
+);

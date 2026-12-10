@@ -218,8 +218,9 @@ export const TimelineItem = memo(function TimelineItem({
         // The cause is the whole message: one line, one button, no details.
         if (modelFailure.needsCredit)
           return (
-            <div data-failure={item.id}>
+            <div className="px-3" data-failure={item.id}>
               <FailureLine
+                size="xs"
                 message={modelFailure.message}
                 {...(facts.addCredit === undefined
                   ? {}
@@ -233,8 +234,9 @@ export const TimelineItem = memo(function TimelineItem({
           );
         const tries = item.repeatCount ?? 1;
         return (
-          <div data-failure={item.id}>
+          <div className="px-3" data-failure={item.id}>
             <FailureLine
+              size="xs"
               message={
                 tries > 1
                   ? `${modelFailure.message} · ${String(tries)} tries`
@@ -255,7 +257,7 @@ export const TimelineItem = memo(function TimelineItem({
                   : { onRetry, retryAriaLabel: "Retry prompt" })}
             />
             <div
-              className="px-3 text-xs text-dim"
+              className="text-xs text-dim"
               {...(item.providerError === undefined
                 ? {}
                 : { "data-provider-error": item.id })}

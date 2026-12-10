@@ -1,5 +1,22 @@
 # @fungi.computer/parakeet
 
+## 0.21.32
+
+### Patch Changes
+
+- Changes since 0.21.31:
+
+  - fix(caps): center the failure dot on the line and match the goal text size
+  - fix(caps): align the failure row with the goal row
+
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar@0.40.0
+  - @fungi.computer/caps@0.20.2
+  - @fungi.computer/session-wire@0.0.17
+  - @fungi.computer/shiitake@0.25.20
+  - @fungi.computer/knapsack@0.4.53
+
 ## 0.21.31
 
 ### Patch Changes

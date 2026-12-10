@@ -852,13 +852,16 @@ function RunStopped({
           ? `This turn stopped before it finished: ${stop.text}.`
           : `The run stopped: ${stop.text}.`;
   return (
-    <FailureLine
-      message={message}
-      role="alert"
-      {...(failure === "cancelled"
-        ? {}
-        : { onRetry, retryAriaLabel: "Retry prompt" })}
-    />
+    <div className="px-3">
+      <FailureLine
+        size="xs"
+        message={message}
+        role="alert"
+        {...(failure === "cancelled"
+          ? {}
+          : { onRetry, retryAriaLabel: "Retry prompt" })}
+      />
+    </div>
   );
 }
 
