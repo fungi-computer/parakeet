@@ -1,5 +1,15 @@
 # @fungi.computer/parakeet
 
+## 0.21.36
+
+### Patch Changes
+
+- Changes since 0.21.35:
+
+  - fix(parakeet): keep a reader who scrolled away from being pulled to the
+    bottom
+  - fix(parakeet): one-line empty composer in every App
+
 ## 0.21.35
 
 ### Patch Changes

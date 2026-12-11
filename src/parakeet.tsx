@@ -344,6 +344,9 @@ export function ParakeetView({
   );
 }
 
+// Distance from the end that still counts as the end of the timeline.
+const SCROLL_END_THRESHOLD = 32;
+
 const noHostFacts: ParakeetHostFacts = {};
 
 const busyStatuses = new Set([
@@ -501,7 +504,7 @@ function ConversationTimeline({
     overscan: 6,
     // A last row that grows can leave the scroller a few pixels short of the
     // end before the container catches up; that is still the end.
-    scrollEndThreshold: 32,
+    scrollEndThreshold: SCROLL_END_THRESHOLD,
     useFlushSync: false,
   });
   const virtualItems = timeline.getVirtualItems();
@@ -599,14 +602,24 @@ function ConversationTimeline({
           data-chat-scroller
           ref={scrollerRef}
           onScroll={(event) => {
-            const top = event.currentTarget.scrollTop;
+            const scroller = event.currentTarget;
+            const top = scroller.scrollTop;
+            const movedUp =
+              previousScrollTop.current !== undefined &&
+              top < previousScrollTop.current;
+            // A clamped correction lands at the end; a scroll up that leaves
+            // the end is the reader leaving, whatever input moved it (wheel,
+            // scrollbar, keyboard, programmatic), so following must not pull
+            // them back when a row later measures.
+            if (
+              movedUp &&
+              scroller.scrollHeight - scroller.clientHeight - top >
+                SCROLL_END_THRESHOLD
+            )
+              followingToLatest.current = false;
             // Scrolling up is the reader's only while they are not following:
             // a correction the library makes while following is not.
-            if (
-              !followingToLatest.current &&
-              previousScrollTop.current !== undefined &&
-              top < previousScrollTop.current
-            )
+            if (!followingToLatest.current && movedUp)
               timelineController.pinVisibleHistory();
             previousScrollTop.current = top;
           }}

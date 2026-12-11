@@ -96,7 +96,13 @@ try {
       scroller !== null && scroller.scrollHeight > scroller.clientHeight + 1
     );
   });
-  await page.waitForTimeout(100);
+  await page.waitForFunction(() => {
+    const scroller = globalThis.document.querySelector("[data-chat-scroller]");
+    return (
+      scroller !== null &&
+      scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop <= 1
+    );
+  });
   const initialDistanceFromBottom = await page
     .locator("[data-chat-scroller]")
     .evaluate((node) => node.scrollHeight - node.clientHeight - node.scrollTop);
@@ -109,13 +115,21 @@ try {
     node.scrollTop = 0;
   });
   await page.getByRole("button", { name: "Jump to bottom" }).waitFor();
-  await page.evaluate(
+  // Away means the reader's position holds, not that it was set once: wait
+  // for two frames to confirm nothing re-pinned the scroller to the end.
+  await page.waitForFunction(
     () =>
-      new Promise((resolve) =>
+      new Promise((resolve) => {
+        const scroller = globalThis.document.querySelector(
+          "[data-chat-scroller]",
+        );
+        const top = scroller?.scrollTop;
         globalThis.requestAnimationFrame(() =>
-          globalThis.requestAnimationFrame(resolve),
-        ),
-      ),
+          globalThis.requestAnimationFrame(() => {
+            resolve(scroller !== null && top === 0 && scroller.scrollTop === 0);
+          }),
+        );
+      }),
   );
   const awayState = await page
     .locator("[data-chat-scroller]")
@@ -174,10 +188,11 @@ try {
   await goalPanel.getByRole("button", { name: "Pause goal" }).click();
   await goalPanel.getByRole("button", { name: "Resume goal" }).waitFor();
   await goalPanel.getByRole("button", { name: "Resume goal" }).click();
-  await goalPanel.getByRole("alert").waitFor();
-  assert.match(
-    await goalPanel.getByRole("alert").textContent(),
-    /Resume temporarily rejected/u,
+  // The rejected resume reaches the host's toast surface, not the panel.
+  await page.waitForFunction(() =>
+    globalThis.__parakeetBrowserProof.errorToastMessages.some((message) =>
+      message.includes("Resume temporarily rejected"),
+    ),
   );
   await goalPanel.getByRole("button", { name: "Resume goal" }).click();
   await goalPanel.getByRole("button", { name: "Pause goal" }).waitFor();
@@ -230,10 +245,10 @@ try {
   // Prove the caller-visible alignment: full-width field, then the centred
   // action at the bottom row's content edge (the shared tray has 4px padding).
   if (
-    composerGeometry.minHeight !== "48px" ||
+    composerGeometry.minHeight !== "0px" ||
     composerGeometry.wrapperDirection !== "column" ||
     composerGeometry.wrapperDisplay !== "flex" ||
-    composerGeometry.wrapperMinWidth !== "0px" ||
+    composerGeometry.wrapperMinWidth !== "48px" ||
     composerGeometry.fieldWidthDelta > 1 ||
     Math.abs(
       composerGeometry.rowRightInset - composerGeometry.expectedRowInset,

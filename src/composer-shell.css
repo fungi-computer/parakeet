@@ -24,7 +24,8 @@
 }
 
 .parakeet-composer-shell .caps-composer-input textarea {
-  min-height: 3rem;
+  /* An empty draft is one line; the text grows it up to the cap. */
+  min-height: 0;
   max-height: 160px;
   padding: var(--spacing-xs) 0;
   resize: none;

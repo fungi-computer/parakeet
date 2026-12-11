@@ -80,6 +80,8 @@ let goal: FixtureGoal = {
 };
 let pauses = 0;
 let resumes = 0;
+/** Error toast messages the proof's host surface received. */
+const errorToastMessages: string[] = [];
 function observeGoal(state: FixtureGoal["state"]): FixtureGoal {
   goal = { ...goal, state };
   changes.push(
@@ -514,6 +516,7 @@ Object.assign(window, {
     complete,
     terminateLatestRun,
     receiveRemotePrompt,
+    errorToastMessages,
     get pauses() {
       return pauses;
     },
@@ -555,10 +558,11 @@ function LiveRevision() {
 /**
  * The proof's toast surface, standing in for a host's. It draws a toast that
  * offers an action, so the refusal's settings link is clickable; others are
- * not part of this contract.
+ * not drawn, but error messages are recorded for the contract to read.
  */
 const toastListeners = new Set<(toast: ParakeetToast) => void>();
 function showToast(toast: ParakeetToast): void {
+  if (toast.variant === "error") errorToastMessages.push(toast.message);
   for (const listener of toastListeners) listener(toast);
 }
 function ProofToasts() {
