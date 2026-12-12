@@ -1,5 +1,14 @@
 # @fungi.computer/parakeet
 
+## 0.21.45
+
+### Patch Changes
+
+- Changes since 0.21.44:
+
+  - fix(hub): quote approval values that could pose as fields
+  - fix(hub): show approval inputs as labelled fields
+
 ## 0.21.44
 
 ### Patch Changes

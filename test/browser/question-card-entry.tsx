@@ -106,7 +106,7 @@ const decisionPrompt = {
       value: chosenLabel,
       label: chosenLabel,
       description: approval
-        ? '{"basedOn":3,"gillId":"inbox","scope":"member","size":"M","surfaceId":"grove"}'
+        ? 'Based on: none · Gill id: inbox · Scope: member · Size: M · Surface id: "default:app_grove"'
         : "I will share my goal in my own words.",
     },
     {
