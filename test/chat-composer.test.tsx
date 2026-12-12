@@ -412,9 +412,10 @@ it("keeps one key in the same place as a run starts and ends", () => {
   expect(container.querySelectorAll("button")).toHaveLength(1);
 });
 
-it("shows images riding with the draft above the text", () => {
+it("shows images riding with the draft above the text", async () => {
   const container = document.createElement("div");
   const root = createRoot(container);
+  const onSend = vi.fn();
   roots.add(root);
   act(() => {
     root.render(
@@ -427,7 +428,7 @@ it("shows images riding with the draft above the text", () => {
         draft=""
         onAbort={vi.fn()}
         onChange={vi.fn()}
-        onSend={vi.fn()}
+        onSend={onSend}
         status="idle"
         viewState={{ kind: "idle" }}
         textareaRef={createRef<HTMLTextAreaElement>()}
@@ -443,6 +444,13 @@ it("shows images riding with the draft above the text", () => {
     container.querySelector<HTMLButtonElement>('[aria-label="Send message"]')
       ?.disabled,
   ).toBe(false);
+  await act(async () => {
+    container
+      .querySelector<HTMLButtonElement>('[aria-label="Send message"]')
+      ?.click();
+    await Promise.resolve();
+  });
+  expect(onSend).toHaveBeenCalledExactlyOnceWith("steer");
 });
 
 it.each([
@@ -610,3 +618,162 @@ it.each([
     );
   },
 );
+
+it.each([
+  {
+    mimeType: "image/jpeg",
+    bytes: new Uint8Array([98, 97, 100]),
+    message: "The browser could not decode the attached image.",
+  },
+  {
+    mimeType: "image/gif",
+    bytes: new Uint8Array(1024 * 1024),
+    message:
+      "Animated GIFs can't be resized; remove it or attach a still image",
+  },
+])(
+  "reports an unfittable $mimeType once as a toast and keeps it out of the draft",
+  async ({ mimeType, bytes, message }) => {
+    vi.stubGlobal(
+      "createImageBitmap",
+      vi.fn().mockRejectedValue(new Error("invalid image")),
+    );
+    const toast = vi.fn(() => true);
+    const store = createParakeetInteractions();
+    const slash: SlashCommandController = {
+      completion: { kind: "none" },
+      open: false,
+      selected: 0,
+      hints: [],
+      interactions: store.snapshot(),
+      store: { ...store, toast },
+      awaiting: { items: [], position: 0, total: 0 },
+      move: () => false,
+      highlight: () => undefined,
+      complete: () => false,
+      dismiss: () => false,
+      submit: () => undefined,
+      choose: () => undefined,
+      available: () => false,
+      runCommand: () => undefined,
+    };
+    const container = document.createElement("div");
+    const root = createRoot(container);
+    roots.add(root);
+    const onImagesChange = vi.fn();
+    const onSend = vi.fn();
+    act(() => {
+      root.render(
+        <ChatComposer
+          queuedRecall={{
+            images: undefined,
+            recallState: { kind: "idle" },
+            recall: () => Promise.resolve("empty"),
+          }}
+          draft="Keep this draft"
+          onAbort={vi.fn()}
+          onChange={vi.fn()}
+          onSend={onSend}
+          onImagesChange={onImagesChange}
+          status="idle"
+          viewState={{ kind: "idle" }}
+          textareaRef={createRef<HTMLTextAreaElement>()}
+          slash={slash}
+        />,
+      );
+    });
+    const input =
+      container.querySelector<HTMLInputElement>('input[type="file"]');
+    if (input === null) throw new Error("Missing attachment input");
+    Object.defineProperty(input, "files", {
+      value: [new File([bytes], "attachment", { type: mimeType })],
+    });
+    await act(async () => {
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+      await Promise.resolve();
+    });
+    expect(toast).toHaveBeenCalledExactlyOnceWith({
+      variant: "error",
+      message,
+    });
+    expect(onImagesChange).not.toHaveBeenCalled();
+    expect(onSend).not.toHaveBeenCalled();
+    expect(container.querySelector("textarea")?.value).toBe("Keep this draft");
+    expect(container.textContent).not.toContain(message);
+  },
+);
+
+it("finishes fitting before submitting the draft and keeps repeat Send from racing it", async () => {
+  let decoded:
+    | ((bitmap: { width: number; height: number; close: () => void }) => void)
+    | undefined;
+  vi.stubGlobal(
+    "createImageBitmap",
+    () =>
+      new Promise((resolve) => {
+        decoded = resolve;
+      }),
+  );
+  vi.stubGlobal(
+    "OffscreenCanvas",
+    class {
+      constructor(
+        readonly width: number,
+        readonly height: number,
+      ) {}
+      getContext() {
+        return { drawImage: () => undefined };
+      }
+      convertToBlob() {
+        return {
+          type: "image/jpeg",
+          size: 3,
+          arrayBuffer: () => Promise.resolve(new Uint8Array(3).buffer),
+        };
+      }
+    },
+  );
+  let images: import("@fungi.computer/session-wire").PromptCommand["images"] = [
+    { type: "image", mimeType: "image/jpeg", data: "AAAA".repeat(230_000) },
+  ];
+  const onSend = vi.fn(() => {
+    expect(images?.[0]?.data).toBe("AAAA");
+  });
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  roots.add(root);
+  act(() => {
+    root.render(
+      <ChatComposer
+        queuedRecall={{
+          images,
+          recallState: { kind: "idle" },
+          recall: () => Promise.resolve("empty"),
+        }}
+        draft={"x".repeat(256 * 1024)}
+        onAbort={vi.fn()}
+        onChange={vi.fn()}
+        onSend={onSend}
+        onImagesChange={(next) => {
+          images = next;
+        }}
+        status="idle"
+        viewState={{ kind: "idle" }}
+        textareaRef={createRef<HTMLTextAreaElement>()}
+      />,
+    );
+  });
+  const send = container.querySelector<HTMLButtonElement>(
+    '[aria-label="Send message"]',
+  );
+  act(() => {
+    send?.click();
+    send?.click();
+  });
+  expect(onSend).not.toHaveBeenCalled();
+  await act(async () => {
+    decoded?.({ width: 4000, height: 3000, close: () => undefined });
+    await Promise.resolve();
+  });
+  expect(onSend).toHaveBeenCalledExactlyOnceWith("steer");
+});

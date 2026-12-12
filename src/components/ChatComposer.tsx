@@ -1,3 +1,4 @@
+import { fitPromptImages } from "../core/prompt-image-fit.js";
 import { formatTokens } from "../core/format-tokens.js";
 import { composerModelName } from "../core/composer-model-name.js";
 import { formatContextUsage } from "../core/format-context.js";
@@ -152,6 +153,7 @@ export type ChatComposerProps = {
 
 /** How long after a keystroke the field still counts as being typed in. */
 const typingQuietMs = 1_500;
+const noImages = [] as const;
 
 function HostComposerTextarea({
   placeholder,
@@ -401,16 +403,6 @@ export function sessionReadout(
       return "idle";
   }
 }
-
-/** Read a picked image file as Session prompt image cargo; the owner admits it on send. */
-async function readImage(file: File): Promise<PromptImage> {
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return { type: "image", mimeType: file.type, data: btoa(binary) };
-}
-
-type PromptImage = NonNullable<ComposerController["images"]>[number];
 
 /** The Session's settings the composer can open, by the slash alias that owns them. */
 const settingsCommands = [
@@ -714,7 +706,49 @@ export const ChatComposer = memo(function ChatComposer({
   useEffect(() => {
     if (takeoverKey === undefined && restoreFocus) textareaRef.current?.focus();
   }, [takeoverKey, restoreFocus, textareaRef]);
-  const images = queuedRecall?.images ?? [];
+  const images = queuedRecall?.images ?? noImages;
+  const fitting = useRef(false);
+  const latestDraft = useRef({ draft, images });
+  latestDraft.current = { draft, images };
+  const prepareImages = async (picked: readonly File[] = []) => {
+    if (fitting.current) return false;
+    fitting.current = true;
+    const snapshot = latestDraft.current;
+    try {
+      const fitted = await fitPromptImages(
+        snapshot.draft,
+        snapshot.images,
+        picked,
+      );
+      if (
+        latestDraft.current.draft !== snapshot.draft ||
+        latestDraft.current.images !== snapshot.images
+      ) {
+        refuse("The draft changed while resizing images. Try again.");
+        return false;
+      }
+      if (
+        onImagesChange === undefined &&
+        fitted.some((image, index) => image !== snapshot.images[index])
+      ) {
+        refuse(
+          "This composer cannot replace its attached images. Remove an image or shorten the message.",
+        );
+        return false;
+      }
+      onImagesChange?.(fitted);
+      return true;
+    } catch (cause) {
+      refuse(
+        cause instanceof Error
+          ? cause.message
+          : "The browser could not resize the attached image.",
+      );
+      return false;
+    } finally {
+      fitting.current = false;
+    }
+  };
   const recallBusy = queuedRecall?.recallState.kind === "recalling";
   // One key in one place: Send when idle, Stop while the Agent works.
   // Enter still queues a typed follow-up during a run.
@@ -733,7 +767,12 @@ export const ChatComposer = memo(function ChatComposer({
     const text = draft.trim();
     const pending = writing ? takeover?.host.snapshot().prompt : undefined;
     if (text === "" || pending?.request.type !== "decision") {
-      onSend(delivery);
+      if (fitting.current) return;
+      if (images.length === 0) onSend(delivery);
+      else
+        void prepareImages().then((ready) => {
+          if (ready) onSend(delivery);
+        });
       return;
     }
     const limit = pending.request.other?.maxLength;
@@ -789,9 +828,7 @@ export const ChatComposer = memo(function ChatComposer({
           onChange={(event) => {
             const picked = Array.from(event.currentTarget.files ?? []);
             event.currentTarget.value = "";
-            void Promise.all(picked.map(readImage)).then((read) => {
-              onImagesChange([...images, ...read]);
-            });
+            if (picked.length > 0) void prepareImages(picked);
           }}
           ref={fileInput}
           type="file"

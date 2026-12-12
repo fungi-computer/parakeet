@@ -1,5 +1,17 @@
 # @fungi.computer/parakeet
 
+## 0.21.41
+
+### Patch Changes
+
+- Changes since 0.21.40:
+
+  - fix(parakeet): preserve animated prompt attachments
+  - fix(parakeet): resize chat images before prompt admission
+
+- Updated dependencies
+  - @fungi.computer/caps@0.20.5
+
 ## 0.21.40
 
 ### Patch Changes

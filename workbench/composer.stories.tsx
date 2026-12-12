@@ -301,3 +301,8 @@ export const ApprovalTakeover = page({
   decision: "approval",
 });
 export const ApprovalAppWrite = page({ decision: "approval app write" });
+
+/** Pick a phone photo with Attach; resizing finishes before the draft receives it. */
+export const AttachPhonePhoto = page({
+  draft: "What is growing in this photo?",
+});
