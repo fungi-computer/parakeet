@@ -50,7 +50,9 @@ export function PromptHeader({
           // Facts read as one block of label/value lines, with no rules between.
           <DataRow key={entry.label} className="after:hidden">
             <span className="text-sm opacity-70">{entry.label}</span>{" "}
-            <span className="break-words">{entry.value}</span>
+            <span className="min-w-0 whitespace-pre-wrap break-words [overflow-wrap:anywhere]">
+              {entry.value}
+            </span>
           </DataRow>
         ))}
       </DataList>
@@ -78,11 +80,17 @@ export function PromptHeader({
         </p>
       )}
       {request.details === undefined && request.body === undefined ? null : (
-        <Disclosure open={open} onOpenChange={setOpen} summary="Details">
-          {request.body === undefined ? null : (
-            <p className="whitespace-pre-line break-words">{request.body}</p>
-          )}
-          {entries(request.details)}
+        <Disclosure
+          open={open}
+          onOpenChange={setOpen}
+          summary={<span className="text-base-content">Details</span>}
+        >
+          <div className="parakeet-prompt-details overflow-y-auto">
+            {request.body === undefined ? null : (
+              <p className="whitespace-pre-line break-words">{request.body}</p>
+            )}
+            {entries(request.details)}
+          </div>
         </Disclosure>
       )}
     </>
@@ -101,6 +109,7 @@ function PromptView({
         <PromptHeader request={request} />
         <Listbox<WhistlePromptOption>
           aria-label={request.message}
+          className="[&>[role=option]]:py-xs"
           items={request.options}
           getKey={(option) => option.value}
           getLabel={(option) => option.label}

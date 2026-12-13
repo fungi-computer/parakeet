@@ -537,6 +537,7 @@ Result of retrying the shared Session observation.
 
 ```ts
 type ApprovalFacts = Readonly<{
+  inputJson: string | null;
   record: Readonly<{
     recordId: string;
     revision: number;
@@ -550,10 +551,16 @@ type ApprovalFacts = Readonly<{
     operation: string;
     access: string;
     description: Readonly<{
-      app?: Readonly<{
+      subject?: Readonly<{
         displayName: string;
         operationLabel: string;
       }>;
+      fields?: readonly Readonly<{
+        label: string;
+        value: string;
+      }>[];
+      omittedFields?: number;
+      summary?: string;
       inputBytes: number;
       inputSha256: string;
     }>;
@@ -687,6 +694,8 @@ type ApprovalSource = Readonly<{
   answer: (input) => Promise<ApprovalAnswerResult>;
   family?: Readonly<{
     label: string;
+    summary?: string;
+    activeSummary?: string;
     enable: () => Promise<boolean>;
   }>;
 }>;

@@ -88,7 +88,7 @@ function appWriteApproval(): Pick<
         operation: "writeFile",
         access: "write",
         description: {
-          app: {
+          subject: {
             displayName: "Inkcap",
             operationLabel: "Save a file on your Computer",
           },
@@ -98,6 +98,7 @@ function appWriteApproval(): Pick<
         reversibility: "reversible",
         expiresAt: start + 600_000,
       },
+      inputJson: "{}",
       canAnswer: true,
     },
     undefined,

@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
+import process from "node:process";
 import { Buffer } from "node:buffer";
-import { readFile, mkdtemp, rm } from "node:fs/promises";
+import { readFile, mkdtemp, mkdir, rm } from "node:fs/promises";
 import { createServer } from "node:http";
-import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { log } from "node:console";
 import { build } from "esbuild";
@@ -11,7 +11,11 @@ import { launchIsolatedChromium } from "../../../../tooling/proof-runner/isolate
 import { z } from "zod";
 
 const packageRoot = resolve(import.meta.dirname, "../..");
-const stateRoot = await mkdtemp(resolve(tmpdir(), "parakeet-decision-click-"));
+const localState = resolve(packageRoot, "../../.botanical");
+await mkdir(localState, { recursive: true });
+const stateRoot = await mkdtemp(
+  resolve(localState, "parakeet-decision-click-"),
+);
 const bundle = resolve(stateRoot, "decision-click-entry.js");
 const files = new Map();
 let server;
@@ -79,7 +83,10 @@ try {
     })
     .parse(server.address());
 
-  browser = await launchIsolatedChromium(chromium, [address.port]);
+  browser = await launchIsolatedChromium(chromium, [address.port], {
+    // Match the visible native scrollbars in the page, including screenshots.
+    ignoreDefaultArgs: ["--hide-scrollbars"],
+  });
   const gaps = {
     "an unmounted owner": async (page) => {
       await page.evaluate(() => globalThis.setOwned(false));
@@ -100,7 +107,7 @@ try {
       });
     },
   };
-  for (const width of [1280, 390]) {
+  for (const width of [1440, 390]) {
     for (const input of ["pointer", "keyboard"]) {
       const open = async () => {
         const page = await browser.newPage({
@@ -111,6 +118,126 @@ try {
         });
         const card = page.getByRole("group", { name: /Agent approval/u });
         await card.waitFor();
+        if (input === "pointer") {
+          if (process.env.PARAKEET_SCREENSHOT_DIR)
+            await page.screenshot({
+              path: resolve(
+                process.env.PARAKEET_SCREENSHOT_DIR,
+                `approval-inputs-${String(width)}.png`,
+              ),
+            });
+          const details = card.locator(".caps-disclosure");
+          await card
+            .getByRole("button", { name: "Details", exact: true })
+            .click();
+          const complete = details
+            .getByText(/^Complete input/)
+            .locator("..")
+            .locator("span")
+            .last();
+          const expected = await page.evaluate(() =>
+            globalThis.approvalFixtureInput.replace(
+              /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu,
+              (character) => `\\u{${character.codePointAt(0).toString(16)}}`,
+            ),
+          );
+          const scroller = details.locator(".overflow-y-auto");
+          const layout = await scroller.evaluate((element) => {
+            const style = globalThis.getComputedStyle(element);
+            return {
+              height: element.getBoundingClientRect().height,
+              maxHeight: globalThis.innerHeight * 0.4,
+              gutter: style.scrollbarGutter,
+              scrollbarWidth: element.offsetWidth - element.clientWidth,
+            };
+          });
+          assert(
+            layout.height <= layout.maxHeight + 1,
+            "Details stays within 40vh",
+          );
+          assert.match(
+            layout.gutter,
+            /stable/u,
+            "Details reserves a visible scrollbar",
+          );
+          assert(
+            layout.scrollbarWidth > 0,
+            "Details has a visible scrollbar track",
+          );
+          const bounds = await scroller.boundingBox();
+          const options = await card.getByRole("listbox").boundingBox();
+          assert(
+            bounds && options && options.y >= bounds.y + bounds.height,
+            "answer options stay below the complete input scroll region",
+          );
+          assert(
+            await scroller.evaluate(
+              (element) => element.scrollHeight > element.clientHeight,
+            ),
+            "complete input has a scrollable Details region",
+          );
+          await scroller.evaluate((element) => {
+            element.scrollTop = element.scrollHeight;
+          });
+          assert(
+            await scroller.evaluate(
+              (element) =>
+                Math.abs(
+                  element.scrollHeight -
+                    element.clientHeight -
+                    element.scrollTop,
+                ) < 2,
+            ),
+            "Details can reach the last input bytes and metadata",
+          );
+          await scroller.evaluate((element) => {
+            element.scrollTop = 0;
+          });
+          assert.equal(
+            await complete.textContent(),
+            expected,
+            "Details preserves every input byte after visible escaping",
+          );
+          assert.equal(
+            await page.evaluate(
+              () =>
+                globalThis.document.documentElement.scrollWidth <=
+                globalThis.innerWidth,
+            ),
+            true,
+            "full input wraps at phone width",
+          );
+          const title = await card
+            .getByText("Allow Tourtois to add a widget to your dashboard?", {
+              exact: true,
+            })
+            .boundingBox();
+          assert(
+            title && title.y >= 0,
+            "the action title stays visible with Details open",
+          );
+          for (const theme of ["light", "dark"]) {
+            await page.evaluate((theme) => {
+              globalThis.document.documentElement.dataset.theme = theme;
+              globalThis.document.documentElement.style.colorScheme = theme;
+            }, theme);
+            if (process.env.PARAKEET_SCREENSHOT_DIR)
+              await page.screenshot({
+                path: resolve(
+                  process.env.PARAKEET_SCREENSHOT_DIR,
+                  `approval-details-${String(width)}-${theme}.png`,
+                ),
+              });
+          }
+          await card
+            .getByRole("button", { name: "Details", exact: true })
+            .click();
+          await page.evaluate(() => {
+            globalThis.document.documentElement.dataset.theme = "light";
+            globalThis.document.documentElement.style.colorScheme = "light";
+          });
+          await page.evaluate(() => globalThis.document.activeElement?.blur());
+        }
         return { page, card };
       };
       const send = async (page, card) => {

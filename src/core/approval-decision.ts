@@ -3,6 +3,8 @@ import { interactionTitleLimit } from "@fungi.computer/whistle/wire";
 
 /** The ledger facts an approval card reads; the approvals ledger's own view satisfies it. */
 export type ApprovalFacts = Readonly<{
+  /** Complete persisted JSON, byte-for-byte the input bound by the record digest. */
+  inputJson: string | null;
   /** The durable record. */
   record: Readonly<{
     /** Identity of the record. */
@@ -29,12 +31,23 @@ export type ApprovalFacts = Readonly<{
     /** What the tool would be given, as the ledger describes it. */
     description: Readonly<{
       /** Display words supplied by the admitted App catalog, never derived from IDs. */
-      app?: Readonly<{
+      subject?: Readonly<{
         /** The App's published display name. */
         displayName: string;
         /** The operation's published human description. */
         operationLabel: string;
       }>;
+      /** Separate host-built input facts. */
+      fields?: readonly Readonly<{
+        /** The input key's display label. */
+        label: string;
+        /** The host-formatted input value. */
+        value: string;
+      }>[];
+      /** Fields omitted by the bounded ledger description. */
+      omittedFields?: number;
+      /** Host-authored consequence of this action. */
+      summary?: string;
       /** Size of the input in bytes. */
       inputBytes: number;
       /** Digest of the input. */
@@ -140,6 +153,12 @@ function recordDetails(
   const remaining = Math.max(0, record.expiresAt - now);
   return [
     [
+      "Complete input (JSON)",
+      view.inputJson === null
+        ? "Not available with your current permissions."
+        : visibleField(view.inputJson),
+    ],
+    [
       "Agent",
       `${record.requester.displayName} · ${record.requester.agentId ?? "none"}`,
     ],
@@ -148,7 +167,7 @@ function recordDetails(
     ["Request", `${record.module}.${record.operation} · ${record.access}`],
     [
       "Input",
-      `${record.description.inputBytes.toLocaleString()} bytes · SHA-256 ${record.description.inputSha256.slice(0, 8)}…${record.description.inputSha256.slice(-6)}`,
+      `${record.description.inputBytes.toLocaleString()} bytes · SHA-256 ${record.description.inputSha256}`,
     ],
     [
       "Expires",
@@ -168,7 +187,7 @@ function undoDetail(view: ApprovalFacts): readonly [string, string] {
 }
 
 function appApprovalTitle(
-  app: NonNullable<ApprovalFacts["record"]["description"]["app"]>,
+  app: NonNullable<ApprovalFacts["record"]["description"]["subject"]>,
 ): string {
   // A short catalog action can be embedded in a question. Prose stays a label;
   // never attempt to turn a module/operation identifier into display words.
@@ -178,9 +197,15 @@ function appApprovalTitle(
   return `Allow ${app.displayName} to ${action.charAt(0).toLowerCase()}${action.slice(1)}?`;
 }
 
+const visibleField = (value: string) =>
+  value.replace(
+    /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu,
+    (character) => `\\u{${String(character.codePointAt(0)?.toString(16))}}`,
+  );
+
 function connectedToolCard(view: ApprovalFacts, now: number): ApprovalCard {
   const { record } = view;
-  const app = record.description.app;
+  const app = record.description.subject;
   const wanted =
     app === undefined
       ? `Allow ${record.module} · ${record.operation}?`
@@ -197,47 +222,66 @@ function connectedToolCard(view: ApprovalFacts, now: number): ApprovalCard {
     app === undefined
       ? `${record.module}.${record.operation}`
       : app.operationLabel;
+  const fields = (record.description.fields ?? [])
+    .slice(0, 16)
+    .map(({ label, value }) => ({
+      label: `App input · ${lead(visibleField(label), 40)}`,
+      value: lead(visibleField(value), 160),
+    }));
+  const context = [
+    { label: "Host action", value: visibleField(action) },
+    {
+      label: "Host effect",
+      value:
+        (record.access === "write"
+          ? "Changes data in Fungi"
+          : "Changes things outside Fungi") +
+        (record.reversibility === "irreversible-external"
+          ? " · can't be undone"
+          : ""),
+    },
+  ];
+  // Whistle admits four visible facts. Keep the remaining input entries separate
+  // in Details, alongside the full digest, rather than overfilling its prompt.
+  const slots = 4 - context.length;
+  const hidden =
+    (record.description.omittedFields ?? 0) +
+    Math.max(0, (record.description.fields?.length ?? 0) - 16);
+  const shown = fields.slice(
+    0,
+    fields.length > slots || hidden > 0 ? slots - 1 : slots,
+  );
+  const omitted = hidden + fields.length - shown.length;
   return {
     content: {
       title,
       // The request is parked, not held by a live turn: it waits as long as
       // the person takes and the Agent carries on once they answer.
       summary:
+        record.description.summary ??
         (app === undefined
           ? `${record.requester.displayName} wants to use a connected tool.`
           : record.access === "write"
             ? `${record.requester.displayName} wants to make a change in ${app.displayName}.`
             : `${record.requester.displayName} wants to act outside Fungi through ${app.displayName}.`) +
-        " The Agent continues after you answer.",
+          " The Agent continues after you answer.",
       facts: [
-        ...(fits ? [] : [{ label: "Action", value: action }]),
-        // An App's write is already named by its own plain label in the title
-        // or the Action fact; "Changes data in Fungi" only alarms. Reaching
-        // outside Fungi and an undoable-never write still say so.
-        ...(record.access === "write" && app !== undefined
-          ? record.reversibility === "irreversible-external"
-            ? [{ label: "Effect", value: "Can't be undone" }]
-            : []
-          : [
-              {
-                label: "Effect",
-                value:
-                  (record.access === "write"
-                    ? "Changes data in Fungi"
-                    : "Changes things outside Fungi") +
-                  (record.reversibility === "irreversible-external"
-                    ? " · can't be undone"
-                    : ""),
-              },
-            ]),
+        ...context,
+        ...shown,
+        ...(omitted > 0
+          ? [{ label: "Input", value: `+${String(omitted)} more` }]
+          : []),
       ],
       // Nothing backs "can be undone" for an App write, so only a warning shows.
-      details: entries([
-        ...(record.reversibility === "irreversible-external"
-          ? [undoDetail(view)]
-          : []),
-        ...recordDetails(view, now),
-      ]),
+      details: [
+        ...context,
+        ...entries([
+          ...(record.reversibility === "irreversible-external"
+            ? [undoDetail(view)]
+            : []),
+          ...recordDetails(view, now),
+        ]),
+      ],
     },
   };
 }
@@ -445,6 +489,10 @@ export type ApprovalSource = Readonly<{
     | Readonly<{
         /** The choice's name. */
         label: string;
+        /** Scope of the standing permission, shown in its separate confirmation. */
+        summary?: string | undefined;
+        /** Status after the standing permission is enabled, before answering this request. */
+        activeSummary?: string | undefined;
         /** Turn the rule on; false when it was refused. */
         enable: () => Promise<boolean>;
       }>
@@ -513,6 +561,12 @@ export async function askApproval(
   }>,
 ): Promise<ApprovalOutcome> {
   const { view, source } = input;
+  if (view.inputJson === null)
+    return {
+      kind: "refused",
+      message:
+        "The complete input is not available for review. Refresh this request before answering.",
+    };
   // True only while a prompt is being put in front of the person, so a prompt
   // the interaction refuses is kept apart from every other failure.
   let prompting = false;
@@ -535,7 +589,8 @@ export async function askApproval(
         type: "decision",
         message: lead(card.content.title, interactionTitleLimit),
         summary: familyOn
-          ? `Automatic approval is on for ${record.description.app?.displayName ?? "this tool"}.`
+          ? (source.family?.activeSummary ??
+            `Automatic approval is on for ${record.description.subject?.displayName ?? "this tool"}.`)
           : card.content.summary,
         facts: card.content.facts?.map((fact) => ({ ...fact })),
         body: card.content.body,
@@ -604,7 +659,9 @@ export async function askApproval(
           confirmed = await interaction.prompt({
             type: "decision",
             message: lead(`${source.family.label}?`, interactionTitleLimit),
-            summary: `All ${record.description.app?.displayName ?? "this tool"} requests that ${record.access === "write" ? "make changes" : "reach outside Fungi"} will run without asking, not just this action.`,
+            summary:
+              source.family.summary ??
+              `All ${record.description.subject?.displayName ?? "this tool"} requests that ${record.access === "write" ? "make changes" : "reach outside Fungi"} will run without asking, not just this action.`,
             options: [
               { value: "back", label: "Back" },
               { value: "family", label: source.family.label },

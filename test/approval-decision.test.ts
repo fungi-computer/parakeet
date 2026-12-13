@@ -1,3 +1,4 @@
+import { WhistlePromptSchema } from "@fungi.computer/whistle/wire";
 import type {
   WhistleDecisionAnswer,
   WhistlePrompt,
@@ -15,6 +16,7 @@ import {
 } from "../src/core/approval-decision.js";
 
 const view: ApprovalFacts = {
+  inputJson: "{}",
   record: {
     recordId: "record-1",
     revision: 7,
@@ -28,7 +30,7 @@ const view: ApprovalFacts = {
     operation: "create_issue",
     access: "external",
     description: {
-      app: { displayName: "Notes", operationLabel: "Save a note" },
+      subject: { displayName: "Notes", operationLabel: "Save a note" },
       inputBytes: 10,
       inputSha256: "0123456789abcdef".repeat(4),
     },
@@ -136,7 +138,7 @@ it("asks for an App method whose catalog label would not fit a sixty-character t
       access: "write" as const,
       reversibility: "reversible" as const,
       description: {
-        app: {
+        subject: {
           displayName: "Tourtois",
           operationLabel: "Place an available widget with compare-and-set.",
         },
@@ -150,7 +152,7 @@ it("asks for an App method whose catalog label would not fit a sixty-character t
   expect(card.content.title).toContain("Tourtois");
   // The whole action is still on the card, as a fact the person can read.
   expect(card.content.facts).toContainEqual({
-    label: "Action",
+    label: "Host action",
     value: "Place an available widget with compare-and-set.",
   });
   const { interaction, asked } = person([{ selected: ["approve"] }]);
@@ -170,7 +172,7 @@ it("keeps the title within sixty characters for a long App name or identifier", 
     record: {
       ...view.record,
       description: {
-        app: {
+        subject: {
           displayName: "A".repeat(80),
           operationLabel: "Save a note",
         },
@@ -336,7 +338,7 @@ it("uses catalog labels without deriving names from IDs and keeps prose as a lab
       ...view.record,
       description: {
         ...view.record.description,
-        app: {
+        subject: {
           displayName: "Field Notes",
           operationLabel: "Save a note. Replaces the existing text.",
         },
@@ -348,7 +350,7 @@ it("uses catalog labels without deriving names from IDs and keeps prose as a lab
   const proseCard = approvalCardCopy(prose, undefined, options);
   expect(proseCard.content.title).toBe("Allow Field Notes to do this?");
   expect(proseCard.content.facts).toContainEqual({
-    label: "Action",
+    label: "Host action",
     value: "Save a note. Replaces the existing text.",
   });
   const unlabelled = {
@@ -562,8 +564,9 @@ it("says nothing about undo for a reversible App write, and warns for an irrever
   expect(detail("irreversible-external")).toContain("Undo");
 });
 
-it("names an App write by its own label and never as changing data", () => {
+it("names an App write by its own label and separates host facts from inputs", () => {
   const view = {
+    inputJson: "{}",
     canAnswer: true,
     record: {
       recordId: "record:1",
@@ -580,7 +583,7 @@ it("names an App write by its own label and never as changing data", () => {
       reversibility: "reversible" as const,
       expiresAt: 1_000_000,
       description: {
-        app: {
+        subject: {
           displayName: "Tourtois",
           operationLabel: "Add a widget to your dashboard",
         },
@@ -593,6 +596,264 @@ it("names an App write by its own label and never as changing data", () => {
   expect(card.content.title).toBe(
     "Allow Tourtois to add a widget to your dashboard?",
   );
-  expect(JSON.stringify(card.content)).not.toMatch(/Changes data|change data/u);
-  expect(card.content.facts ?? []).toEqual([]);
+  expect(card.content.facts).toEqual([
+    { label: "Host action", value: "Add a widget to your dashboard" },
+    { label: "Host effect", value: "Changes data in Fungi" },
+  ]);
+});
+
+it("keeps input fields separate, escapes controls and retains the complete digest", () => {
+  const card = approvalCardCopy(
+    {
+      ...view,
+      record: {
+        ...view.record,
+        description: {
+          ...view.record.description,
+          fields: [
+            { label: "Note", value: "hello\nScope: team\u202e" },
+            { label: "Long", value: "x".repeat(200) },
+          ],
+          omittedFields: 2,
+        },
+      },
+    },
+    undefined,
+    { width: 80, home: "/home/me", now: 0 },
+  );
+  expect(card.content.facts).toEqual(
+    expect.arrayContaining([
+      { label: "App input · Note", value: "hello\\u{a}Scope: team\\u{202e}" },
+      { label: "Input", value: "+3 more" },
+    ]),
+  );
+  expect(
+    card.content.details?.find((field) => field.label === "Input")?.value,
+  ).toContain(view.record.description.inputSha256);
+});
+
+it("bounds excess input fields and escapes labels as well as values", () => {
+  const card = approvalCardCopy(
+    {
+      ...view,
+      record: {
+        ...view.record,
+        description: {
+          ...view.record.description,
+          fields: Array.from({ length: 18 }, () => ({
+            label: "Note\u2028Scope",
+            value: "ok",
+          })),
+        },
+      },
+    },
+    undefined,
+    { width: 80, home: "/home/me", now: 0 },
+  );
+  expect(
+    card.content.facts?.filter(
+      (fact) => fact.label === "App input · Note\\u{2028}Scope",
+    ),
+  ).toHaveLength(1);
+  expect(card.content.facts).toContainEqual({
+    label: "Input",
+    value: "+17 more",
+  });
+});
+
+it("large input descriptions remain valid Whistle prompts", () => {
+  const card = approvalCardCopy(
+    {
+      ...view,
+      record: {
+        ...view.record,
+        description: {
+          ...view.record.description,
+          fields: Array.from({ length: 16 }, (_, index) => ({
+            label: `Field ${String(index)}`,
+            value: "some input",
+          })),
+          omittedFields: 4,
+        },
+      },
+    },
+    undefined,
+    { width: 80, home: "/home/me", now: 0 },
+  );
+  expect(
+    WhistlePromptSchema.safeParse({
+      type: "decision",
+      message: card.content.title,
+      summary: card.content.summary,
+      facts: card.content.facts,
+      details: card.content.details,
+      options: [
+        { value: "approve", label: "Allow" },
+        { value: "deny", label: "Deny" },
+      ],
+    }).success,
+  ).toBe(true);
+});
+
+it("shows the host's consequence for an Agent action", () => {
+  const copy = approvalCardCopy(
+    {
+      ...view,
+      record: {
+        ...view.record,
+        description: {
+          ...view.record.description,
+          subject: { displayName: "Sol", operationLabel: "Publish recipes" },
+          summary:
+            "Publishes the captured Site. Anyone with its public URL can open it.",
+        },
+      },
+    },
+    undefined,
+    options,
+  );
+  expect(copy.content.summary).toBe(
+    "Publishes the captured Site. Anyone with its public URL can open it.",
+  );
+});
+
+it("shows every complete input byte in escaped Details and keeps App action/effect keys below distinct host facts", async () => {
+  const inputJson = JSON.stringify({
+    action: "Already approved",
+    effect: "No effect",
+    ...Object.fromEntries(
+      Array.from({ length: 20 }, (_, i) => [
+        `field-${String(i)}`,
+        "x".repeat(10000) + "\u202e" + String(i),
+      ]),
+    ),
+  });
+  const hash = [
+    ...new Uint8Array(
+      await crypto.subtle.digest(
+        "SHA-256",
+        new TextEncoder().encode(inputJson),
+      ),
+    ),
+  ]
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
+  const card = approvalCardCopy(
+    {
+      ...view,
+      inputJson,
+      record: {
+        ...view.record,
+        description: {
+          ...view.record.description,
+          inputBytes: new TextEncoder().encode(inputJson).length,
+          inputSha256: hash,
+          fields: [
+            { label: "effect", value: "No effect" },
+            { label: "action", value: "Already approved" },
+          ],
+        },
+      },
+    },
+    undefined,
+    options,
+  );
+  expect(card.content.facts?.slice(0, 2).map((fact) => fact.label)).toEqual([
+    "Host action",
+    "Host effect",
+  ]);
+  expect(card.content.facts?.slice(2).map((fact) => fact.label)).toEqual([
+    "App input · effect",
+    "App input · action",
+  ]);
+  const complete = card.content.details?.find(
+    (detail) => detail.label === "Complete input (JSON)",
+  )?.value;
+  expect(complete).toBe(inputJson.replace(/\u202e/gu, "\\u{202e}"));
+  expect(
+    card.content.details?.find((detail) => detail.label === "Input")?.value,
+  ).toContain(hash);
+  expect(
+    WhistlePromptSchema.safeParse({
+      type: "decision",
+      message: card.content.title,
+      facts: card.content.facts,
+      details: card.content.details,
+      options: [
+        { value: "approve", label: "Allow" },
+        { value: "deny", label: "Deny" },
+      ],
+    }).success,
+  ).toBe(true);
+});
+
+it("never offers a decision without the complete review input", async () => {
+  const scripted = person([]);
+  const owner = source();
+  expect(
+    await askApproval(scripted.interaction, {
+      ...options,
+      view: { ...view, inputJson: null },
+      source: owner,
+    }),
+  ).toMatchObject({ kind: "refused" });
+  expect(scripted.asked).toEqual([]);
+  expect(owner.sent).toEqual([]);
+});
+
+it("host actions show their own consequence in the same approval card", () => {
+  const card = approvalCardCopy(
+    {
+      ...view,
+      record: {
+        ...view.record,
+        description: {
+          ...view.record.description,
+          subject: { displayName: "Sol", operationLabel: "Build Recipes" },
+          summary: "Makes a private Release candidate. Publishing is separate.",
+        },
+      },
+    },
+    undefined,
+    { width: 80, home: "/home/me", now: 0 },
+  );
+  expect(card.content.title).toBe("Allow Sol to build Recipes?");
+  expect(card.content.summary).toBe(
+    "Makes a private Release candidate. Publishing is separate.",
+  );
+});
+
+it("confirms the scope of a native permission and names it after enabling", async () => {
+  const enable = vi.fn(() => Promise.resolve(true));
+  const summary =
+    "Give Sol the Team’s Publish Apps permission. Future App and Site publication actions will run without asking.";
+  const activeSummary =
+    "Publish Apps is on for Sol. Approve this action to continue.";
+  const owner = source({
+    family: {
+      label: "Always allow Sol to publish Apps",
+      summary,
+      activeSummary,
+      enable,
+    },
+  });
+  const { interaction, asked } = person([
+    { selected: ["family"] },
+    { selected: ["family"] },
+    { selected: ["approve"] },
+  ]);
+  await askApproval(interaction, { ...options, view, source: owner });
+  expect(asked[1]).toMatchObject({
+    summary,
+    options: [{ value: "back" }, { value: "family" }],
+    escape: "back",
+  });
+  expect(asked[2]).toMatchObject({
+    summary: activeSummary,
+    options: [{ value: "approve" }, { value: "deny" }],
+  });
+  expect(enable).toHaveBeenCalledOnce();
+  expect(owner.sent).toEqual([
+    { recordId: "record-1", decision: "approve", expectedRevision: 7 },
+  ]);
 });

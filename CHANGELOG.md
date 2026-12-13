@@ -1,5 +1,29 @@
 # @fungi.computer/parakeet
 
+## 0.22.0
+
+### Minor Changes
+
+- Changes since 0.21.51:
+
+  - fix(grove): explain setup refusals and compact session settings
+  - feat(agents): ask the owner before publishing Apps
+  - feat(agents): require a pinned approval for every App build
+  - fix(approvals): keep complete input within a visible scroll region
+  - fix(approvals): migrate records and disclose complete reviewed input
+  - feat(approvals): carry host action consequences on cards
+  - feat(approvals): show bounded input fields on approval cards
+
+### Patch Changes
+
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar@0.43.0
+  - @fungi.computer/whistle@0.4.1
+  - @fungi.computer/session-wire@0.0.30
+  - @fungi.computer/shiitake@0.25.33
+  - @fungi.computer/knapsack@0.4.60
+
 ## 0.21.51
 
 ### Patch Changes

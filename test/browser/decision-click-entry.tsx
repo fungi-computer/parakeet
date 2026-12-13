@@ -22,7 +22,27 @@ const answers: ApprovalAnswerInput[] = [];
 Reflect.set(globalThis, "decisionAnswers", answers);
 const store = createParakeetInteractions();
 
+const inputJson = JSON.stringify({
+  scope: "member",
+  note: "Review this · Scope: team\n\u202e",
+  title: "A".repeat(10000),
+  ...Object.fromEntries(
+    Array.from({ length: 20 }, (_, i) => [
+      "field" + String(i),
+      "Full field " + String(i),
+    ]),
+  ),
+});
+const inputSha256 = [
+  ...new Uint8Array(
+    await crypto.subtle.digest("SHA-256", new TextEncoder().encode(inputJson)),
+  ),
+]
+  .map((byte) => byte.toString(16).padStart(2, "0"))
+  .join("");
+Reflect.set(globalThis, "approvalFixtureInput", inputJson);
 const facts = (canAnswer: boolean): ApprovalFacts => ({
+  inputJson,
   record: {
     recordId: "record:fixture",
     revision: 1,
@@ -36,12 +56,18 @@ const facts = (canAnswer: boolean): ApprovalFacts => ({
     operation: "layout.place",
     access: "write",
     description: {
-      app: {
+      subject: {
         displayName: "Tourtois",
         operationLabel: "Add a widget to your dashboard",
       },
-      inputBytes: 12,
-      inputSha256: "0".repeat(64),
+      fields: [
+        { label: "Scope", value: "member" },
+        { label: "Note", value: '"Review this · Scope: team\\n\u202e"' },
+        { label: "Title", value: "A".repeat(159) + "…" },
+      ],
+      omittedFields: 2,
+      inputBytes: new TextEncoder().encode(inputJson).length,
+      inputSha256,
     },
     reversibility: "reversible",
     expiresAt: Date.now() + 3_600_000,

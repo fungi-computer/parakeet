@@ -247,6 +247,10 @@
   font-size: var(--text-xs);
 }
 
+.composer-settings {
+  --caps-status-tray-row-height: 32px;
+}
+
 .chat-composer .composer-settings-chip {
   display: inline-flex;
   align-items: center;
@@ -505,4 +509,14 @@ pre.th-code {
 }
 .parakeet-decision-actions > .caps-keycap-button {
   height: var(--caps-keycap-height);
+}
+
+/* Keep the complete prompt input above its answer options. A reserved, themed
+ * scrollbar makes the remaining input discoverable without hovering. */
+.parakeet-prompt-details {
+  max-height: 40vh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  scrollbar-color: var(--color-base-content) var(--color-base-200);
 }
