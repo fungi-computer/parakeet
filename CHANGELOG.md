@@ -1,5 +1,18 @@
 # @fungi.computer/parakeet
 
+## 0.22.1
+
+### Patch Changes
+
+- Changes since 0.22.0:
+
+  - fix(hub): preserve staging failure causes
+
+- Updated dependencies
+  - @fungi.computer/agar@0.43.1
+  - @fungi.computer/session-wire@0.0.31
+  - @fungi.computer/shiitake@0.25.34
+
 ## 0.22.0
 
 ### Minor Changes

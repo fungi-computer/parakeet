@@ -1,21 +1,10 @@
+import { describeFailureChain as describeCause } from "@fungi.computer/puffball/failure-facts";
 import * as Data from "effect/Data";
 import * as Result from "effect/Result";
 
 class BrowserStorageUnavailable extends Data.TaggedError(
   "BrowserStorageUnavailable",
 )<{ readonly cause: unknown }> {}
-
-type SafeCause = Readonly<{ name: string; cause?: SafeCause }>;
-
-function describeCause(cause: unknown, depth = 0): SafeCause {
-  if (!(cause instanceof Error)) return { name: "NonError" };
-  if (cause.cause !== undefined && depth < 3)
-    return {
-      name: cause.name,
-      cause: describeCause(cause.cause, depth + 1),
-    };
-  return { name: cause.name };
-}
 
 /** A blocked visitor iframe may refuse access to its partitioned local storage. */
 function accessStorage<A>(
