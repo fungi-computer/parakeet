@@ -794,3 +794,68 @@ it("marks the current provider, model and thinking level as current in each pick
   expect(thinking).toMatchObject({ current: "high" });
   expect(JSON.stringify(choices)).not.toContain("(current)");
 });
+
+it("thinking uses the effective inherited model when the session has no override", async () => {
+  let preference: ModelPreference | null = null;
+  const set = vi.fn((next: ModelPreference | null) => {
+    preference = next;
+    return Promise.resolve();
+  });
+  const effectiveModel = vi.fn(() =>
+    Promise.resolve({
+      providerId: "provider",
+      modelId: "Zeta",
+      reasoning: "medium" as const,
+    }),
+  );
+  const prompts: ReturnType<typeof parsePrompt>[] = [];
+  const interaction: WhistleInteraction = {
+    run: (operation) => operation(),
+    signal: new AbortController().signal,
+    prompt: (prompt) => {
+      prompts.push(parsePrompt(prompt));
+      return Promise.resolve(parsePromptAnswer(prompt, "high"));
+    },
+    notify: () => undefined,
+  };
+  const commands = createWhistle();
+  contributeModelCommands(
+    commands,
+    {
+      modelPreference: { read: () => Promise.resolve(preference), set },
+    },
+    {
+      sourceId: "inherited-thinking",
+      namespace: "session",
+      models: [
+        {
+          providerId: "provider",
+          providerName: "Provider",
+          id: "Zeta",
+          name: "Zeta",
+          reasoning: ["medium", "high"],
+        },
+      ],
+      refreshModels: () => Promise.resolve([]),
+      effectiveModel,
+    },
+  );
+  try {
+    const result = await commands.execute(
+      { namespace: "session", id: "thinking" },
+      { origin: "slash", interaction },
+    );
+    expect(result.status).toBe("handled");
+    expect(effectiveModel).toHaveBeenCalledOnce();
+    expect(prompts).toMatchObject([
+      { message: "Thinking level for Zeta", current: "medium" },
+    ]);
+    expect(set).toHaveBeenCalledWith({
+      providerId: "provider",
+      modelId: "Zeta",
+      reasoning: "high",
+    });
+  } finally {
+    commands.close();
+  }
+});

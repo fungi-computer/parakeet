@@ -1,3 +1,5 @@
+import { z } from "zod";
+import { WhistleActionError } from "@fungi.computer/whistle";
 import type {
   WhistleContribution,
   WhistleExecutionInput,
@@ -51,11 +53,11 @@ function failure(cause: unknown): string {
     : "refresh failed";
 }
 
-/** Refresh what supports it and report every category honestly. */
-export async function reloadSources(
+/** Refresh each source once; presentation never infers success from prose. */
+async function refreshSources(
   sources: readonly ReloadSource[],
   signal: AbortSignal,
-): Promise<string> {
+) {
   const refreshed: string[] = [];
   const failed: string[] = [];
   const nextTurn: string[] = [];
@@ -79,18 +81,38 @@ export async function reloadSources(
     if (result?.status === "fulfilled") refreshed.push(source.name);
     else failed.push(`${source.name} (${failure(result?.reason)})`);
   });
-  const order = (names: string[]) =>
-    names.sort((left, right) => left.localeCompare(right)).join(", ");
+  return { refreshed, failed, nextTurn, unsupported };
+}
+
+function formatReport(
+  report: Awaited<ReturnType<typeof refreshSources>>,
+  details: boolean,
+): string {
+  const order = (names: readonly string[]) =>
+    [...names].sort((left, right) => left.localeCompare(right)).join(", ");
+  const { refreshed, failed, nextTurn, unsupported } = report;
   const lines = [
-    `Refreshed now: ${refreshed.length === 0 ? "nothing" : order(refreshed)}.`,
+    refreshed.length === 0
+      ? "Nothing could be reloaded."
+      : `Reloaded: ${order(refreshed)}.`,
   ];
   if (failed.length > 0) lines.push(`Failed: ${order(failed)}.`);
-  if (nextTurn.length > 0)
-    lines.push(`Re-read at the next turn: ${order(nextTurn)}.`);
-  if (unsupported.length > 0)
-    lines.push(`Not reloadable: ${order(unsupported)}.`);
-  lines.push("Active work and its captured context were not changed.");
+  if (details) {
+    if (nextTurn.length > 0)
+      lines.push(`Re-read at the next turn: ${order(nextTurn)}.`);
+    if (unsupported.length > 0)
+      lines.push(`Not reloadable: ${order(unsupported)}.`);
+    lines.push("Active work and its captured context were not changed.");
+  }
   return lines.join("\n");
+}
+
+/** Refresh what supports it and report every category honestly. */
+export async function reloadSources(
+  sources: readonly ReloadSource[],
+  signal: AbortSignal,
+): Promise<string> {
+  return formatReport(await refreshSources(sources, signal), true);
 }
 
 /** The shared `/reload` definition over host-described reload sources. */
@@ -106,15 +128,30 @@ export function reloadCommandDefinitions(
       projections: {
         help: {},
         palette: {},
-        slash: { aliases: ["reload"] },
+        slash: {
+          aliases: ["reload"],
+          arguments: {
+            hint: "details",
+            words: [{ word: "details", arguments: { details: true } }],
+          },
+        },
       },
-      handler: async ({ interaction }: WhistleExecutionInput) => {
-        const report = await reloadSources(
+      handler: async ({
+        interaction,
+        arguments: args,
+      }: WhistleExecutionInput) => {
+        const result = await refreshSources(
           options.sources(),
           interaction?.signal ?? new AbortController().signal,
         );
-        interaction?.notify({ type: "info", message: report });
-        return report;
+        const details = z
+          .object({ details: z.literal(true) })
+          .safeParse(args).success;
+        const message = formatReport(result, details);
+        if (result.failed.length > 0)
+          throw new WhistleActionError("reload_failed", message);
+        interaction?.notify({ type: "info", message });
+        return formatReport(result, true);
       },
     },
   ];

@@ -28,8 +28,8 @@ export function isCancelledOutcome(outcome: WhistleExecutionOutcome): boolean {
 /**
  * Run one composer draft: a prompt goes to `send`, a `/command` runs through
  * Whistle. A grammar that asks for a request id keeps the same id across
- * retries of the same draft until the command is handled. A slash projection
- * can request draft consumption before dispatch, including while a dialog is open.
+ * retries of the same draft until the command is handled. Slash input is
+ * consumed before dispatch, including while a dialog is open or input is invalid.
  */
 export async function runSlashDraft(
   draft: string,
@@ -43,14 +43,15 @@ export async function runSlashDraft(
     send();
     return undefined;
   }
-  if (parsed.kind === "invalid")
+  if (parsed.kind === "invalid") {
+    consumeDraft?.();
     return {
       status: "failed",
       error: { code: "invalid_arguments", message: parsed.message },
     };
+  }
   const { command, requestIdField } = parsed;
-  if (command.consumesDraft && command.availability.status === "available")
-    consumeDraft?.();
+  consumeDraft?.();
   if (parsed.arguments === undefined)
     return commands.execute(command.command, { origin });
   if (requestIdField === undefined)

@@ -58,6 +58,10 @@ export type SlashCommandOptions = Readonly<{
   busy: boolean;
   /** Host-owned interaction store shared with client activity observers. */
   interactionStore?: ParakeetInteractions | undefined;
+  /** Whether this host currently has a model selected. */
+  hasModel?: (() => boolean | undefined) | undefined;
+  /** This host offers the local Apps CLI. */
+  localApps?: boolean | undefined;
   /** Use the host palette for /help instead of a separate slash-command list. */
   showCommands?: (() => void | Promise<void>) | undefined;
 }>;
@@ -157,6 +161,8 @@ export function useSlashCommands(
   );
   const composerRef = useRef(composer);
   composerRef.current = composer;
+  const hasModelRef = useRef(options.hasModel);
+  hasModelRef.current = options.hasModel;
   const showCommandsRef = useRef(options.showCommands);
   showCommandsRef.current = options.showCommands;
   const hasCommandPalette = options.showCommands !== undefined;
@@ -171,6 +177,8 @@ export function useSlashCommands(
       sourceId: "parakeet",
       namespace: "parakeet",
       commands: parakeetBuiltinCommands(commands, {
+        hasModel: () => hasModelRef.current?.(),
+        localApps: options.localApps,
         showCommands: hasCommandPalette
           ? () => showCommandsRef.current?.()
           : undefined,
@@ -183,7 +191,7 @@ export function useSlashCommands(
     return () => {
       lease.dispose();
     };
-  }, [commands, enabled, store, hasCommandPalette]);
+  }, [commands, enabled, store, hasCommandPalette, options.localApps]);
   const advertised = useMemo(
     () =>
       advertisedCommands(
@@ -308,11 +316,12 @@ export function useSlashCommands(
           if (
             message !== undefined &&
             store.snapshot().open === undefined &&
-            store.lastEnd() !== "cancelled"
+            store.lastEnd() !== "cancelled" &&
+            store.lastEnd() !== "failed"
           )
             store.report({
               tone: "error",
-              message: `${submitted}: ${message}`,
+              message,
             });
         });
     },
@@ -395,9 +404,10 @@ export function useSlashCommands(
           if (
             message !== undefined &&
             store.snapshot().open === undefined &&
-            store.lastEnd() !== "cancelled"
+            store.lastEnd() !== "cancelled" &&
+            store.lastEnd() !== "failed"
           )
-            store.report({ tone: "error", message: `/${alias}: ${message}` });
+            store.report({ tone: "error", message });
         },
       );
     },

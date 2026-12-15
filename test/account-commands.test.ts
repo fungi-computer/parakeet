@@ -444,3 +444,77 @@ it.each(["switch", "logout"])(
     commands.close();
   },
 );
+
+it("account stays open as a readable provider list with Add and Sign out", async () => {
+  const runtime = createWhistle();
+  const account = owner({
+    access: vi.fn<AccountOwner["access"]>(() =>
+      Promise.resolve([
+        { providerId: "alpha", providerName: "Alpha", type: "api_key" },
+      ]),
+    ),
+  });
+  contributeAccountCommands(runtime, account, {
+    sourceId: "account-test",
+    namespace: "account-test",
+    host: "local",
+    scope: "user",
+    policy,
+  });
+  const store = createParakeetInteractions();
+  store.attach(runtime.present);
+  const running = runtime.execute(
+    { namespace: "account-test", id: "account" },
+    { origin: "slash" },
+  );
+  await vi.waitFor(() => {
+    expect(store.snapshot().open?.host.snapshot().prompt).toBeDefined();
+  });
+  const prompt = store.snapshot().open?.host.snapshot().prompt;
+  if (prompt?.request.type !== "choice")
+    throw new Error("Account choice absent");
+  expect(prompt.request.message).toBe("Model accounts");
+  expect(prompt.request.options.map((option) => option.label)).toEqual([
+    "Alpha · API key",
+    "Add account",
+  ]);
+  expect(account.status).not.toHaveBeenCalled();
+  store.close();
+  await running;
+  runtime.close();
+});
+
+it("account signs out the chosen provider only after confirmation", async () => {
+  const runtime = createWhistle();
+  const account = owner({
+    access: vi.fn<AccountOwner["access"]>(() =>
+      Promise.resolve([
+        { providerId: "alpha", providerName: "Alpha", type: "api_key" },
+      ]),
+    ),
+  });
+  contributeAccountCommands(runtime, account, {
+    sourceId: "account-test",
+    namespace: "account-test",
+    host: "local",
+    scope: "user",
+    policy,
+  });
+  const shown = scriptedPresenter((prompt) =>
+    prompt.type === "choice" ? "alpha" : true,
+  );
+  runtime.present(shown.presenter);
+  try {
+    await runtime.execute(
+      { namespace: "account-test", id: "account" },
+      { origin: "slash" },
+    );
+    expect(shown.shown[1]).toMatchObject({
+      type: "confirmation",
+      message: "Sign out of Alpha?",
+    });
+    expect(account.logout).toHaveBeenCalledWith("alpha", expect.anything());
+  } finally {
+    runtime.close();
+  }
+});

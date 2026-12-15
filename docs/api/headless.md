@@ -238,6 +238,8 @@ Live commands for every catalog a Session's extensions advertise.
 ```ts
 type ParakeetBuiltinOptions = Readonly<{
   clear: () => void;
+  hasModel?: () => boolean | undefined;
+  localApps?: boolean;
   showCommands?: () => void | Promise<void>;
 }>;
 ```
@@ -440,6 +442,8 @@ type SlashCommandOptions = Readonly<{
   keys: ComposerKeys;
   busy: boolean;
   interactionStore?: ParakeetInteractions;
+  hasModel?: () => boolean | undefined;
+  localApps?: boolean;
   showCommands?: () => void | Promise<void>;
 }>;
 ```
@@ -1097,6 +1101,7 @@ type SessionModelCommandOptions = Readonly<{
   namespace: string;
   models: readonly SessionModelChoice[];
   refreshModels: (signal) => Promise<readonly SessionModelChoice[]>;
+  effectiveModel?: (signal) => Promise<ModelPreference | null>;
   availability?: () => WhistleAvailability;
 }>;
 ```
@@ -1762,8 +1767,8 @@ function runSlashDraft(
 
 Run one composer draft: a prompt goes to `send`, a `/command` runs through
 Whistle. A grammar that asks for a request id keeps the same id across retries
-of the same draft until the command is handled. A slash projection can request
-draft consumption before dispatch, including while a dialog is open.
+of the same draft until the command is handled. Slash input is consumed before
+dispatch, including while a dialog is open or input is invalid.
 
 #### Parameters
 

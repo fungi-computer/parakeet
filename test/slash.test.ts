@@ -101,23 +101,36 @@ describe("the Parakeet command-behavior suite", () => {
     }
   });
 
-  it("help opens the host command palette when the renderer owns one", async () => {
+  it("help explains first steps and keys before offering the full palette", async () => {
     const runtime = createWhistle();
-    let opened = 0;
+    const palette = vi.fn();
     runtime.contribute({
-      sourceId: "parakeet",
-      namespace: "parakeet",
+      sourceId: "help-test",
+      namespace: "help-test",
       commands: parakeetBuiltinCommands(runtime, {
         clear: () => undefined,
-        showCommands: () => {
-          opened += 1;
-        },
+        showCommands: palette,
+        hasModel: () => false,
       }),
     });
-    await expect(
-      runSlashDraft("/help", runtime, () => undefined, "slash"),
-    ).resolves.toEqual({ status: "handled" });
-    expect(opened).toBe(1);
+    const store = createParakeetInteractions();
+    store.attach(runtime.present);
+    const running = runSlashDraft("/help", runtime, () => undefined, "slash");
+    await vi.waitFor(() => {
+      expect(store.snapshot().open?.host.snapshot().prompt).toBeDefined();
+    });
+    const open = store.snapshot().open;
+    const prompt = open?.host.snapshot().prompt;
+    if (prompt?.request.type !== "choice" || open === undefined)
+      throw new Error("Help prompt absent");
+    expect(prompt.request.message).toBe("Help");
+    expect(prompt.request.summary).toContain("/login");
+    expect(prompt.request.body).toContain("Ctrl K");
+    open.host.answer(prompt.sequence, "all-commands");
+    await running;
+    store.close();
+    expect(palette).toHaveBeenCalledOnce();
+    runtime.close();
   });
 
   it.each(slashParityCases)("completes $draft", ({ draft, rows }) => {
@@ -570,7 +583,7 @@ it("consumes the draft on valid available dispatch, independently of alias and h
         category: "Settings",
         projections: { slash: { aliases: ["look"], consumesDraft: true } },
         handler: () => {
-          expect(consumed).toBe(1);
+          expect(consumed).toBe(5);
           throw new Error("Nothing to inspect.");
         },
       },
@@ -605,10 +618,131 @@ it("consumes the draft on valid available dispatch, independently of alias and h
     "/missing",
   ]) {
     await runSlashDraft(draft, runtime, () => undefined, "slash", consume);
-    expect(consumed).toBe(0);
   }
+  expect(consumed).toBe(4);
   expect(
     await runSlashDraft("/look ", runtime, () => undefined, "slash", consume),
   ).toMatchObject({ status: "failed" });
-  expect(consumed).toBe(1);
+  expect(consumed).toBe(5);
+});
+
+it("consumes unknown slash input before reporting a command error", async () => {
+  const runtime = createWhistle();
+  const consume = vi.fn();
+  const result = await runSlashDraft(
+    "/unknown",
+    runtime,
+    () => undefined,
+    "slash",
+    consume,
+  );
+  expect(result?.status).toBe("failed");
+  expect(consume).toHaveBeenCalledOnce();
+  runtime.close();
+});
+
+it("consumes a dialog command when accepted, before its handler settles", async () => {
+  const runtime = createWhistle();
+  const consume = vi.fn();
+  runtime.contribute({
+    sourceId: "dialog-test",
+    namespace: "dialog-test",
+    commands: [
+      {
+        id: "dialog",
+        title: "Dialog",
+        category: "Conversation",
+        projections: { slash: { aliases: ["dialog"] } },
+        handler: () => {
+          expect(consume).toHaveBeenCalledOnce();
+        },
+      },
+    ],
+  });
+  await runSlashDraft("/dialog", runtime, () => undefined, "slash", consume);
+  runtime.close();
+});
+
+it("help reflects an already selected model and explains commands", async () => {
+  const runtime = createWhistle();
+  runtime.contribute({
+    sourceId: "model",
+    namespace: "session",
+    commands: [
+      {
+        id: "model",
+        title: "Model",
+        category: "Conversation",
+        description: "Choose a provider, model and thinking level.",
+        projections: { slash: { aliases: ["model"] } },
+        handler: () => undefined,
+      },
+    ],
+  });
+  runtime.contribute({
+    sourceId: "help-ready",
+    namespace: "help-ready",
+    commands: parakeetBuiltinCommands(runtime, {
+      clear: () => undefined,
+      showCommands: () => undefined,
+      hasModel: () => true,
+    }),
+  });
+  const store = createParakeetInteractions();
+  const detach = store.attach(runtime.present);
+  const running = runSlashDraft("/help", runtime, () => undefined, "slash");
+  try {
+    await vi.waitFor(() => {
+      expect(store.snapshot().open?.host.snapshot().prompt).toBeDefined();
+    });
+    const open = store.snapshot().open;
+    const prompt = open?.host.snapshot().prompt;
+    if (open === undefined || prompt?.request.type !== "choice")
+      throw new Error("Help prompt absent");
+    expect(prompt.request.summary).not.toContain("/login");
+    expect(prompt.request.summary).toContain("Type a message");
+    expect(
+      prompt.request.options.find((option) => option.label === "/model")
+        ?.description,
+    ).toBe("Choose a provider, model and thinking level.");
+    open.host.answer(prompt.sequence, "all-commands");
+    await running;
+  } finally {
+    store.close();
+    await running;
+    detach();
+    runtime.close();
+  }
+});
+
+it("help points to the local Apps tryout only when this host offers it", async () => {
+  const runtime = createWhistle();
+  runtime.contribute({
+    sourceId: "local-help",
+    namespace: "local-help",
+    commands: parakeetBuiltinCommands(runtime, {
+      clear: () => undefined,
+      localApps: true,
+    }),
+  });
+  const store = createParakeetInteractions();
+  const detach = store.attach(runtime.present);
+  const running = runSlashDraft("/help", runtime, () => undefined, "slash");
+  try {
+    await vi.waitFor(() => {
+      expect(store.snapshot().open?.host.snapshot().prompt).toBeDefined();
+    });
+    const open = store.snapshot().open;
+    const prompt = open?.host.snapshot().prompt;
+    if (open === undefined || prompt?.request.type !== "choice")
+      throw new Error("Help prompt absent");
+    expect(prompt.request.body).toContain("Try local Apps: fungi oyster try");
+    open.host.cancel();
+    await running;
+  } finally {
+    store.close();
+    await running;
+    detach();
+    runtime.close();
+  }
 });

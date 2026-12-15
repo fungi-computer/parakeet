@@ -55,17 +55,22 @@ describe("shared /reload", () => {
       sources: () => sources,
     });
     try {
-      await runSlashDraft("/reload", runtime, () => undefined, "slash");
+      const outcome = await runSlashDraft(
+        "/reload",
+        runtime,
+        () => undefined,
+        "slash",
+      );
       expect(reloaded).toEqual(["models"]);
-      expect(notices).toEqual([
-        [
-          "Refreshed now: model catalog.",
-          "Failed: terminal colors (palette query refused).",
-          "Re-read at the next turn: skills.",
-          "Not reloadable: client extensions (no unload lifecycle).",
-          "Active work and its captured context were not changed.",
-        ].join("\n"),
-      ]);
+      expect(outcome).toMatchObject({
+        status: "failed",
+        error: {
+          code: "reload_failed",
+          message:
+            "Reloaded: model catalog.\nFailed: terminal colors (palette query refused).",
+        },
+      });
+      expect(notices).toEqual([]);
     } finally {
       lease.dispose();
     }
@@ -84,9 +89,33 @@ describe("shared /reload", () => {
     });
     try {
       await runSlashDraft("/reload", runtime, () => undefined, "slash");
-      expect(notices[0]?.split("\n")[0]).toBe("Refreshed now: nothing.");
+      expect(notices[0]?.split("\n")[0]).toBe("Nothing could be reloaded.");
     } finally {
       lease.dispose();
     }
   });
+});
+
+it("reload details exposes the full report only when requested", async () => {
+  const runtime = createWhistle();
+  const notices: string[] = [];
+  noticing(runtime, notices);
+  contributeReloadCommand(runtime, {
+    sourceId: "reload-details",
+    namespace: "reload-details",
+    sources: () => [
+      { name: "colours", effect: "now", reload: () => Promise.resolve() },
+      { name: "skills", effect: "next_turn" },
+      { name: "extensions", effect: "unsupported", reason: "restart required" },
+    ],
+  });
+  try {
+    await runSlashDraft("/reload", runtime, () => undefined, "slash");
+    await runSlashDraft("/reload details", runtime, () => undefined, "slash");
+    expect(notices[0]).toBe("Reloaded: colours.");
+    expect(notices[1]).toContain("Re-read at the next turn: skills.");
+    expect(notices[1]).toContain("extensions (restart required)");
+  } finally {
+    runtime.close();
+  }
 });

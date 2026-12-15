@@ -197,7 +197,14 @@ A host may supply its Whistle runtime through `commands`. Parakeet builds the
 slash registry from that host, its built-ins and advertised extension catalogs.
 It owns parsing, completion, stable request identities and interaction state.
 The browser and terminal render the same questions, choices and notices.
-`/model` and `/thinking` use that interaction path.
+`/model` and `/thinking` use that interaction path. A host that exposes its
+active inherited model supplies `SessionModelCommandOptions.effectiveModel`, so
+thinking levels can be changed before an explicit Session model is saved. The
+command still validates that model against the host catalog.
+
+`ParakeetBuiltinOptions.hasModel` supplies current model availability for help’s
+first steps. `localApps` adds the local Apps tryout hint only on a host that
+offers that CLI. Command descriptions explain their purpose in the help list.
 
 `ParakeetProvider` accepts `onToast` for transient command information. The host
 renders it through its existing toast owner: the terminal's shared toast

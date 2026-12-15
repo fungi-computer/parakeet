@@ -466,7 +466,7 @@ it("shows Stop while the owner reports work after a completed prompt", async () 
   expect(commands).toEqual([{ type: "cancel", commandId: "running-command" }]);
 });
 
-it("clears a slash draft only when its command handled that unedited draft", async () => {
+it("consumes a slash command before confirmation and preserves typing during its dialog", async () => {
   const runtime = createWhistle();
   const planted: string[] = [];
   const confirmations: string[] = [];
@@ -552,7 +552,7 @@ it("clears a slash draft only when its command handled that unedited draft", asy
     await settle();
   };
 
-  // A declined replacement is handled, but it keeps the human's text.
+  // A dialog command consumes its slash input even when the person declines.
   await settle(() => {
     type(input, "/plant moss");
   });
@@ -561,9 +561,12 @@ it("clears a slash draft only when its command handled that unedited draft", asy
   });
   await answer("Keep");
   expect(planted).toEqual([]);
-  expect(input.value).toBe("/plant moss");
+  expect(input.value).toBe("");
 
-  // An accepted replacement clears exactly the submitted draft.
+  // The same command can be entered again after declining.
+  await settle(() => {
+    type(input, "/plant moss");
+  });
   await settle(() => {
     enter(input);
   });

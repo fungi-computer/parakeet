@@ -11,6 +11,10 @@ import { keyBindings, slashRegistry } from "./slash.js";
 export type ParakeetBuiltinOptions = Readonly<{
   /** Clear the composer draft and any notice. */
   clear: () => void;
+  /** The current model selection, when the host can observe it. */
+  hasModel?: (() => boolean | undefined) | undefined;
+  /** This host can launch local Apps from the CLI. */
+  localApps?: boolean | undefined;
   /** Open the renderer-owned all-command palette, when one exists. */
   showCommands?: (() => void | Promise<void>) | undefined;
 }>;
@@ -39,34 +43,85 @@ export function parakeetBuiltinCommands(
   return [
     {
       id: "help",
-      title: "Show commands",
+      title: "Help and first steps",
       category: "Advanced",
       projections: {
         help: { order: -3 },
         slash: { aliases: ["help"], order: -3 },
       },
       handler: async (input: WhistleExecutionInput) => {
-        if (options.showCommands !== undefined) {
-          await options.showCommands();
-          return undefined;
-        }
-        const commands = slashRegistry(runtime.snapshot()).filter(
-          (command) => command.alias !== "help",
-        );
+        const firstSteps = [
+          "login",
+          "model",
+          "new",
+          "resume",
+          "permissions",
+          "theme",
+          "reload",
+          "keys",
+          "goal",
+          "clear",
+        ];
+        const rank = (alias: string) => {
+          const index = firstSteps.indexOf(alias);
+          return index < 0 ? firstSteps.length : index;
+        };
+        const commands = slashRegistry(runtime.snapshot())
+          .filter(
+            (command) =>
+              command.alias !== "help" &&
+              command.availability.status === "available",
+          )
+          .sort((left, right) => rank(left.alias) - rank(right.alias));
         if (input.interaction === undefined)
           return commands.map((command) => `/${command.alias}`);
         const chosen = await input.interaction.prompt({
           type: "choice",
-          message: "Commands",
-          options: commands.map((command) => ({
-            value: command.commandId,
-            label: `/${command.alias}`,
-            description:
-              command.keys.length === 0
-                ? command.title
-                : `${command.title} · ${command.keys.join(", ")}`,
-          })),
+          message: "Help",
+          summary:
+            options.hasModel?.() === true
+              ? "Type a message to start. /model changes the model and thinking level."
+              : options.hasModel?.() === false
+                ? "First steps: /login to connect a model, then type a message."
+                : "Type a message, or choose a command below.",
+          body: options.localApps
+            ? [
+                "Enter send/select · Tab complete · Esc dismiss/stop",
+                "Ctrl K shortcuts · Ctrl K Ctrl K all commands · /keys keys",
+                "Try local Apps: fungi oyster try.",
+              ].join("\n")
+            : "Enter sends or selects · Tab completes · Esc dismisses or stops a turn. Ctrl K opens pane shortcuts; Ctrl K Ctrl K opens all commands. /keys lists key bindings.",
+          options: [
+            ...(options.showCommands === undefined
+              ? []
+              : [
+                  {
+                    value: "all-commands",
+                    label: "All commands",
+                    description: "Open the command palette",
+                  },
+                ]),
+            ...commands.slice(0, 10).map((command) => ({
+              value: command.commandId,
+              label: `/${command.alias}`,
+              description:
+                [
+                  command.description ??
+                    (command.title.toLocaleLowerCase() ===
+                    command.alias.toLocaleLowerCase()
+                      ? undefined
+                      : command.title),
+                  ...command.keys,
+                ]
+                  .filter((part) => part !== undefined)
+                  .join(" · ") || undefined,
+            })),
+          ],
         });
+        if (chosen === "all-commands") {
+          await options.showCommands?.();
+          return undefined;
+        }
         runAfter(
           runtime,
           commands.find((command) => command.commandId === chosen)?.command,

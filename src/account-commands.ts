@@ -324,11 +324,62 @@ export function accountCommandDefinitions(
         slash: { aliases: ["account"], order: 10 },
       },
       handler: async (input: WhistleExecutionInput) => {
-        const summary = await owner.status(
-          input.signal ?? new AbortController().signal,
-        );
-        input.interaction?.notify({ type: "info", message: summary });
-        return summary;
+        if (input.interaction === undefined)
+          return owner.status(input.signal ?? new AbortController().signal);
+        const interaction = input.interaction;
+        await unlessCancelled(interaction, async () => {
+          const access = await owner.access(interaction.signal);
+          const selected = await interaction.prompt({
+            type: "choice",
+            message: "Model accounts",
+            summary:
+              access.length === 0
+                ? "No model accounts connected."
+                : "Choose an account to sign out, or add another.",
+            options: [
+              ...access.map((item) => ({
+                value: item.providerId,
+                label: `${item.providerName} · ${item.type === "api_key" ? "API key" : "Subscription"}`,
+              })),
+              { value: "add-account", label: "Add account" },
+            ],
+          });
+          if (selected === "add-account") {
+            const registry = loginRegistry(
+              await owner.providers(interaction.signal),
+              { policy, host: options.host, scope: options.scope },
+            );
+            const provider = await chooseProvider(
+              registry,
+              undefined,
+              interaction,
+              {
+                message: "Sign in to a model provider",
+                summary: "Use a subscription or an API key.",
+              },
+              providerChoices(
+                registry,
+                access,
+                owner.popularProviderIds,
+                "login",
+              ),
+            );
+            await signInProvider(owner, provider, interaction);
+          } else {
+            const account = access.find((item) => item.providerId === selected);
+            if (account !== undefined)
+              await signOutProvider(
+                owner,
+                {
+                  id: account.providerId,
+                  name: account.providerName,
+                  methods: [],
+                },
+                interaction,
+              );
+          }
+        });
+        return undefined;
       },
     },
     {

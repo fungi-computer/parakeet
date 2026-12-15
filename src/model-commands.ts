@@ -46,6 +46,8 @@ export type SessionModelCommandOptions = Readonly<{
   refreshModels: (
     signal: AbortSignal,
   ) => Promise<readonly SessionModelChoice[]>;
+  /** Resolve the active inherited model when this host exposes it. */
+  effectiveModel?: (signal: AbortSignal) => Promise<ModelPreference | null>;
   /** Current semantic availability, checked again before dispatch. */
   availability?: () => WhistleAvailability;
 }>;
@@ -391,7 +393,10 @@ export function sessionModelCommandDefinitions(
             "interaction_required",
             "Choosing a thinking level needs a person.",
           );
-        const current = await session.modelPreference.read();
+        const current =
+          (await session.modelPreference.read()) ??
+          (await options.effectiveModel?.(interaction.signal)) ??
+          null;
         const model = options.models.find(
           (choice) =>
             choice.providerId === current?.providerId &&

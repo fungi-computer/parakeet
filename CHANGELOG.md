@@ -1,5 +1,15 @@
 # @fungi.computer/parakeet
 
+## 0.22.6
+
+### Patch Changes
+
+- Changes since 0.22.5:
+
+  - fix(tui): keep local Apps guidance visible in help
+  - fix(tui): make first use and failure recovery clear
+  - fix(tui): make shiitake terminal failures clear and preserve input
+
 ## 0.22.5
 
 ### Patch Changes
