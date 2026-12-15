@@ -1,5 +1,17 @@
 # @fungi.computer/parakeet
 
+## 0.22.8
+
+### Patch Changes
+
+- Changes since 0.22.7:
+
+  - fix(parakeet): keep history draft discovery read-only
+  - fix(spore): preserve saved work and newer builds
+
+- Updated dependencies
+  - @fungi.computer/shiitake@0.25.39
+
 ## 0.22.7
 
 ### Patch Changes

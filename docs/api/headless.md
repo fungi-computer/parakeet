@@ -2172,6 +2172,27 @@ overrides.
 
 ---
 
+### hasSavedDraft()
+
+```ts
+function hasSavedDraft(identity, storage): boolean;
+```
+
+Whether this Session has composer input, recalled input or unconfirmed sends.
+
+#### Parameters
+
+| Parameter  | Type                                                      |
+| ---------- | --------------------------------------------------------- |
+| `identity` | [`ParakeetDraftIdentity`](index.md#parakeetdraftidentity) |
+| `storage`  | [`ParakeetDraftStorage`](index.md#parakeetdraftstorage)   |
+
+#### Returns
+
+`boolean`
+
+---
+
 ### formatWhen()
 
 ```ts

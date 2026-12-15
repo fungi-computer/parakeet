@@ -54,12 +54,32 @@ const journal = z.object({
 });
 type DraftJournal = z.infer<typeof journal>;
 
+/** Stable identity for a host-owned Session's draft journal. */
+export function draftIdentityScope(identity: ParakeetDraftIdentity): string {
+  return JSON.stringify([identity.agentId, identity.sessionId]);
+}
+
+/** Whether this Session has composer input, recalled input or unconfirmed sends. */
+export function hasSavedDraft(
+  identity: ParakeetDraftIdentity,
+  storage: ParakeetDraftStorage,
+): boolean {
+  const saved = readJournal(journalKey(draftIdentityScope(identity)), storage);
+  return (
+    saved.draft.length > 0 ||
+    (saved.images?.length ?? 0) > 0 ||
+    saved.pending.length > 0 ||
+    (saved.recall?.text.length ?? 0) > 0 ||
+    (saved.recall?.images?.length ?? 0) > 0
+  );
+}
+
 /** One owner-scoped journal commits pending text and composer text together. */
 export function draftJournal(
   scope: string,
   storage: ParakeetDraftStorage | undefined,
 ) {
-  const key = `fungi.parakeet.drafts.v2:${scope}`;
+  const key = journalKey(scope);
   let discardObsolete = true;
   return {
     read(): DraftJournal {
@@ -73,16 +93,7 @@ export function draftJournal(
           reportFailure("discard obsolete draft journal", cause);
         }
       }
-      try {
-        const saved = storage.getItem(key);
-        return saved === null
-          ? { draft: "", pending: [] }
-          : journal.parse(JSON.parse(saved));
-      } catch (cause) {
-        // Preview journals are disposable; a broken load must not break chat.
-        reportFailure("read saved draft", cause);
-        return { draft: "", pending: [] };
-      }
+      return readJournal(key, storage);
     },
     write(value: DraftJournal): void {
       if (storage === undefined)
@@ -90,4 +101,26 @@ export function draftJournal(
       storage.setItem(key, JSON.stringify(value));
     },
   };
+}
+
+function journalKey(scope: string): string {
+  return `fungi.parakeet.drafts.v2:${scope}`;
+}
+
+/** Decode current journals without mutating storage during discovery. */
+function readJournal(
+  key: string,
+  storage: ParakeetDraftStorage | undefined,
+): DraftJournal {
+  if (storage === undefined) return { draft: "", pending: [] };
+  try {
+    const saved = storage.getItem(key);
+    return saved === null
+      ? { draft: "", pending: [] }
+      : journal.parse(JSON.parse(saved));
+  } catch (cause) {
+    // Preview journals are disposable; a broken load must not break chat.
+    reportFailure("read saved draft", cause);
+    return { draft: "", pending: [] };
+  }
 }

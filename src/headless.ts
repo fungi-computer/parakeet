@@ -10,6 +10,7 @@ export type {
   ParakeetDraftIdentity,
   ParakeetDraftStorage,
 } from "./core/draft-storage.js";
+export { hasSavedDraft } from "./core/draft-storage.js";
 export { sanitizeDisplayText } from "./core/display-text.js";
 export {
   humanizedCode,

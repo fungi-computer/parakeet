@@ -80,6 +80,7 @@ import {
 } from "./core/queued-recall.js";
 import {
   draftJournal,
+  draftIdentityScope,
   type ParakeetDraftIdentity,
   type ParakeetDraftStorage,
 } from "./core/draft-storage.js";
@@ -1895,7 +1896,7 @@ export function ParakeetProvider({
   const draftScope =
     draftIdentity === undefined
       ? session.address
-      : JSON.stringify([draftIdentity.agentId, draftIdentity.sessionId]);
+      : draftIdentityScope(draftIdentity);
   const footerPromptOwners = useMemo<ReadonlySet<string>>(
     () =>
       new Set(
