@@ -5,15 +5,26 @@ import {
   fitPromptImage,
   fitPromptImages,
   promptImageBudget,
+  PromptImageError,
 } from "../src/core/prompt-image-fit.js";
 
-beforeEach(() => {
-  vi.stubGlobal("Blob", BufferBlob);
-});
-afterEach(() => vi.unstubAllGlobals());
+const releaseSourceUrl = vi.fn();
 
-function codec(size: (width: number) => number) {
-  const close = vi.fn();
+beforeEach(() => {
+  releaseSourceUrl.mockClear();
+  vi.stubGlobal("Blob", BufferBlob);
+  vi.stubGlobal("URL", {
+    createObjectURL: vi.fn().mockReturnValue("blob:prompt-image"),
+    revokeObjectURL: releaseSourceUrl,
+  });
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+function codec(size: (width: number) => number, width = 4000, height = 3000) {
+  const release = releaseSourceUrl;
   const frames: {
     width: number;
     height: number;
@@ -21,8 +32,13 @@ function codec(size: (width: number) => number) {
     quality: number;
   }[] = [];
   vi.stubGlobal(
-    "createImageBitmap",
-    vi.fn().mockResolvedValue({ width: 4000, height: 3000, close }),
+    "Image",
+    class {
+      src = "";
+      naturalWidth = width;
+      naturalHeight = height;
+      decode = vi.fn().mockResolvedValue(undefined);
+    },
   );
   vi.stubGlobal(
     "OffscreenCanvas",
@@ -45,11 +61,11 @@ function codec(size: (width: number) => number) {
       }
     },
   );
-  return { close, frames };
+  return { release, frames };
 }
 
 it("scales a phone JPEG down without changing aspect ratio or MIME", async () => {
-  const { close, frames } = codec((width) => width * 100);
+  const { release, frames } = codec((width) => width * 100);
   const image = await fitPromptImage(
     new Blob([], { type: "image/jpeg" }),
     100_000,
@@ -68,7 +84,25 @@ it("scales a phone JPEG down without changing aspect ratio or MIME", async () =>
     type: "image/jpeg",
     quality: 0.7,
   });
-  expect(close).toHaveBeenCalledOnce();
+  expect(release).toHaveBeenCalledExactlyOnceWith("blob:prompt-image");
+});
+
+it("fits a one-pixel PNG without losing its dimensions", async () => {
+  const { frames, release } = codec(() => 30, 1, 1);
+  const bytes = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR1kAAAAASUVORK5CYII=",
+    "base64",
+  );
+  const result = await fitPromptImage(
+    new Blob([bytes], { type: "image/png" }),
+    100,
+  );
+  expect(result).toMatchObject({ mimeType: "image/webp", type: "image" });
+  expect(result.data.length).toBeLessThanOrEqual(100);
+  expect(frames).toEqual([
+    { width: 1, height: 1, type: "image/webp", quality: 0.8 },
+  ]);
+  expect(release).toHaveBeenCalledExactlyOnceWith("blob:prompt-image");
 });
 
 it("fits eight images together with UTF-8 text under Session admission", async () => {
@@ -100,26 +134,58 @@ it("preserves PNG transparency by selecting WebP", async () => {
 });
 
 it("rejects floor overflow and releases the decoded image", async () => {
-  const { frames, close } = codec(() => 1000);
+  const { frames, release } = codec(() => 1000);
   await expect(fitPromptImage(new Blob(), 100)).rejects.toThrow(
     "still too large at 256 pixels",
   );
   expect(frames.at(-1)?.width).toBe(256);
-  expect(close).toHaveBeenCalledOnce();
+  expect(release).toHaveBeenCalledExactlyOnceWith("blob:prompt-image");
 });
 
 it("rejects decode failure, excess count and text without image room", async () => {
+  const decodeCause = new Error("bad image");
   vi.stubGlobal(
-    "createImageBitmap",
-    vi.fn().mockRejectedValue(new Error("bad image")),
+    "Image",
+    class {
+      src = "";
+      decode = vi.fn().mockRejectedValue(decodeCause);
+    },
   );
-  await expect(fitPromptImage(new Blob(), 100)).rejects.toThrow(
-    "could not decode",
-  );
+  const fitting = fitPromptImage(new Blob(), 100);
+  await expect(fitting).rejects.toBeInstanceOf(PromptImageError);
+  await expect(fitting).rejects.toMatchObject({
+    code: "decode",
+    message: "The browser could not decode the attached image.",
+    cause: decodeCause,
+  });
+  expect(releaseSourceUrl).toHaveBeenCalledExactlyOnceWith("blob:prompt-image");
   expect(() => promptImageBudget("", 9)).toThrow("at most 8");
   expect(() => promptImageBudget("x".repeat(1024 * 1024), 1)).toThrow(
     "no room",
   );
+});
+
+it("retains the file-read cause when preparing an animated attachment", async () => {
+  const cause = new Error("file is no longer readable");
+  const source = new Blob([new Uint8Array(3)], { type: "image/gif" });
+  vi.spyOn(source, "arrayBuffer").mockRejectedValue(cause);
+  await expect(fitPromptImage(source, 100)).rejects.toMatchObject({
+    code: "read",
+    cause,
+  });
+});
+
+it("retains the encoder cause and releases its source URL", async () => {
+  const { release } = codec(() => 30);
+  const cause = new Error("encoder unavailable");
+  vi.spyOn(OffscreenCanvas.prototype, "convertToBlob").mockRejectedValue(cause);
+  await expect(
+    fitPromptImage(new Blob([], { type: "image/png" }), 100),
+  ).rejects.toMatchObject({
+    code: "encode",
+    cause,
+  });
+  expect(release).toHaveBeenCalledExactlyOnceWith("blob:prompt-image");
 });
 
 it("keeps already fitted bytes exact for a later send", async () => {
@@ -132,7 +198,7 @@ it("keeps already fitted bytes exact for a later send", async () => {
 });
 
 it("refits existing attachments when added text reduces their budget", async () => {
-  const { close } = codec(() => 30);
+  const { release } = codec(() => 30);
   const image = {
     type: "image" as const,
     mimeType: "image/jpeg",
@@ -140,7 +206,7 @@ it("refits existing attachments when added text reduces their budget", async () 
   };
   const images = await fitPromptImages("x".repeat(256 * 1024), [image]);
   expect(images[0]?.data.length).toBeLessThanOrEqual(768 * 1024);
-  expect(close).toHaveBeenCalledOnce();
+  expect(release).toHaveBeenCalledExactlyOnceWith("blob:prompt-image");
 });
 
 it.each(["image/gif", "image/webp"])(
@@ -151,9 +217,9 @@ it.each(["image/gif", "image/webp"])(
     );
     const source = new Blob([new Uint8Array(bytes)], { type: mimeType });
     codec(() => 3);
-    const bitmap = vi.mocked(createImageBitmap);
+    const decode = vi.fn();
     const close = vi.fn();
-    vi.stubGlobal("createImageBitmap", bitmap);
+    vi.stubGlobal("Image", decode);
     vi.stubGlobal(
       "ImageDecoder",
       class {
@@ -174,7 +240,7 @@ it.each(["image/gif", "image/webp"])(
       mimeType,
       data: bytes.toString("base64"),
     });
-    expect(bitmap).not.toHaveBeenCalled();
+    expect(decode).not.toHaveBeenCalled();
     if (mimeType === "image/webp") expect(close).toHaveBeenCalledOnce();
   },
 );
@@ -196,9 +262,9 @@ it.each([
     );
     const source = new Blob([new Uint8Array(bytes)], { type: mimeType });
     codec(() => 3);
-    const bitmap = vi.mocked(createImageBitmap);
+    const decode = vi.fn();
     const close = vi.fn();
-    vi.stubGlobal("createImageBitmap", bitmap);
+    vi.stubGlobal("Image", decode);
     vi.stubGlobal(
       "ImageDecoder",
       class {
@@ -215,7 +281,7 @@ it.each([
     await expect(
       fitPromptImage(source, 4 * Math.ceil(bytes.length / 3) - 1),
     ).rejects.toThrow(message);
-    expect(bitmap).not.toHaveBeenCalled();
+    expect(decode).not.toHaveBeenCalled();
     if (mimeType === "image/webp") expect(close).toHaveBeenCalledOnce();
   },
 );
@@ -241,7 +307,7 @@ it.each([undefined, { isTypeSupported: () => Promise.resolve(false) }])(
 );
 
 it("still resizes a WebP when the browser decoder confirms it is not animated", async () => {
-  const { close: bitmapClose } = codec(() => 3);
+  const { release } = codec(() => 3);
   const close = vi.fn();
   vi.stubGlobal(
     "ImageDecoder",
@@ -259,5 +325,5 @@ it("still resizes a WebP when the browser decoder confirms it is not animated", 
   );
   expect(image.data).toBe("AAAA");
   expect(close).toHaveBeenCalledOnce();
-  expect(bitmapClose).toHaveBeenCalledOnce();
+  expect(release).toHaveBeenCalledExactlyOnceWith("blob:prompt-image");
 });

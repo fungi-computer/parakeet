@@ -1,5 +1,14 @@
 # @fungi.computer/parakeet
 
+## 0.22.11
+
+### Patch Changes
+
+- Changes since 0.22.10:
+
+  - fix(parakeet): preserve image failure codes and native causes
+  - fix(parakeet): resize images through the browser display decoder
+
 ## 0.22.10
 
 ### Patch Changes

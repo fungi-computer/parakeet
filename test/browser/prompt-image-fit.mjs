@@ -23,6 +23,85 @@ try {
   );
   await page.goto("https://prompt-image-fit.test/");
   await page.addScriptTag({ content: bundle.outputFiles[0].text });
+  const malformed = await page.evaluate(async () => {
+    // Exact composer-materials.mjs fixture: its IDAT checksum is bad, but <img>
+    // displays it. The createImageBitmap path added in 80d24be02f rejects it.
+    const bytes = Uint8Array.from(
+      globalThis.atob(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR1kAAAAASUVORK5CYII=",
+      ),
+      (char) => char.charCodeAt(0),
+    );
+    const source = new globalThis.Blob([bytes], { type: "image/png" });
+    const url = globalThis.URL.createObjectURL(source);
+    try {
+      const displayed = new globalThis.Image();
+      displayed.src = url;
+      await displayed.decode();
+      const fitted = await globalThis.promptImages.fitPromptImage(
+        source,
+        10000,
+      );
+      const bitmap = await globalThis.createImageBitmap(
+        new globalThis.Blob(
+          [
+            Uint8Array.from(globalThis.atob(fitted.data), (char) =>
+              char.charCodeAt(0),
+            ),
+          ],
+          { type: fitted.mimeType },
+        ),
+      );
+      try {
+        return {
+          displayed: [displayed.naturalWidth, displayed.naturalHeight],
+          fitted: [bitmap.width, bitmap.height],
+          mimeType: fitted.mimeType,
+          withinBudget: fitted.data.length <= 10000,
+        };
+      } finally {
+        bitmap.close();
+      }
+    } finally {
+      globalThis.URL.revokeObjectURL(url);
+    }
+  });
+  assert.deepEqual(malformed, {
+    displayed: [1, 1],
+    fitted: [1, 1],
+    mimeType: "image/webp",
+    withinBudget: true,
+  });
+  process.stdout.write(
+    `PASS browser-displayable bad-IDAT PNG ${JSON.stringify(malformed)}\n`,
+  );
+  const rejected = await page.evaluate(async () => {
+    try {
+      await globalThis.promptImages.fitPromptImage(
+        new globalThis.Blob([new Uint8Array([98, 97, 100])], {
+          type: "image/png",
+        }),
+        10000,
+      );
+      return null;
+    } catch (error) {
+      return {
+        name: error.name,
+        code: error.code,
+        message: error.message,
+        nativeCause: error.cause instanceof globalThis.DOMException,
+      };
+    }
+  });
+  assert.deepEqual(rejected, {
+    name: "PromptImageError",
+    code: "decode",
+    message: "The browser could not decode the attached image.",
+    nativeCause: true,
+  });
+  process.stdout.write(
+    `PASS native decode failure retains code and cause ${JSON.stringify(rejected)}\n`,
+  );
   const result = await page.evaluate(async () => {
     const source = new globalThis.OffscreenCanvas(4000, 3000);
     const context = source.getContext("2d");
@@ -79,7 +158,32 @@ try {
     const bitmap = await globalThis.createImageBitmap(alphaBlob);
     out.drawImage(bitmap, 0, 0);
     bitmap.close();
+    const smallDimensions = [];
+    for (const [width, height] of [
+      [1, 1],
+      [3, 7],
+      [1, 257],
+      [257, 1],
+    ]) {
+      const small = new globalThis.OffscreenCanvas(width, height);
+      small.getContext("2d").fillRect(0, 0, width, height);
+      const blob = await small.convertToBlob({ type: "image/png" });
+      const fitted = await globalThis.promptImages.fitPromptImage(blob, 10000);
+      const decoded = await globalThis.createImageBitmap(
+        new globalThis.Blob(
+          [
+            Uint8Array.from(globalThis.atob(fitted.data), (char) =>
+              char.charCodeAt(0),
+            ),
+          ],
+          { type: fitted.mimeType },
+        ),
+      );
+      smallDimensions.push([decoded.width, decoded.height]);
+      decoded.close();
+    }
     return {
+      smallDimensions,
       sourceBytes: jpeg.size,
       total: images.reduce(
         (sum, image) => sum + image.data.length,
@@ -91,6 +195,12 @@ try {
       alpha: out.getImageData(0, 0, 1, 1).data[3],
     };
   });
+  assert.deepEqual(result.smallDimensions, [
+    [1, 1],
+    [3, 7],
+    [1, 257],
+    [257, 1],
+  ]);
   assert.ok(result.sourceBytes > 1024 * 1024);
   assert.ok(result.total <= 1024 * 1024);
   assert.deepEqual(result.mimeTypes, Array(8).fill("image/jpeg"));

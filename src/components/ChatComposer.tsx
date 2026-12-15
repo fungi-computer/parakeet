@@ -1,4 +1,5 @@
-import { fitPromptImages } from "../core/prompt-image-fit.js";
+import { fitPromptImages, PromptImageError } from "../core/prompt-image-fit.js";
+import { reportFailure } from "../lib/failure.js";
 import { formatTokens } from "../core/format-tokens.js";
 import { composerModelName } from "../core/composer-model-name.js";
 import { formatContextUsage } from "../core/format-context.js";
@@ -739,6 +740,12 @@ export const ChatComposer = memo(function ChatComposer({
       onImagesChange?.(fitted);
       return true;
     } catch (cause) {
+      reportFailure(
+        cause instanceof PromptImageError
+          ? `fit prompt images (${cause.code})`
+          : "fit prompt images",
+        cause,
+      );
       refuse(
         cause instanceof Error
           ? cause.message

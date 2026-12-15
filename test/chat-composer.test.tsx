@@ -2,6 +2,8 @@
 import { act, createRef } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
+import * as Redacted from "effect/Redacted";
+import { PromptImageError } from "../src/core/prompt-image-fit.js";
 
 import { createParakeetInteractions } from "../src/commands/interactions.js";
 import type { SlashCommandController } from "../src/commands/use-slash-commands.js";
@@ -17,6 +19,7 @@ const roots = new Set<Root>();
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   act(() => {
     for (const root of roots) root.unmount();
   });
@@ -634,10 +637,21 @@ it.each([
 ])(
   "reports an unfittable $mimeType once as a toast and keeps it out of the draft",
   async ({ mimeType, bytes, message }) => {
+    const logged = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+    const decodeCause = new Error("invalid image");
     vi.stubGlobal(
-      "createImageBitmap",
-      vi.fn().mockRejectedValue(new Error("invalid image")),
+      "Image",
+      class {
+        src = "";
+        decode = vi.fn().mockRejectedValue(decodeCause);
+      },
     );
+    vi.stubGlobal("URL", {
+      createObjectURL: vi.fn().mockReturnValue("blob:prompt-image"),
+      revokeObjectURL: vi.fn(),
+    });
     const toast = vi.fn(() => true);
     const store = createParakeetInteractions();
     const slash: SlashCommandController = {
@@ -696,6 +710,21 @@ it.each([
       variant: "error",
       message,
     });
+    expect(logged).toHaveBeenCalledTimes(1);
+    const loggedError: unknown = logged.mock.calls[0]?.[1];
+    if (!Redacted.isRedacted(loggedError))
+      throw new Error("Missing redacted image failure");
+    const failure = Redacted.value(loggedError);
+    expect(failure).toBeInstanceOf(PromptImageError);
+    if (!(failure instanceof PromptImageError))
+      throw new Error("Missing typed image failure");
+    expect(failure.code).toBe(
+      mimeType === "image/jpeg" ? "decode" : "animation_budget",
+    );
+    if (mimeType === "image/jpeg") expect(failure.cause).toBe(decodeCause);
+    expect(logged.mock.calls[0]?.[0]).toContain(
+      `fit prompt images (${failure.code})`,
+    );
     expect(onImagesChange).not.toHaveBeenCalled();
     expect(onSend).not.toHaveBeenCalled();
     expect(container.querySelector("textarea")?.value).toBe("Keep this draft");
@@ -704,15 +733,22 @@ it.each([
 );
 
 it("finishes fitting before submitting the draft and keeps repeat Send from racing it", async () => {
-  let decoded:
-    | ((bitmap: { width: number; height: number; close: () => void }) => void)
-    | undefined;
+  let decoded: (() => void) | undefined;
+  vi.stubGlobal("URL", {
+    createObjectURL: vi.fn().mockReturnValue("blob:prompt-image"),
+    revokeObjectURL: vi.fn(),
+  });
   vi.stubGlobal(
-    "createImageBitmap",
-    () =>
-      new Promise((resolve) => {
-        decoded = resolve;
-      }),
+    "Image",
+    class {
+      src = "";
+      naturalWidth = 4000;
+      naturalHeight = 3000;
+      decode = () =>
+        new Promise<void>((resolve) => {
+          decoded = resolve;
+        });
+    },
   );
   vi.stubGlobal(
     "OffscreenCanvas",
@@ -772,7 +808,7 @@ it("finishes fitting before submitting the draft and keeps repeat Send from raci
   });
   expect(onSend).not.toHaveBeenCalled();
   await act(async () => {
-    decoded?.({ width: 4000, height: 3000, close: () => undefined });
+    decoded?.();
     await Promise.resolve();
   });
   expect(onSend).toHaveBeenCalledExactlyOnceWith("steer");
