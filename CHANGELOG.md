@@ -1,5 +1,12 @@
 # @fungi.computer/parakeet
 
+## 0.22.10
+
+### Patch Changes
+
+- Updated dependencies
+  - @fungi.computer/caps@0.20.10
+
 ## 0.22.9
 
 ### Patch Changes
