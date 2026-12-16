@@ -242,7 +242,7 @@ export const TimelineItem = memo(function TimelineItem({
                   ? `${modelFailure.message} · ${String(tries)} tries`
                   : modelFailure.message
               }
-              {...(modelFailure.toolsUnsupported
+              {...(modelFailure.chooseModel
                 ? facts.modelSetup === undefined
                   ? {}
                   : {

@@ -86,6 +86,8 @@ function orderedSources(
 export type TimelineProjection = Readonly<{
   items: readonly TimelineItem[];
   model?: Readonly<{ model: string; provider: string }>;
+  /** Committed position of the newest assistant model. */
+  modelSequence?: number | undefined;
   usage?: Readonly<{ cost: number; tokens: number }>;
 }>;
 
@@ -360,6 +362,7 @@ export function buildDurableTimeline(
   const itemSequences = new Map<string, number>();
   const itemCommands = new Map<string, Set<string>>();
   let model: TimelineProjection["model"];
+  let modelSequence: number | undefined;
   let tokens = 0;
   let cost = 0;
 
@@ -420,6 +423,7 @@ export function buildDurableTimeline(
           message.commandId ?? undefined,
         );
         model = assistant.model;
+        modelSequence = message.sequence;
         tokens += assistant.usage.tokens;
         cost += assistant.usage.cost;
         appendAssistant(items, toolIndexes, assistant);
@@ -537,7 +541,7 @@ export function buildDurableTimeline(
   };
   return model === undefined
     ? base
-    : { ...base, model, usage: { cost, tokens } };
+    : { ...base, model, modelSequence, usage: { cost, tokens } };
 }
 
 /** Project replaceable live work without copying settled history. */
@@ -644,5 +648,10 @@ export function buildTimeline(
   const items = [...durable.items, ...tail];
   if (durable.model === undefined || durable.usage === undefined)
     return { items };
-  return { items, model: durable.model, usage: durable.usage };
+  return {
+    items,
+    model: durable.model,
+    modelSequence: durable.modelSequence,
+    usage: durable.usage,
+  };
 }

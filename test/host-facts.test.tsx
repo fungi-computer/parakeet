@@ -55,7 +55,7 @@ it("names the cause of a model failure in plain words and never shows the code",
   expect(plainModelFailure(failedRun.modelFailure, failedText)).toEqual({
     unreachable: true,
     setup: false,
-    toolsUnsupported: false,
+    chooseModel: false,
     usageLimit: false,
     needsCredit: false,
     message: "We could not reach the model provider.",
@@ -69,7 +69,7 @@ it("names the cause of a model failure in plain words and never shows the code",
   ).toEqual({
     unreachable: false,
     setup: false,
-    toolsUnsupported: false,
+    chooseModel: false,
     usageLimit: false,
     needsCredit: false,
     message: "The model provider rejected the request (400).",
@@ -93,7 +93,7 @@ it.each([
     ).toEqual({
       unreachable: false,
       setup: false,
-      toolsUnsupported: false,
+      chooseModel: false,
       usageLimit: code === "usage-limit-reached",
       needsCredit: false,
       message,
@@ -328,4 +328,35 @@ it("offers Add credit, never Retry, for a refusal typed insufficient_credit", ()
   expect(addCredit).toHaveBeenCalledOnce();
   const bare = render({}, <TimelineItem item={run} />);
   expect(bare.querySelector("button")).toBeNull();
+});
+
+it("shows retirement and opens model settings instead of retrying the retired model", () => {
+  const chooseModel = vi.fn();
+  const retry = vi.fn();
+  const container = render(
+    {
+      modelSetup: {
+        state: "ready",
+        fix: { label: "Connect model", onSelect: chooseModel },
+      },
+    },
+    <TimelineItem
+      item={{
+        ...failedRun,
+        repeatCount: 1,
+        modelFailure: {
+          provider: "cloudflare-workers-ai",
+          cause: { code: "model_retired", status: 410 },
+        },
+      }}
+      onRetry={retry}
+    />,
+  );
+  expect(container.querySelector(".caps-failure-line")?.textContent).toContain(
+    "This model was retired by its provider. Pick another model.",
+  );
+  expect(container.querySelector("button")?.textContent).toBe("Choose model");
+  act(() => container.querySelector("button")?.click());
+  expect(chooseModel).toHaveBeenCalledOnce();
+  expect(retry).not.toHaveBeenCalled();
 });

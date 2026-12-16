@@ -1,5 +1,20 @@
 # @fungi.computer/parakeet
 
+## 0.22.19
+
+### Patch Changes
+
+- Changes since 0.22.18:
+
+  - fix(oyster): report acquired models and keep vault settings lazy
+  - fix(oyster): recover agent runs from retired models
+
+- Updated dependencies
+  - @fungi.computer/mule@0.4.5
+  - @fungi.computer/knapsack@0.4.65
+  - @fungi.computer/session-wire@0.0.43
+  - @fungi.computer/shiitake@0.25.47
+
 ## 0.22.18
 
 ### Patch Changes

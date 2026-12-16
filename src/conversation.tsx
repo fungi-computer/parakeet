@@ -201,6 +201,8 @@ export type TimelineController = Readonly<{
   jumpToLatest: () => void;
   /** Newest durable assistant model identity. */
   model?: ParakeetModel | undefined;
+  /** The reply model follows the last explicit choice, including provider fallback. */
+  modelAfterChoice?: boolean | undefined;
   /** Accumulated durable usage. */
   usage?: ParakeetUsage | undefined;
 }>;
@@ -1044,7 +1046,14 @@ function createConversationAtoms(
     };
     return durable.model === undefined || durable.usage === undefined
       ? base
-      : { ...base, model: durable.model, usage: durable.usage };
+      : {
+          ...base,
+          model: durable.model,
+          modelAfterChoice:
+            (durable.modelSequence ?? -1) >
+            (get(snapshotAtom)?.activity.lastModelChoiceSequence ?? -1),
+          usage: durable.usage,
+        };
   });
 
   const failureAtom = atom<ComposerController["failure"]>((get) => {

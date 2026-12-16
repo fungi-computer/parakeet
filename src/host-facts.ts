@@ -1,3 +1,5 @@
+import type { ChatComposerModel } from "./components/ChatComposer.js";
+import type { TimelineController } from "./conversation.js";
 import type { ModelPreference } from "@fungi.computer/session-wire/model-preference";
 import { createContext } from "react";
 import {
@@ -52,8 +54,8 @@ export type PlainModelFailure = Readonly<{
   unreachable: boolean;
   /** No model provider is connected: the fix is setup, not a retry. */
   setup: boolean;
-  /** The saved choice cannot run Agent tools; changing models is the fix. */
-  toolsUnsupported: boolean;
+  /** The model is retired or cannot run Agent tools; changing models is the fix. */
+  chooseModel: boolean;
   /** Exhausted usage or account quota cannot be fixed by retrying this request. */
   usageLimit: boolean;
   /** The Team's credit cannot cover the request; the fix is adding credit, not a retry. */
@@ -71,7 +73,7 @@ export function plainModelFailure(
   const base = {
     unreachable: false,
     setup: false,
-    toolsUnsupported: false,
+    chooseModel: false,
     usageLimit: false,
     needsCredit: false,
     detail: text,
@@ -96,10 +98,36 @@ export function plainModelFailure(
     ...base,
     unreachable: code === "provider_unavailable",
     setup: code === "setup_required",
-    toolsUnsupported: code === "tools_unsupported",
+    chooseModel: code === "tools_unsupported" || code === "model_retired",
     message:
       supplier.kind === "unknown"
         ? (failureMessages.get(code) ?? "The model request failed")
         : supplierCauseSentence(supplier),
+  };
+}
+
+/** A recorded reply wins until a newer choice; before a reply, show the inherited selection. */
+export function composerModel(
+  host: ParakeetHostFacts["model"],
+  timeline: Pick<TimelineController, "model" | "modelAfterChoice">,
+): ChatComposerModel | undefined {
+  const latest = timeline.model;
+  if (timeline.modelAfterChoice && latest !== undefined) {
+    if (host === undefined) return latest;
+    const sameModel =
+      host !== null &&
+      host.providerId === latest.provider &&
+      host.modelId === latest.model;
+    return {
+      ...latest,
+      reasoning: sameModel ? (host.reasoning ?? "default") : "default",
+    };
+  }
+  if (host === undefined) return latest;
+  if (host === null) return undefined;
+  return {
+    provider: host.providerId,
+    model: host.modelId,
+    reasoning: host.reasoning ?? "default",
   };
 }

@@ -18,6 +18,7 @@ import { MarkdownRenderer } from "../src/components/MarkdownRenderer.js";
 import type { ParakeetSession } from "../src/session.js";
 import * as Schema from "effect/Schema";
 import {
+  idleFacts,
   commandHandler,
   commandResult,
   noExtension,
@@ -664,3 +665,52 @@ it("shows the effective default model and level before the first message", async
     container.querySelector(".parakeet-composer-model-key")?.textContent,
   ).toContain("Kimi K2.6 · high");
 });
+
+it.each([null, 3])(
+  "shows the model that answered after retirement fallback until a newer choice (%s)",
+  async (lastModelChoiceSequence) => {
+    const { fauxAssistantMessage } =
+      await import("@earendil-works/pi-ai/providers/faux");
+    const container = render(
+      hostSession(
+        sessionSnapshot({
+          activity: { ...idleFacts, lastModelChoiceSequence },
+          messages: [
+            {
+              id: "fallback-reply",
+              commandId: null,
+              sequence: 2,
+              value: {
+                ...fauxAssistantMessage("Working again"),
+                api: "openai-completions",
+                provider: "cloudflare-workers-ai",
+                model: "@cf/openai/gpt-oss-120b",
+              },
+            },
+          ],
+        }),
+        frames(),
+        [],
+      ),
+      createWhistle(),
+      undefined,
+      {
+        model: {
+          providerId: "cloudflare-workers-ai",
+          modelId: "@cf/zai-org/glm-5.3",
+          reasoning: "high",
+        },
+      },
+    );
+    await settle();
+    const label = container.querySelector(
+      ".parakeet-composer-model-key",
+    )?.textContent;
+    expect(label).toContain(
+      lastModelChoiceSequence === null ? "GPT OSS 120B" : "Glm 5.3",
+    );
+    expect(label).toContain(
+      lastModelChoiceSequence === null ? "default" : "high",
+    );
+  },
+);

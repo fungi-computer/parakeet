@@ -6,6 +6,7 @@ import { SetupNotice } from "@fungi.computer/caps/blocks/setup-notice";
 import { EmptyState } from "@fungi.computer/caps/blocks/empty-state";
 import {
   ParakeetHostFactsContext,
+  composerModel,
   type ParakeetHostFacts,
 } from "./host-facts.js";
 import { Dialog, DialogContent } from "@fungi.computer/caps/components/dialog";
@@ -1024,16 +1025,7 @@ function ConversationComposer({
         ),
       ),
     textareaRef,
-    model:
-      hostFacts.model === undefined
-        ? timeline.model
-        : hostFacts.model === null
-          ? undefined
-          : {
-              provider: hostFacts.model.providerId,
-              model: hostFacts.model.modelId,
-              reasoning: hostFacts.model.reasoning ?? "default",
-            },
+    model: composerModel(hostFacts.model, timeline),
     usage: timeline.usage,
     context: sessionStatus.context,
   };

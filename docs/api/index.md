@@ -169,6 +169,7 @@ type TimelineController = Readonly<{
   pinVisibleHistory: () => void;
   jumpToLatest: () => void;
   model?: ParakeetModel;
+  modelAfterChoice?: boolean;
   usage?: ParakeetUsage;
 }>;
 ```
