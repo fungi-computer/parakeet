@@ -645,3 +645,22 @@ it("consumes a flagged command on failure and /keys while its dialog is open", a
   }
   expect(document.body.textContent).toContain("Key bindings");
 });
+
+it("shows the effective default model and level before the first message", async () => {
+  const container = render(
+    hostSession(sessionSnapshot(), frames(), []),
+    createWhistle(),
+    undefined,
+    {
+      model: {
+        providerId: "cloudflare-workers-ai",
+        modelId: "@cf/moonshotai/kimi-k2.6",
+        reasoning: "high",
+      },
+    },
+  );
+  await settle();
+  expect(
+    container.querySelector(".parakeet-composer-model-key")?.textContent,
+  ).toContain("Kimi K2.6 · high");
+});

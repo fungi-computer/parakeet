@@ -1024,7 +1024,16 @@ function ConversationComposer({
         ),
       ),
     textareaRef,
-    model: timeline.model,
+    model:
+      hostFacts.model === undefined
+        ? timeline.model
+        : hostFacts.model === null
+          ? undefined
+          : {
+              provider: hostFacts.model.providerId,
+              model: hostFacts.model.modelId,
+              reasoning: hostFacts.model.reasoning ?? "default",
+            },
     usage: timeline.usage,
     context: sessionStatus.context,
   };

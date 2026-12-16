@@ -10,7 +10,7 @@
     // Turbo restores dist without running pnpm's post-build injection hook.
     // Run the maintained hook even on a cache hit, before injected consumers.
     "sync:injected": {
-      "dependsOn": ["build"],
+      "dependsOn": ["build", "@fungi.computer/caps#sync:injected"],
       "cache": false,
       "outputs": [],
     },

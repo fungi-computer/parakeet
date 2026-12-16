@@ -38,6 +38,7 @@ it.each(["save", "read"])(
       },
       {
         account,
+        effectiveModel: () => Promise.resolve(null),
         sourceId: "retry-model",
         namespace: "session",
         models: ["Alpha", "Beta"].map((name) => ({
@@ -135,6 +136,7 @@ it("uses the host-admitted Agent list without a browser credential owner", async
     commands,
     { modelPreference: { read: () => Promise.resolve(preference), set } },
     {
+      effectiveModel: () => Promise.resolve(null),
       sourceId: "host-agent-model",
       namespace: "session",
       models: offered,
@@ -190,6 +192,7 @@ it("Enter after a provider choice selects its most recently used model", async (
   };
   contributeModelCommands(commands, owner, {
     account,
+    effectiveModel: () => Promise.resolve(null),
     sourceId: "recent-models",
     namespace: "session",
     models: ["Alpha", "Zeta"].map((name) => ({
@@ -265,6 +268,7 @@ it("uses one model owner for human and agent selection, inheritance and failures
     { modelPreference: { read, set } },
     {
       account,
+      effectiveModel: () => Promise.resolve(null),
       sourceId: "session-owner",
       namespace: "session",
       models: [
@@ -356,6 +360,7 @@ it("publishes model and thinking constraints without choosing a client widget", 
     },
     {
       account,
+      effectiveModel: () => Promise.resolve(null),
       sourceId: "session-owner",
       namespace: "session",
       models: [
@@ -459,6 +464,7 @@ async function interactiveProviderFlow({
     commands,
     { modelPreference: { read: () => Promise.resolve(null), set } },
     {
+      effectiveModel: () => Promise.resolve(null),
       sourceId: "model-fixture",
       namespace: "session",
       account: {
@@ -675,6 +681,7 @@ it("offers Fungi without a catalog, signs in once and uses the newly authenticat
           login,
         },
       },
+      effectiveModel: () => Promise.resolve(null),
       sourceId: "fungi-fixture",
       namespace: "session",
       models: [
@@ -768,6 +775,7 @@ it("marks the current provider, model and thinking level as current in each pick
     },
     {
       account,
+      effectiveModel: () => Promise.resolve(null),
       sourceId: "current-marks",
       namespace: "session",
       models: ["Alpha", "Zeta"].map((name) => ({

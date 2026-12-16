@@ -1,3 +1,4 @@
+import type { ModelPreference } from "@fungi.computer/session-wire/model-preference";
 import { fitPromptImages, PromptImageError } from "../core/prompt-image-fit.js";
 import { reportFailure } from "../lib/failure.js";
 import { formatTokens } from "../core/format-tokens.js";
@@ -102,7 +103,11 @@ const presentations = {
   },
 } as const satisfies Record<ParakeetStatus, StatusPresentation>;
 
-export type ChatComposerModel = Readonly<{ model: string; provider: string }>;
+export type ChatComposerModel = Readonly<{
+  model: string;
+  provider: string;
+  reasoning?: ModelPreference["reasoning"] | "default";
+}>;
 export type ChatComposerUsage = Readonly<{ cost: number; tokens: number }>;
 type ComposerFooterProps = {
   statusChips?: readonly string[] | undefined;
@@ -411,6 +416,31 @@ const settingsCommands = [
   { alias: "compact", label: "Compact context" },
 ] as const;
 
+/** One native row control for every command in the composer settings tray. */
+function ComposerSettingsAction({
+  label,
+  detail,
+  onChoose,
+}: {
+  label: string;
+  detail?: string;
+  onChoose: () => void;
+}) {
+  return (
+    <Button
+      size="sm"
+      variant="ghost"
+      className="composer-settings-action"
+      onClick={onChoose}
+    >
+      <span>{label}</span>
+      {detail === undefined ? null : (
+        <span className="composer-settings-detail">{detail}</span>
+      )}
+    </Button>
+  );
+}
+
 /**
  * Session controls and Settings content; ComposerShell owns their row.
  */
@@ -443,7 +473,10 @@ function useComposerRow({
   const needsAttention =
     (viewState.kind === "waiting_for_you" && waitingOnYou === true) ||
     viewState.kind === "error";
-  const modelName = model === undefined ? undefined : composerModelName(model);
+  const modelName =
+    model === undefined
+      ? undefined
+      : `${composerModelName(model)}${model.reasoning === undefined ? "" : ` · ${model.reasoning}`}`;
   const canPickModel = slash?.available("model") === true;
   const contextText =
     context === undefined ? undefined : formatContextUsage(context);
@@ -473,25 +506,17 @@ function useComposerRow({
             title: "Settings",
             content: (
               <StatusTrayList className="composer-settings">
-                {modelName === undefined ? null : (
-                  <StatusTrayRow
-                    primary="Model"
-                    secondary={modelName}
-                    actions={
-                      canPickModel ? (
-                        <Button
-                          size="xs"
-                          variant="ghost"
-                          onClick={() => {
-                            setOpenId(null);
-                            slash.runCommand("model");
-                          }}
-                        >
-                          Open
-                        </Button>
-                      ) : undefined
-                    }
+                {modelName === undefined ? null : canPickModel ? (
+                  <ComposerSettingsAction
+                    label="Model"
+                    detail={modelName}
+                    onChoose={() => {
+                      setOpenId(null);
+                      slash.runCommand("model");
+                    }}
                   />
+                ) : (
+                  <StatusTrayRow primary="Model" secondary={modelName} />
                 )}
                 {contextText === undefined ? null : (
                   <StatusTrayRow
@@ -504,21 +529,13 @@ function useComposerRow({
                   <StatusTrayRow primary="Usage" secondary={usageText} />
                 )}
                 {commands.map(({ alias, label: commandLabel }) => (
-                  <StatusTrayRow
+                  <ComposerSettingsAction
                     key={alias}
-                    primary={commandLabel}
-                    actions={
-                      <Button
-                        size="xs"
-                        variant="ghost"
-                        onClick={() => {
-                          setOpenId(null);
-                          slash?.runCommand(alias);
-                        }}
-                      >
-                        Open
-                      </Button>
-                    }
+                    label={commandLabel}
+                    onChoose={() => {
+                      setOpenId(null);
+                      slash?.runCommand(alias);
+                    }}
                   />
                 ))}
               </StatusTrayList>

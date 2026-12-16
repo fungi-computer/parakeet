@@ -1,5 +1,22 @@
 # @fungi.computer/parakeet
 
+## 0.22.17
+
+### Patch Changes
+
+- Changes since 0.22.16:
+
+  - fix(caps): synchronize injected runtime files after cache restore
+  - fix(parakeet): share effective selection and settings row controls
+  - fix(parakeet): resolve thinking from the effective runtime model
+
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/caps@0.21.1
+  - @fungi.computer/session-wire@0.0.41
+  - @fungi.computer/shiitake@0.25.45
+
 ## 0.22.16
 
 ### Patch Changes

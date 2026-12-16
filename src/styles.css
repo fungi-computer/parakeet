@@ -251,6 +251,23 @@
   --caps-status-tray-row-height: 32px;
 }
 
+.composer-settings .composer-settings-action {
+  justify-content: space-between;
+  width: 100%;
+  min-width: 0;
+  height: 32px;
+  padding-inline: var(--spacing-xs);
+  text-align: left;
+}
+
+.composer-settings-detail {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--stipe-fg-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .chat-composer .composer-settings-chip {
   display: inline-flex;
   align-items: center;

@@ -1,3 +1,4 @@
+import type { ModelPreference } from "@fungi.computer/session-wire/model-preference";
 import { createContext } from "react";
 import {
   providerDisplayNames,
@@ -21,6 +22,8 @@ export type ParakeetModelSetup = Readonly<{
 
 /** What the host knows that the conversation needs to speak plainly. */
 export type ParakeetHostFacts = Readonly<{
+  /** Effective next-turn model resolved by the host; undefined means unknown, null means none. */
+  model?: ModelPreference | null | undefined;
   /** Absent means unknown: failures show as failures, never as setup. */
   modelSetup?: ParakeetModelSetup | undefined;
   /** False when the host has no billing, so no sentence promises or denies credits. Default true. */

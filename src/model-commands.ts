@@ -46,8 +46,10 @@ export type SessionModelCommandOptions = Readonly<{
   refreshModels: (
     signal: AbortSignal,
   ) => Promise<readonly SessionModelChoice[]>;
-  /** Resolve the active inherited model when this host exposes it. */
-  effectiveModel?: (signal: AbortSignal) => Promise<ModelPreference | null>;
+  /** Resolve the active selection through the host runtime, including inheritance. */
+  effectiveModel: (signal: AbortSignal) => Promise<ModelPreference | null>;
+  /** Notify the host after a successful preference write so its readout refreshes. */
+  onModelChanged?: () => void;
   /** Current semantic availability, checked again before dispatch. */
   availability?: () => WhistleAvailability;
 }>;
@@ -223,6 +225,10 @@ export function sessionModelCommandDefinitions(
   session: ModelPreferenceOwner,
   options: SessionModelCommandOptions,
 ): WhistleContribution["commands"] {
+  const save = async (preference: ModelPreference | null) => {
+    await session.modelPreference.set(preference);
+    options.onModelChanged?.();
+  };
   const recent =
     recentModels.get(session.modelPreference.read) ??
     new Map<string, ModelPreference>();
@@ -286,7 +292,7 @@ export function sessionModelCommandDefinitions(
             current?.providerId,
           );
           if (providerModels === null) {
-            await interaction.run(() => session.modelPreference.set(null));
+            await interaction.run(() => save(null));
             return interaction.run(() => session.modelPreference.read());
           }
           const ordered = orderModels(providerModels, current, recent);
@@ -328,7 +334,7 @@ export function sessionModelCommandDefinitions(
                   modelId: model.id,
                   reasoning,
                 };
-          await interaction.run(() => session.modelPreference.set(chosen));
+          await interaction.run(() => save(chosen));
           remember(chosen);
           // The mounted owner's effective-model label confirms the choice.
           // A success notice would keep the choice dialog focused until Esc.
@@ -370,7 +376,7 @@ export function sessionModelCommandDefinitions(
               "That thinking level is not supported by this model",
             );
         }
-        await session.modelPreference.set(preference);
+        await save(preference);
         remember(preference);
         return session.modelPreference.read();
       },
@@ -393,19 +399,23 @@ export function sessionModelCommandDefinitions(
             "interaction_required",
             "Choosing a thinking level needs a person.",
           );
-        const current =
-          (await session.modelPreference.read()) ??
-          (await options.effectiveModel?.(interaction.signal)) ??
-          null;
+        const current = await options.effectiveModel(interaction.signal);
         const model = options.models.find(
           (choice) =>
             choice.providerId === current?.providerId &&
             choice.id === current.modelId,
         );
-        if (current === null || model === undefined)
+        if (current === null)
           throw new WhistleActionError(
             "model_required",
-            "Choose a model with /model before its thinking level.",
+            options.account === undefined
+              ? "No model provider is connected. Connect one in Model keys in Settings, then try /thinking again."
+              : "No model provider is connected. Use /login to connect one, then try /thinking again.",
+          );
+        if (model === undefined)
+          throw new WhistleActionError(
+            "model_unavailable",
+            "The selected model is not in the available catalog. Use /model to choose an available model.",
           );
         if (model.reasoning.length === 0)
           throw new WhistleActionError(
@@ -421,7 +431,7 @@ export function sessionModelCommandDefinitions(
           reasoning === undefined
             ? { providerId: model.providerId, modelId: model.id }
             : { providerId: model.providerId, modelId: model.id, reasoning };
-        await interaction.run(() => session.modelPreference.set(chosen));
+        await interaction.run(() => save(chosen));
         return interaction.run(() => session.modelPreference.read());
       },
     },

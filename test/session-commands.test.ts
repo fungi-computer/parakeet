@@ -228,6 +228,8 @@ describe("shared Parakeet Session commands", () => {
     });
     expect(runtime.snapshot().slash.map((row) => row.alias)).toEqual([
       "session",
+      "context",
+      "usage",
       "queue",
       "resume",
       "fork",
@@ -620,4 +622,196 @@ describe("shared Parakeet Session commands", () => {
       lease.dispose();
     }
   });
+});
+
+describe("context and usage commands", () => {
+  it("reports the real context window through the shared command", async () => {
+    const runtime = createWhistle();
+    const notices: string[] = [];
+    const detach = noticing(runtime, notices);
+    contributeSessionCommands(
+      runtime,
+      {
+        ...session,
+        read: async () => ({
+          ...(await session.read()),
+          context: { tokens: 7_000, window: 256_000 },
+        }),
+      },
+      {
+        sourceId: "stats",
+        namespace: "session",
+        sessionResumeAvailable: false,
+        forkAvailable: false,
+      },
+    );
+    try {
+      const result = await runtime.execute(
+        { namespace: "session", id: "context" },
+        { origin: "slash" },
+      );
+      expect(result.status).toBe("handled");
+      expect(notices).toEqual([
+        "Context: 7K of 256K tokens. Use /compact to make room.",
+      ]);
+    } finally {
+      detach();
+      runtime.close();
+    }
+  });
+
+  it("totals usage across bounded history pages instead of only the visible page", async () => {
+    const runtime = createWhistle();
+    const notices: string[] = [];
+    const detach = noticing(runtime, notices);
+    const reply = (
+      id: string,
+      tokens: number,
+      cost: number,
+    ): SessionMessage => ({
+      id,
+      commandId: null,
+      sequence: id === "new" ? 2 : 1,
+      value: {
+        role: "assistant",
+        api: "faux",
+        provider: "faux",
+        model: "faux",
+        content: [{ type: "text", text: "Reply" }],
+        stopReason: "stop",
+        timestamp: 1,
+        usage: {
+          input: tokens,
+          output: 0,
+          cacheRead: 0,
+          cacheWrite: 0,
+          totalTokens: tokens,
+          cost: {
+            input: cost,
+            output: 0,
+            cacheRead: 0,
+            cacheWrite: 0,
+            total: cost,
+          },
+        },
+      },
+    });
+    const read = vi.fn(async (input?: { before?: string }) => ({
+      ...(await session.read()),
+      messages:
+        input?.before === undefined
+          ? [reply("new", 25_300, 0.02)]
+          : [reply("old", 10_000, 0.01)],
+      hasMore: input?.before === undefined,
+      oldestCursor: input?.before === undefined ? "older" : null,
+    }));
+    contributeSessionCommands(
+      runtime,
+      { ...session, read },
+      {
+        sourceId: "stats",
+        namespace: "session",
+        sessionResumeAvailable: false,
+        forkAvailable: false,
+      },
+    );
+    try {
+      expect(
+        (
+          await runtime.execute(
+            { namespace: "session", id: "usage" },
+            { origin: "slash" },
+          )
+        ).status,
+      ).toBe("handled");
+      expect(notices).toEqual(["Usage: 35.3K · $0.03 this chat."]);
+      expect(read).toHaveBeenNthCalledWith(2, { before: "older" });
+    } finally {
+      detach();
+      runtime.close();
+    }
+  });
+});
+
+it.each([
+  {
+    context: undefined,
+    expected: "No model context yet. It appears after the first turn.",
+  },
+  {
+    context: { tokens: 80, window: null },
+    expected:
+      "Context: 80 tokens; model window unknown. Use /compact to make room.",
+  },
+])(
+  "context distinguishes an empty chat and an unknown model window: $expected",
+  async ({ context, expected }) => {
+    const runtime = createWhistle();
+    const notices: string[] = [];
+    const detach = noticing(runtime, notices);
+    contributeSessionCommands(
+      runtime,
+      {
+        ...session,
+        read: async () => {
+          const baseline = await session.read();
+          return context === undefined ? baseline : { ...baseline, context };
+        },
+      },
+      {
+        sourceId: "stats-edge",
+        namespace: "session",
+        sessionResumeAvailable: false,
+        forkAvailable: false,
+      },
+    );
+    try {
+      expect(
+        (
+          await runtime.execute(
+            { namespace: "session", id: "context" },
+            { origin: "slash" },
+          )
+        ).status,
+      ).toBe("handled");
+      expect(notices).toEqual([expected]);
+    } finally {
+      detach();
+      runtime.close();
+    }
+  },
+);
+
+it("usage refuses incomplete history instead of announcing a partial chat total", async () => {
+  const runtime = createWhistle();
+  contributeSessionCommands(
+    runtime,
+    {
+      ...session,
+      read: async () => ({
+        ...(await session.read()),
+        hasMore: true,
+        oldestCursor: null,
+      }),
+    },
+    {
+      sourceId: "stats-incomplete",
+      namespace: "session",
+      sessionResumeAvailable: false,
+      forkAvailable: false,
+    },
+  );
+  try {
+    expect(
+      await runtime.execute(
+        { namespace: "session", id: "usage" },
+        { origin: "slash" },
+      ),
+    ).toMatchObject({
+      status: "failed",
+      error: { code: "history_incomplete" },
+    });
+  } finally {
+    runtime.close();
+  }
 });

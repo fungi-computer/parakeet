@@ -1101,7 +1101,8 @@ type SessionModelCommandOptions = Readonly<{
   namespace: string;
   models: readonly SessionModelChoice[];
   refreshModels: (signal) => Promise<readonly SessionModelChoice[]>;
-  effectiveModel?: (signal) => Promise<ModelPreference | null>;
+  effectiveModel: (signal) => Promise<ModelPreference | null>;
+  onModelChanged?: () => void;
   availability?: () => WhistleAvailability;
 }>;
 ```

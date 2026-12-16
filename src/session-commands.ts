@@ -1,3 +1,8 @@
+import { WhistleActionError } from "@fungi.computer/whistle";
+import type { SessionContext } from "@fungi.computer/session-wire";
+import { formatTokenCount } from "./core/format-context.js";
+import { formatTokens } from "./core/format-tokens.js";
+import { formatMoney } from "@fungi.computer/caps/lib/format-money";
 import { nanoid } from "@fungi.computer/cairn";
 import { ShiitakeError } from "@fungi.computer/session-wire";
 import type { ParakeetSessionCommand } from "./session.js";
@@ -8,7 +13,7 @@ import type {
   WhistleRuntime,
 } from "@fungi.computer/whistle";
 import { z } from "zod";
-import type { buildDurableTimeline } from "./core/build-timeline.js";
+import { buildDurableTimeline } from "./core/build-timeline.js";
 
 import { formatWhen, oneLine } from "./core/picker-text.js";
 import {
@@ -28,9 +33,12 @@ const queueArgumentsSchema = z
 
 export type SessionCommandRuntime = Pick<WhistleRuntime, "contribute">;
 export type SessionCommandSession = Readonly<{
-  read: () => Promise<
+  read: (input?: { before?: string }) => Promise<
     Readonly<{
       sessionId: string;
+      hasMore?: boolean;
+      oldestCursor?: string | null;
+      context?: SessionContext;
       messages?: Parameters<typeof buildDurableTimeline>[0];
       compactions?: Parameters<typeof buildDurableTimeline>[1];
       pending: Readonly<{
@@ -114,6 +122,64 @@ export function sessionCommandDefinitions(
           return tell(
             interaction,
             `Session ${snapshot.sessionId} is ${sessionActivityStatus(sessionViewState(snapshot))}; ${String(snapshot.pending.prompts.length)} queued prompt${snapshot.pending.prompts.length === 1 ? "" : "s"}.`,
+          );
+        },
+      },
+      {
+        id: "context",
+        title: "Context usage",
+        category: "Conversation",
+        projections: {
+          help: { order: 2 },
+          palette: { order: 2 },
+          slash: { aliases: ["context"], order: 2 },
+        },
+        handler: async ({ interaction }: WhistleExecutionInput) => {
+          const { context } = await session.read();
+          return tell(
+            interaction,
+            context === undefined
+              ? "No model context yet. It appears after the first turn."
+              : `Context: ${formatTokenCount(context.tokens)}${context.window === null ? " tokens; model window unknown" : ` of ${formatTokenCount(context.window)} tokens`}. Use /compact to make room.`,
+          );
+        },
+      },
+      {
+        id: "usage",
+        title: "Chat usage",
+        category: "Conversation",
+        projections: {
+          help: { order: 2 },
+          palette: { order: 2 },
+          slash: { aliases: ["usage"], order: 2 },
+        },
+        handler: async ({ interaction }: WhistleExecutionInput) => {
+          let snapshot = await session.read();
+          let tokens = 0;
+          let cost = 0;
+          const cursors = new Set<string>();
+          for (let page = 0; page < 100; page += 1) {
+            interaction?.signal.throwIfAborted();
+            const usage = buildDurableTimeline(snapshot.messages ?? []).usage;
+            tokens += usage?.tokens ?? 0;
+            cost += usage?.cost ?? 0;
+            if (snapshot.hasMore !== true)
+              return tell(
+                interaction,
+                `Usage: ${formatTokens(tokens)} · ${formatMoney(cost)} this chat.`,
+              );
+            const before = snapshot.oldestCursor;
+            if (before === undefined || before === null || cursors.has(before))
+              throw new WhistleActionError(
+                "history_incomplete",
+                "Older chat usage could not be read. Try /usage again after reconnecting.",
+              );
+            cursors.add(before);
+            snapshot = await session.read({ before });
+          }
+          throw new WhistleActionError(
+            "usage_limit",
+            "This chat exceeds the 100-page usage summary limit.",
           );
         },
       },
