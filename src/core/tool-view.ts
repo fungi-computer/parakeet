@@ -205,8 +205,10 @@ export type ToolCallView = Readonly<{
   verb: string;
   /** Present-tense verb for the running call, e.g. `Reading`. */
   activeVerb: string;
-  /** Short one-line target: a path, command, pattern, or first code line. */
+  /** Short human-readable target; script source belongs in details. */
   label: string;
+  /** Exact operation identity for recovery matching, never display text. */
+  recoveryKey: string;
   /** Distinct file paths this call reads or edits, when known. */
   paths: readonly string[];
   /** Call activity. */
@@ -648,6 +650,8 @@ function resultBody(value: ResultValue, kind: ToolKind): ResultBody {
 
 type CallTarget = Readonly<{
   label: string;
+  /** Override presentation text when it cannot identify the operation. */
+  recoveryKey?: string;
   paths: readonly string[];
   /** Sections drawn from the call's own input, before the result. */
   input: readonly ToolCallSection[];
@@ -853,7 +857,8 @@ function callTarget(item: ToolItem, kind: ToolKind): CallTarget {
             get input() {
               return [script];
             },
-            label: firstLine(hideHomePaths(code.data.code)),
+            label: "",
+            recoveryKey: code.data.code,
             paths: [],
           }
         : {
@@ -868,6 +873,7 @@ function callTarget(item: ToolItem, kind: ToolKind): CallTarget {
                 ...(call.alone ? [] : [script]),
               ];
             },
+            recoveryKey: call.command,
             label: firstLine(hideHomePaths(call.command)),
             paths: [],
             verbs: [`Ran ${call.tool}:`, `Running ${call.tool}:`],
@@ -1071,6 +1077,7 @@ export function toolCallView(
     identity,
     kind,
     label: target.label,
+    recoveryKey: target.recoveryKey ?? target.label,
     name: item.name,
     live: item.status === "running" ? item.live : undefined,
     paths: target.paths,

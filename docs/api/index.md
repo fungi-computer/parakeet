@@ -518,6 +518,7 @@ type ParakeetToolCallView = Readonly<{
   verb: string;
   activeVerb: string;
   label: string;
+  recoveryKey: string;
   paths: readonly string[];
   status: ParakeetToolItem["status"];
   durationMs?: number;
@@ -1471,6 +1472,7 @@ function visibleToolCalls(group, open): readonly Readonly<{
   verb: string;
   activeVerb: string;
   label: string;
+  recoveryKey: string;
   paths: readonly string[];
   status: "error" | "unknown" | "running" | "completed";
   durationMs?: number;
@@ -1518,11 +1520,11 @@ Even a folded group shows recent calls, rather than hiding all tool work.
 
 readonly `Readonly`\<\{ `id`: `string`; `kind`:
 [`ParakeetToolKind`](#parakeettoolkind); `name`: `string`; `verb`: `string`;
-`activeVerb`: `string`; `label`: `string`; `paths`: readonly `string`[];
-`status`: `"error"` \| `"unknown"` \| `"running"` \| `"completed"`;
-`durationMs?`: `number`; `exitCode?`: `number`; `error?`: `string`;
-`recovered?`: `boolean`; `superseded?`: `boolean`; `parked?`: `boolean`;
-`identity?`: `Readonly`\<\{ `name`: `string`; `avatar`: \{ `v`: `1`;
+`activeVerb`: `string`; `label`: `string`; `recoveryKey`: `string`; `paths`:
+readonly `string`[]; `status`: `"error"` \| `"unknown"` \| `"running"` \|
+`"completed"`; `durationMs?`: `number`; `exitCode?`: `number`; `error?`:
+`string`; `recovered?`: `boolean`; `superseded?`: `boolean`; `parked?`:
+`boolean`; `identity?`: `Readonly`\<\{ `name`: `string`; `avatar`: \{ `v`: `1`;
 `character`: `"mushroom"` \| `"cat"` \| `"burger"`; `appearance`:
 `z.ZodRecord`\<`z.ZodString`, `z.ZodUnion`\<readonly \[..., ..., ...\]\>\>;
 `expression`: `string`; `renderStyle`: \| `"plain"` \| `"pencil"` \| `"manga"`

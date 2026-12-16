@@ -410,7 +410,7 @@ it("reads a template-literal command and an assigned await", () => {
   ]);
 });
 
-it("keeps the script's own first line when no literal command can be read", () => {
+it("keeps source in details, never in the script summary", () => {
   for (const code of [
     "return await box.bash({ command: `echo ${name}` });",
     "return await box.read({ path: '/a' });",
@@ -421,7 +421,9 @@ it("keeps the script's own first line when no literal command can be read", () =
       "Ran script",
       "Running script",
     ]);
-    expect(view.label).toBe(code.split("\n")[0]);
+    expect(view.label).toBe("");
+    expect(view.recoveryKey).toBe(code);
+    expect(kinds(view.sections)).toContain("script");
   }
 });
 

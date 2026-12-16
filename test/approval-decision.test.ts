@@ -857,3 +857,20 @@ it("confirms the scope of a native permission and names it after enabling", asyn
     { recordId: "record-1", decision: "approve", expectedRevision: 7 },
   ]);
 });
+
+it("asks about the command in plain text without Markdown delimiters", async () => {
+  const owner = source({
+    review: {
+      form: "direct",
+      kind: "exec",
+      command: "git add hello.js",
+      cwd: "/home/me/garden",
+      justification: "Stage changes",
+    },
+  });
+  const { interaction, asked } = person([{ selected: ["approve"] }]);
+  await askApproval(interaction, { ...options, view, source: owner });
+  expect(asked[0]?.type === "decision" ? asked[0].message : undefined).toBe(
+    "Allow git add hello.js?",
+  );
+});

@@ -148,7 +148,7 @@ function recoveredBy(calls: readonly ToolCallView[], index: number): boolean {
     .find((other) => other.kind === call.kind && other.status !== "error");
   if (next?.status !== "completed") return false;
   return (
-    next.label === call.label ||
+    next.recoveryKey === call.recoveryKey ||
     next.paths.some((path) => call.paths.includes(path))
   );
 }

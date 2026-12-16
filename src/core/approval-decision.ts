@@ -298,8 +298,8 @@ function escapeCard(
     prefix !== undefined && review.alwaysAllowUnavailableReason === undefined;
   const command = review.command;
   const title =
-    `Allow \`${command}\`?`.length <= width
-      ? `Allow \`${command}\`?`
+    `Allow ${command}?`.length <= width
+      ? `Allow ${command}?`
       : "Allow this command?";
   const folder =
     review.cwd === home
@@ -325,7 +325,7 @@ function escapeCard(
   // one-line preview so long Git option lists cannot displace the choices.
   if (offered && review.alwaysAllowCoverage !== undefined)
     facts.push([
-      "Scope",
+      "Applies to",
       lead(review.alwaysAllowCoverage, Math.max(8, width - 12)),
     ]);
   // An offered rule names its risk once, above the confirmation instead.

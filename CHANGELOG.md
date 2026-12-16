@@ -1,5 +1,13 @@
 # @fungi.computer/parakeet
 
+## 0.22.14
+
+### Patch Changes
+
+- Changes since 0.22.13:
+
+  - fix(tui): keep chat focus and clarify pane and approval copy
+
 ## 0.22.13
 
 ### Patch Changes
