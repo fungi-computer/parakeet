@@ -1,5 +1,9 @@
 import type { WhistlePrompt } from "@fungi.computer/whistle";
-import type { LoginProvider, ProviderAccess } from "./account-commands.js";
+import type {
+  LoginProvider,
+  LoginMethodKind,
+  ProviderAccess,
+} from "./account-commands.js";
 
 /** Whistle-owned choice options returned by the provider grouping helper. */
 export type ChoiceOptions = Extract<
@@ -13,6 +17,7 @@ export function providerChoices(
   access: readonly ProviderAccess[],
   popularProviderIds: readonly string[],
   screen: "login" | "model",
+  method?: LoginMethodKind,
 ): ChoiceOptions {
   const signedIn = new Map(
     access.map((provider) => [provider.providerId, provider]),
@@ -36,9 +41,9 @@ export function providerChoices(
         left.id.localeCompare(right.id),
     )
     .map((provider) => {
-      const methods = provider.methods.map((method) =>
-        method.kind === "api_key" ? "API key" : "Subscription",
-      );
+      const methods = provider.methods
+        .filter((one) => method === undefined || one.kind === method)
+        .map((one) => (one.kind === "api_key" ? "API key" : "Subscription"));
       const credential = signedIn.get(provider.id);
       // Fungi's sign-in is the Fungi account; its Team pays, not a subscription.
       const description =

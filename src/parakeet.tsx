@@ -775,6 +775,18 @@ function ConversationTimeline({
             </div>
           ) : null}
         </div>
+        {sessionStatus.viewState.kind === "compacting" ||
+        sessionStatus.viewState.kind === "retrying" ? (
+          <div
+            role="status"
+            data-turn-step={sessionStatus.viewState.kind}
+            className="shrink-0 border-t border-edge px-4 py-3 text-sm text-dim"
+          >
+            {sessionStatus.viewState.kind === "compacting"
+              ? "Compacting conversation…"
+              : `Retrying model request (${String(sessionStatus.viewState.attempt)}/${String(sessionStatus.viewState.maxAttempts)}): ${sessionStatus.viewState.cause}`}
+          </div>
+        ) : null}
         {count > 0 ? (
           <ScrollToBottomBlob
             direction="forward"

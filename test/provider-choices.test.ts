@@ -72,3 +72,26 @@ it("keeps configured Fungi first in Signed in", () => {
   );
   expect(rows[0]).toMatchObject({ value: "fungi", group: "Signed in" });
 });
+
+it("FTUX API-key descriptions contain only the selected method", () => {
+  const mixed: readonly LoginProvider[] = [
+    {
+      id: "openai",
+      name: "OpenAI",
+      methods: [
+        { kind: "api_key", label: "API key" },
+        { kind: "subscription", label: "ChatGPT" },
+      ],
+    },
+  ];
+  expect(
+    providerChoices(mixed, [], popular, "login", "api_key")[0]?.description,
+  ).toBe("API key");
+  expect(
+    providerChoices(mixed, [], popular, "login", "subscription")[0]
+      ?.description,
+  ).toBe("Subscription");
+  expect(providerChoices(mixed, [], popular, "login")[0]?.description).toBe(
+    "API key or Subscription",
+  );
+});

@@ -1,5 +1,24 @@
 # @fungi.computer/parakeet
 
+## 0.22.20
+
+### Patch Changes
+
+- Changes since 0.22.19:
+
+  - fix(agents): settle interrupted turns and show progress
+  - fix(spore): make terminal sign-in cancellation clear
+
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/mule@0.4.6
+  - @fungi.computer/shiitake@0.25.48
+  - @fungi.computer/knapsack@0.4.66
+  - @fungi.computer/session-wire@0.0.44
+  - @fungi.computer/agar@0.44.3
+  - @fungi.computer/bird-dog@0.3.17
+  - @fungi.computer/puffball@0.25.2
+
 ## 0.22.19
 
 ### Patch Changes
