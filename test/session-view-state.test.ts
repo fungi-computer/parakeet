@@ -162,6 +162,25 @@ const table: readonly (readonly [
     },
   ],
   [
+    "a retry that only names its run is said in plain words",
+    facts(
+      runningFacts({
+        retry: {
+          ...retry,
+          errorMessage:
+            "Model request failed. Retry the request. reason_unavailable: run=mule_run_1; provider=cloudflare-workers-ai; model=@cf/zai-org/glm-5.3",
+        },
+      }),
+    ),
+    {
+      kind: "retrying",
+      attempt: 2,
+      maxAttempts: 4,
+      cause: "The model request failed.",
+      nextRetryAt: 13_000,
+    },
+  ],
+  [
     "a completed run waits for you",
     facts(idleFacts, [terminal("completed", 4)]),
     { kind: "waiting_for_you" },

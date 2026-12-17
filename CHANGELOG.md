@@ -1,5 +1,27 @@
 # @fungi.computer/parakeet
 
+## 0.23.0
+
+### Minor Changes
+
+- Changes since 0.22.24:
+
+  - fix(parakeet): say a model failure once, in plain words
+  - fix(parakeet): show the real no-model panel in its story
+  - fix(parakeet): give the starters story icons like the real rows
+  - feat(parakeet): offer starters as rows in an empty conversation
+
+### Patch Changes
+
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/caps@0.23.0
+  - @fungi.computer/mule@0.4.7
+  - @fungi.computer/shiitake@0.25.52
+  - @fungi.computer/knapsack@0.4.68
+  - @fungi.computer/session-wire@0.0.48
+
 ## 0.22.24
 
 ### Patch Changes

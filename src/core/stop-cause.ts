@@ -81,6 +81,16 @@ export function humanizedCode(code: string): string {
 }
 
 /**
+ * Text that only identifies a run for its owner: run and Session ids, provider
+ * and model slugs. It is useful in inspection, never a reason a person can read.
+ */
+export function ownerOnlyDiagnostic(text: string): boolean {
+  return (
+    text.includes("reason_unavailable:") || /\b(?:run|session)=/iu.test(text)
+  );
+}
+
+/**
  * What the thread says about why a run stopped. A known code is its plain
  * sentence; an unknown code is shown humanized beside the caller's generic
  * stopped line, never hidden; a code leading a human sentence keeps the

@@ -212,7 +212,9 @@ it("offers host starter chips in the empty conversation and sends the one chosen
   await settle();
   expect(container.textContent).not.toContain("What would you like to build?");
   const chips = [...container.querySelectorAll("button")].filter((button) =>
-    ["Plan a weekend trip", "Summarize my notes"].includes(button.textContent),
+    ["Try “Plan a weekend trip”", "Try “Summarize my notes”"].includes(
+      button.textContent,
+    ),
   );
   expect(chips).toHaveLength(2);
   await settle(() => chips[0]?.click());
@@ -255,10 +257,14 @@ it("says up front, before any run, that a model must be connected, with the fix 
   expect(onSelect).toHaveBeenCalledOnce();
 });
 
-it("keeps saved conversation history beside one central setup panel without a composer banner", async () => {
+function giveTimelineLayout(): void {
   // JSDOM has no layout; keep the existing virtualizer's history measurable.
   vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(800);
   vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(800);
+}
+
+it("keeps saved conversation history beside one central setup panel without a composer banner", async () => {
+  giveTimelineLayout();
   const snapshot = sessionSnapshot({
     messages: [
       {
@@ -669,6 +675,7 @@ it("shows the effective default model and level before the first message", async
 it.each([null, 3])(
   "shows the model that answered after retirement fallback until a newer choice (%s)",
   async (lastModelChoiceSequence) => {
+    giveTimelineLayout();
     const { fauxAssistantMessage } =
       await import("@earendil-works/pi-ai/providers/faux");
     const container = render(
@@ -702,7 +709,10 @@ it.each([null, 3])(
         },
       },
     );
-    await settle();
+    await vi.waitFor(async () => {
+      await settle();
+      expect(container.textContent).toContain("Working again");
+    });
     const label = container.querySelector(
       ".parakeet-composer-model-key",
     )?.textContent;

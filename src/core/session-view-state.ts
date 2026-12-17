@@ -5,6 +5,7 @@ import type {
 } from "@fungi.computer/session-wire";
 import { boundedDiagnostic } from "@fungi.computer/bird-dog/effect";
 import stripAnsi from "strip-ansi";
+import { ownerOnlyDiagnostic } from "./stop-cause.js";
 
 /**
  * What a person's readout of one Session says, decided from Shiitake's raw
@@ -45,7 +46,7 @@ export type SessionViewState =
       attempt: number;
       /** Maximum attempts allowed by the run policy. */
       maxAttempts: number;
-      /** Bounded reason suitable for presentation. */
+      /** Bounded reason in plain words, without run, provider or model ids. */
       cause: string;
       /** Scheduled retry time, in milliseconds since the epoch. */
       nextRetryAt: number;
@@ -74,9 +75,16 @@ export type SessionActivityStatus =
   "cancelling" | "idle" | "queued" | "retrying" | "streaming" | "thinking";
 
 const retryCauseLimit = 160;
+const unnamedRetryCause = "The model request failed.";
 
 function collapsed(text: string, limit: number): string {
   return text.replace(/\s+/gu, " ").trim().slice(0, limit);
+}
+
+function retryCause(text: string): string {
+  return ownerOnlyDiagnostic(text)
+    ? unnamedRetryCause
+    : collapsed(text, retryCauseLimit);
 }
 
 function displayDiagnostic(text: string): string | undefined {
@@ -137,7 +145,7 @@ export function sessionViewState(facts: SessionViewFacts): SessionViewState {
       kind: "retrying",
       attempt: activity.retry.attempt,
       maxAttempts: activity.retry.maxAttempts,
-      cause: collapsed(activity.retry.errorMessage, retryCauseLimit),
+      cause: retryCause(activity.retry.errorMessage),
       nextRetryAt: activity.retry.scheduledAt + activity.retry.delayMs,
     };
   if (activity.activeTool !== null)

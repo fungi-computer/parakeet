@@ -24,6 +24,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
+import { PenLine, Sparkles } from "lucide-react";
 
 import {
   type ParakeetSessionViewState,
@@ -55,7 +56,7 @@ import {
   type ChatComposerProps,
 } from "./components/ChatComposer.js";
 import type { ParakeetToast } from "./commands/interactions.js";
-import { stopCause } from "./core/stop-cause.js";
+import { ownerOnlyDiagnostic, stopCause } from "./core/stop-cause.js";
 import { ClientRows } from "./components/ClientRows.js";
 import { useClientActions } from "./client-contributions.js";
 import { placeClientTimeline } from "./core/client-timeline.js";
@@ -784,7 +785,10 @@ function ConversationTimeline({
           >
             {sessionStatus.viewState.kind === "compacting"
               ? "Compacting conversation…"
-              : `Retrying model request (${String(sessionStatus.viewState.attempt)}/${String(sessionStatus.viewState.maxAttempts)}): ${sessionStatus.viewState.cause}`}
+              : retryLine(
+                  sessionStatus.viewState,
+                  count === 0 ? undefined : itemAt(count - 1),
+                )}
           </div>
         ) : null}
         {count > 0 ? (
@@ -821,6 +825,18 @@ function turnIsRunning(kind: ParakeetSessionViewState["kind"]): boolean {
     default:
       return kind satisfies never;
   }
+}
+
+/** The wait before another try. The failed reply above it already says why. */
+function retryLine(
+  retry: Extract<ParakeetSessionViewState, { kind: "retrying" }>,
+  lastItem: ReturnType<typeof useTimeline>["settled"][number] | undefined,
+): string {
+  const progress = `Trying again (${String(retry.attempt)} of ${String(retry.maxAttempts)})…`;
+  if (lastItem?.kind === "assistant_message" && lastItem.isError)
+    return progress;
+  const cause = /[.!?…]$/u.test(retry.cause) ? retry.cause : `${retry.cause}.`;
+  return `${cause} ${progress}`;
 }
 
 const stoppedMessages = {
@@ -862,9 +878,7 @@ function RunStopped({
   const bounded = cause === undefined ? undefined : boundedDiagnostic(cause);
   // Diagnostic metadata is useful to the owner, not a public explanation.
   const stop = stopCause(
-    bounded !== undefined &&
-      !bounded.startsWith("reason_unavailable:") &&
-      !/\b(?:run|session)=/iu.test(bounded)
+    bounded !== undefined && !ownerOnlyDiagnostic(bounded)
       ? bounded
       : undefined,
   );
@@ -891,33 +905,44 @@ function RunStopped({
   );
 }
 
-/** The empty conversation: host starter chips when there are any, the quiet prompt otherwise. */
+/** The empty conversation: host starters as rows, then writing a message. */
 function ConversationStarters() {
   const { starters } = useContext(ParakeetHostFactsContext);
   const composer = useComposer();
-  if (starters === undefined || starters.length === 0)
-    return (
-      <div className="flex h-full items-center justify-center text-center">
-        <div>
-          <p className="mb-1 text-sm text-base-content">Ready</p>
-          <p className="text-sm text-dim">What would you like to build?</p>
-        </div>
-      </div>
-    );
+  const pane = useRef<HTMLElement>(null);
+  const chosen = starters ?? [];
   return (
-    <div className="flex h-full items-center justify-center">
+    <div className="flex h-full min-h-0">
       <EmptyState
-        description="Pick one to start, or type your own below."
-        suggestions={starters.map((prompt) => ({
-          label: prompt,
-          onSelect: () => {
-            // Same path as typing it: the draft is the prompt, then it sends.
-            composer.setDraft(prompt);
-            composer.send();
+        ref={pane}
+        variant="list"
+        title="No messages yet"
+        description={
+          chosen.length > 0
+            ? "Pick a starter, or write your own message."
+            : "Write a message to start the conversation."
+        }
+        actionList={[
+          ...chosen.slice(0, 3).map((prompt) => ({
+            label: `Try “${prompt}”`,
+            icon: <Sparkles />,
+            onSelect: () => {
+              // Same path as typing it: the draft is the prompt, then it sends.
+              composer.setDraft(prompt);
+              composer.send();
+            },
+          })),
+          {
+            label: "Write a message",
+            icon: <PenLine />,
+            onSelect: () => {
+              pane.current
+                ?.closest(".parakeet")
+                ?.querySelector("textarea")
+                ?.focus();
+            },
           },
-        }))}
-        title="What would you like to do?"
-        variant="quiet"
+        ]}
       />
     </div>
   );

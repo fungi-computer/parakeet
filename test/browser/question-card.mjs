@@ -228,12 +228,12 @@ try {
     {
       const page = await browser.newPage({ viewport: { height: 900, width } });
       await page.goto(`http://127.0.0.1:${port}/?empty`, { waitUntil: "load" });
-      const prompt = page.getByText("What would you like to build?");
+      const prompt = page.getByRole("heading", { name: "No messages yet" });
       await prompt.waitFor();
       const size = await prompt.evaluate((el) =>
         Number.parseFloat(globalThis.getComputedStyle(el).fontSize),
       );
-      assert.ok(size >= 14, `${width}px: the empty prompt is ${size}px`);
+      assert.ok(size >= 16, `${width}px: the empty prompt is ${size}px`);
       // Centred in the conversation area, not in one half of it.
       const centres = await prompt.evaluate((el) => {
         // The pane is the whole conversation column, not the reading width.

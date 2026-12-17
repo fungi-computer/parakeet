@@ -150,9 +150,7 @@ it("hides the extension's prompt but keeps a person's identical text", async () 
 it("shows no empty-conversation state while only hidden prompts are loaded and older history remains", async () => {
   const view = await mount([automated("auto", 1, "Check the kiln")], true);
   try {
-    expect(view.container.textContent).not.toContain(
-      "What would you like to build?",
-    );
+    expect(view.container.textContent).not.toContain("No messages yet");
     expect(view.requests[0]).toMatchObject({ before: "older" });
     expect(
       view.container.querySelectorAll('[data-parakeet-entry="user"]'),
