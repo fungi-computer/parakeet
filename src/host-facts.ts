@@ -7,7 +7,7 @@ import {
   supplierCause,
   supplierCauseSentence,
   type ModelFailure,
-} from "@fungi.computer/mule";
+} from "@fungi.computer/mule/model-failure";
 
 /** Whether a model is connected, with the one fix the host offers. */
 export type ParakeetModelSetup = Readonly<{

@@ -286,10 +286,34 @@
   }
 }
 
-/* A decision that took the composer over sits on the same surface: its
-   choices are rows on the composer, not a floating list box inside it. */
+/* The conversation owns one bounded bottom dock. Long questions scroll
+   inside it while the actions stay visible. */
+.chat-composer[data-decision] {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex-shrink: 1;
+  max-height: 70%;
+}
 .chat-composer .parakeet-decision {
-  padding: var(--spacing-xs) var(--spacing-sm) 0;
+  min-height: 0;
+  padding: var(--spacing-sm);
+  overflow: hidden;
+}
+.parakeet-decision-content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.parakeet-decision-content > * {
+  flex-shrink: 0;
+}
+.parakeet-decision-content input {
+  height: 32px;
+  min-height: 32px;
 }
 /* The options are the composer's own rows, not a box inside it. Rows and
  * the Details trigger keep a small hover inset and pull out by it, so their
@@ -330,6 +354,10 @@
 /* A decision's highlight is the reducer's, not the list's own active row. */
 .parakeet-decision .parakeet-decision-list [role="option"] {
   padding-inline: var(--spacing-xs);
+  padding-block: 0;
+  height: 32px;
+  min-height: 32px;
+  overflow: hidden;
   background: transparent;
 }
 
@@ -515,6 +543,7 @@ pre.th-code {
 /* The decision's Later and Send sit on the composer's bottom edge, Send as the
    same keycap the composer sends with. */
 .parakeet-decision-actions {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: flex-end;

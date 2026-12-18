@@ -200,6 +200,21 @@ async function mount(asking: boolean, prompt: Json = decision) {
       )?.set?.call(textarea(), text);
       textarea().dispatchEvent(new Event("input", { bubbles: true }));
     });
+  const other = () => {
+    const field = group()?.querySelector<HTMLInputElement>(
+      'input[aria-label="Other…"]',
+    );
+    if (!field) throw new Error("Missing Other field");
+    return field;
+  };
+  const typeOther = async (text: string) =>
+    settle(() => {
+      Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+      )?.set?.call(other(), text);
+      other().dispatchEvent(new Event("input", { bubbles: true }));
+    });
   const key = async (name: string) =>
     settle(() => {
       const target = container.querySelector('[role="listbox"]');
@@ -226,6 +241,8 @@ async function mount(asking: boolean, prompt: Json = decision) {
     group,
     textarea,
     type,
+    other,
+    typeOther,
     key,
     button,
     close: async () => {
@@ -238,7 +255,7 @@ async function mount(asking: boolean, prompt: Json = decision) {
   };
 }
 
-it("a question sits above the field, numbers only move, and Enter answers the picked row", async () => {
+it("a question replaces the field, numbers only move, and Enter answers the picked row", async () => {
   const page = await mount(true);
   try {
     await vi.waitFor(async () => {
@@ -247,8 +264,7 @@ it("a question sits above the field, numbers only move, and Enter answers the pi
     });
     const group = page.group();
     expect(group?.getAttribute("aria-label")).toBe("Agent question 1 of 1");
-    // The field stays usable while the question waits.
-    expect(page.textarea().closest("[hidden]")).toBeNull();
+    expect(page.container.querySelector("textarea")).toBeNull();
     expect(group?.textContent).toContain("1. Blue (recommended)");
     // Nothing is preselected: neither Send nor Enter answers until a pick.
     expect(page.container.querySelector("[data-highlight]")).toBeNull();
@@ -281,7 +297,7 @@ it("a question sits above the field, numbers only move, and Enter answers the pi
   }
 });
 
-it("a question shows over a non-empty draft without touching it", async () => {
+it("Later restores the normal draft after the question replaces it", async () => {
   const page = await mount(false);
   try {
     await page.type("half a thought");
@@ -292,8 +308,11 @@ it("a question shows over a non-empty draft without touching it", async () => {
       await page.settle();
       expect(page.group()).not.toBeNull();
     });
+    expect(page.container.querySelector("textarea")).toBeNull();
+    await page.settle(() => {
+      page.button("Later").click();
+    });
     expect(page.textarea().value).toBe("half a thought");
-    expect(page.textarea().closest("[hidden]")).toBeNull();
   } finally {
     await page.close();
   }
@@ -367,7 +386,7 @@ it("a card that appears while nothing has focus takes the keys at once, with no 
   }
 });
 
-it("a card that appears while the person is typing leaves the caret, even if the field was just emptied", async () => {
+it("a question takes focus from the empty field it replaces", async () => {
   const page = await mount(false);
   try {
     await page.type("x");
@@ -385,13 +404,14 @@ it("a card that appears while the person is typing leaves the caret, even if the
       await page.settle();
       expect(page.group()).not.toBeNull();
     });
-    expect(document.activeElement).toBe(page.textarea());
+    expect(page.container.querySelector("textarea")).toBeNull();
+    expect(document.activeElement).toBe(listOf(page));
   } finally {
     await page.close();
   }
 });
 
-it("a card over a field that holds a draft leaves the caret where it is", async () => {
+it("a question takes focus while keeping the hidden ordinary draft", async () => {
   const page = await mount(false);
   try {
     await page.type("half a thought");
@@ -403,40 +423,28 @@ it("a card over a field that holds a draft leaves the caret where it is", async 
       await page.settle();
       expect(page.group()).not.toBeNull();
     });
-    expect(document.activeElement).toBe(page.textarea());
+    expect(page.container.querySelector("textarea")).toBeNull();
+    expect(document.activeElement).toBe(listOf(page));
   } finally {
     await page.close();
   }
 });
 
-it("Other moves to the normal composer, and what is sent there answers the question", async () => {
+it("Other is answered in the card without using the normal composer", async () => {
   const page = await mount(true);
   try {
     await vi.waitFor(async () => {
       await page.settle();
       expect(page.group()).not.toBeNull();
     });
-    // The card has no field of its own for a written answer.
-    expect(page.group()?.querySelector("input")).toBeNull();
     await page.key("3");
-    expect(
-      page.container.querySelector("[data-highlight]")?.textContent,
-    ).toContain("3. Other…");
-    await page.key("Enter");
-    expect(document.activeElement).toBe(page.textarea());
-    await page.type("hello world");
-    expect(page.textarea().value).toBe("hello world");
+    expect(document.activeElement).toBe(page.other());
+    expect(page.container.querySelector("textarea")).toBeNull();
+    await page.typeOther("hello world");
     await page.settle(() => {
-      page.textarea().dispatchEvent(
-        new KeyboardEvent("keydown", {
-          key: "Enter",
-          bubbles: true,
-          cancelable: true,
-        }),
-      );
+      page.button("Send").click();
     });
-    await vi.waitFor(async () => {
-      await page.settle();
+    await vi.waitFor(() => {
       expect(page.call).toHaveBeenCalledWith(
         "answerFlow",
         expect.objectContaining({
@@ -470,7 +478,7 @@ it("never writes slash-command text or an error line between the thread and the 
   }
 });
 
-it("answers Other from the composer with the checked options kept, and says so in the composer", async () => {
+it("answers Other inside the card with checked options kept", async () => {
   const multiple: Json = {
     type: "prompt",
     prompt: {
@@ -505,23 +513,11 @@ it("answers Other from the composer with the checked options kept, and says so i
     await page.key("2");
     await page.key(" ");
     await page.key("3");
-    await page.key("Enter");
-    // The composer says it is answering, and the card's Send does not disagree.
-    expect(page.textarea().placeholder).toBe("Type your answer…");
-    expect(
-      [...page.container.querySelectorAll("button")].some(
-        (button) => button.textContent === "Send",
-      ),
-    ).toBe(false);
-    await page.type("and also red");
+    expect(document.activeElement).toBe(page.other());
+    expect(page.container.querySelector("textarea")).toBeNull();
+    await page.typeOther("and also red");
     await page.settle(() => {
-      page.textarea().dispatchEvent(
-        new KeyboardEvent("keydown", {
-          key: "Enter",
-          bubbles: true,
-          cancelable: true,
-        }),
-      );
+      page.button("Send").click();
     });
     await vi.waitFor(async () => {
       await page.settle();

@@ -19,14 +19,8 @@ export type DecisionController = Readonly<{
   view: DecisionView | undefined;
   /** Apply what the person did; every key and click goes through here. */
   dispatch: (intent: DecisionIntent) => void;
-  /** Postpone this decision: it leaves the composer and waits in the footer. */
+  /** Postpone this decision and restore the ordinary composer. */
   later: () => void;
-  /**
-   * Answer with words written elsewhere (the composer) through the same
-   * reducer as a click: checked options ride along, and the card goes to
-   * `sending`. False when the answer was not taken.
-   */
-  answerWith: (text: string) => boolean;
 }>;
 
 type Held = Readonly<{
@@ -154,10 +148,5 @@ export function useDecision(
           }),
     later: context.later,
     dispatch,
-    answerWith: (text) => {
-      dispatch({ type: "type", text });
-      dispatch({ type: "enter" });
-      return latest.current?.state.phase === "sending";
-    },
   };
 }

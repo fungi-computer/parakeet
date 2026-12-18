@@ -212,6 +212,23 @@ export function ParakeetView({
   const contributions = useClientContributions();
   // The decision in the composer is not also a footer row.
   const answering = slash.awaiting.current?.key;
+  const questionKeys = new Set(
+    slash.awaiting.items
+      .filter((item) => item.kind === "question")
+      .map((item) => item.key),
+  );
+  const deferredQuestions = contributions.map(({ entryId, value }) => (
+    <ClientRows
+      key={entryId}
+      entryId={entryId}
+      rows={value.panel.filter((row) => {
+        const key = JSON.stringify([entryId, row.id]);
+        return key !== answering && questionKeys.has(key);
+      })}
+      actions={clientActions}
+      onOpen={onOpen}
+    />
+  ));
   // The calls whose question card is open are waiting on the person.
   const askingCalls = useMemo(
     () =>
@@ -242,7 +259,7 @@ export function ParakeetView({
   return (
     <ParakeetHostFactsContext.Provider value={hostFacts ?? noHostFacts}>
       <div
-        className="parakeet flex h-full flex-col items-stretch"
+        className="parakeet flex h-full min-h-0 flex-col items-stretch"
         data-parakeet="standalone"
         data-testid="parakeet-view"
         onClickCapture={(event) => {
@@ -254,7 +271,7 @@ export function ParakeetView({
             event.preventDefault();
         }}
       >
-        <div className="flex h-full w-full flex-col border-r border-base-300">
+        <div className="flex min-h-0 w-full flex-1 flex-col border-r border-base-300">
           <AnswerWaitContext.Provider value={askingCalls}>
             <ConversationTimeline
               hideSoleAuthor={hideSoleAuthor === true}
@@ -262,6 +279,7 @@ export function ParakeetView({
                 visitor === undefined && disambiguateAuthors === true
               }
               clientActions={clientActions}
+              deferredQuestions={deferredQuestions}
               onOpen={onOpen}
               focusAfterJump={textareaRef}
               empty={empty}
@@ -273,7 +291,9 @@ export function ParakeetView({
           </AnswerWaitContext.Provider>
           {contributions.some(({ entryId, value }) =>
             value.panel.some(
-              (row) => JSON.stringify([entryId, row.id]) !== answering,
+              (row) =>
+                JSON.stringify([entryId, row.id]) !== answering &&
+                !questionKeys.has(JSON.stringify([entryId, row.id])),
             ),
           ) ? (
             <section
@@ -284,7 +304,9 @@ export function ParakeetView({
                 const value = {
                   ...contribution,
                   panel: contribution.panel.filter(
-                    (row) => JSON.stringify([entryId, row.id]) !== answering,
+                    (row) =>
+                      JSON.stringify([entryId, row.id]) !== answering &&
+                      !questionKeys.has(JSON.stringify([entryId, row.id])),
                   ),
                 };
                 // An extension's retained-event notice and null-anchor rows
@@ -393,6 +415,7 @@ function ConversationInteraction({
 }
 
 function ConversationTimeline({
+  deferredQuestions,
   hideSoleAuthor,
   disambiguateAuthors,
   clientActions,
@@ -412,6 +435,7 @@ function ConversationTimeline({
   | "formatAssistantText"
   | "disambiguateAuthors"
 > & {
+  deferredQuestions: ReactNode;
   hideSoleAuthor: boolean;
   focusAfterJump: RefObject<HTMLTextAreaElement>;
   clientActions: ReturnType<typeof useClientActions>;
@@ -763,6 +787,7 @@ function ConversationTimeline({
           ) : hasMoreHistory || modelSetup?.state === "missing" ? null : (
             (empty ?? <ConversationStarters />)
           )}
+          {deferredQuestions}
           {modelSetup?.state === "missing" ? (
             <div
               className={`flex items-center justify-center p-6 ${count === 0 ? "h-full" : "min-h-64"}`}

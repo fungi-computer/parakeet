@@ -54,9 +54,6 @@ it("a card that replaces the one being answered starts with nothing picked", asy
           total={2}
           onLater={() => undefined}
           takeFocus={false}
-          onWrite={() => undefined}
-          onWriting={() => undefined}
-          registerAnswer={() => undefined}
         />,
       );
       await Promise.resolve();
@@ -112,8 +109,7 @@ it("shows a refused answer as a toast, not as text in the card", async () => {
         dispatch={() => undefined}
         onLater={() => undefined}
         takeFocus={false}
-        onWrite={() => undefined}
-        onWriting={() => undefined}
+
         onRefusal={(message) => {
           toasts.push(message);
           return true;
@@ -152,8 +148,7 @@ it("keeps a refused answer inline when no toast surface takes it", async () => {
         dispatch={() => undefined}
         onLater={() => undefined}
         takeFocus={false}
-        onWrite={() => undefined}
-        onWriting={() => undefined}
+
         onRefusal={() => false}
       />,
     );

@@ -111,7 +111,7 @@ export type ParakeetInteractions = Readonly<{
     focus: () => void;
   }>;
   /**
-   * Unfinished approval choices, in memory for this session only. They outlive
+   * Unfinished decision choices, in memory for this session only. They outlive
    * the card that drew them, so a card that is hidden and drawn again resumes
    * the person's choice instead of starting on the first row.
    */
@@ -171,7 +171,7 @@ export function createParakeetInteractions(): ParakeetInteractions {
     setAwaiting({
       items: [
         ...state.awaiting.items.filter(({ key }) => key !== item.key),
-        item,
+        { ...item, draft: item.draft ?? new DecisionDraft() },
       ],
     });
     return () => {

@@ -6,7 +6,7 @@ import {
   parseCodexPatch,
   type CodexPatchFile,
 } from "@fungi.computer/knapsack/patch";
-import { filesEditFailureSchema } from "@fungi.computer/knapsack";
+import { filesEditFailureSchema } from "@fungi.computer/knapsack/files-edit";
 import {
   formatPatch,
   parsePatch,

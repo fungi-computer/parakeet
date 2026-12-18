@@ -1,5 +1,40 @@
 # @fungi.computer/parakeet
 
+## 0.23.1
+
+### Patch Changes
+
+- Changes since 0.23.0:
+
+  - fix(packages): list the packed files that drifted from the stranger
+    inventories
+  - fix(parakeet): keep provider runtime out of browser failure displays
+  - fix(repo): check stranger inventories before building pull requests
+  - fix(parakeet): keep the whole answer and drop the repeated question label
+  - fix(repository): run and report every nightly proof step
+  - fix(parakeet): dock questions in place of the composer
+  - fix(oyster): share package staging and preserve setup failures
+
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar@0.45.2
+  - @fungi.computer/caps@0.23.1
+  - @fungi.computer/gills@0.4.1
+  - @fungi.computer/knapsack@0.4.69
+  - @fungi.computer/mule@0.4.8
+  - @fungi.computer/puffball@0.26.0
+  - @fungi.computer/session-wire@0.0.49
+  - @fungi.computer/shiitake@0.25.53
+  - @fungi.computer/sigils@0.3.4
+  - @fungi.computer/bird-dog@0.3.18
+
 ## 0.23.0
 
 ### Minor Changes

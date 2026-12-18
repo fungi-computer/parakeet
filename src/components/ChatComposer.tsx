@@ -157,8 +157,6 @@ export type ChatComposerProps = {
   onImagesChange?: ((images: ComposerController["images"]) => void) | undefined;
 };
 
-/** How long after a keystroke the field still counts as being typed in. */
-const typingQuietMs = 1_500;
 const noImages = [] as const;
 
 function HostComposerTextarea({
@@ -649,8 +647,7 @@ export const ChatComposer = memo(function ChatComposer({
   const slashListId = `${textareaId}-commands`;
   const fileInput = useRef<HTMLInputElement>(null);
   const { busy } = presentations[status];
-  // A waiting decision sits above the draft field, never over it: the person
-  // can keep typing while it waits, whatever the draft holds.
+  // A waiting decision owns this dock; the ordinary draft remains in its owner.
   const takeover = useAskedTakeover(slash?.awaiting.current);
   const takeoverKey = takeover?.key;
   const toast = slash?.store.toast;
@@ -658,27 +655,6 @@ export const ChatComposer = memo(function ChatComposer({
     (message: string) => toast?.({ variant: "error", message }) === true,
     [toast],
   );
-  // The card whose Other row is chosen: the composer's text answers it.
-  const [writingFor, setWritingFor] = useState<string>();
-  const writing = takeoverKey !== undefined && writingFor === takeoverKey;
-  const onWriting = useCallback(
-    (chosen: boolean) => {
-      setWritingFor(chosen ? takeoverKey : undefined);
-    },
-    [takeoverKey],
-  );
-  const writtenAnswer = useRef<((text: string) => boolean) | undefined>(
-    undefined,
-  );
-  const registerAnswer = useCallback(
-    (answer: ((text: string) => boolean) | undefined) => {
-      writtenAnswer.current = answer;
-    },
-    [],
-  );
-  const focusComposer = useCallback(() => {
-    textareaRef.current?.focus();
-  }, [textareaRef]);
   // A full queue is a toast naming the limit, never text above the field.
   useEffect(() => {
     if (admissionError === undefined) return;
@@ -691,34 +667,15 @@ export const ChatComposer = memo(function ChatComposer({
   const seenTakeover = useRef<string | undefined>(undefined);
   const hadFocus = useRef(false);
   const takesFocus = useRef(false);
-  // When the person last pressed a key in the field: a card that appears just
-  // after typing must not take the caret.
-  const lastKeystroke = useRef(0);
-  useEffect(() => {
-    const field = textareaRef.current;
-    if (field === null) return undefined;
-    const stamp = () => {
-      lastKeystroke.current = Date.now();
-    };
-    field.addEventListener("keydown", stamp);
-    return () => {
-      field.removeEventListener("keydown", stamp);
-    };
-  }, [textareaRef]);
   if (seenTakeover.current !== takeoverKey) {
     seenTakeover.current = takeoverKey;
     const inField = document.activeElement === textareaRef.current;
     const nowhere =
       document.activeElement === null ||
       document.activeElement === document.body;
-    const idle =
-      draft === "" && Date.now() - lastKeystroke.current > typingQuietMs;
-    // The card's keys work at once when focus is in an empty, idle field or
-    // nowhere; a person who is typing, or focused elsewhere, keeps the caret.
-    // Focus is not a selection: no row is highlighted by it.
-    takesFocus.current =
-      takeoverKey !== undefined && idle && (inField || nowhere);
-    hadFocus.current = takeoverKey !== undefined && idle && inField;
+    // A card takes focus from the field it replaces, never from another control.
+    takesFocus.current = takeoverKey !== undefined && (inField || nowhere);
+    if (takeoverKey !== undefined) hadFocus.current = inField;
   }
   const restoreFocus = hadFocus.current;
   useEffect(() => {
@@ -785,30 +742,13 @@ export const ChatComposer = memo(function ChatComposer({
     queueWhileBusy: true,
     blocked: recallBusy,
   });
-  // With Other chosen, what is sent here answers the waiting question through
-  // the card's own host, exactly as a pick does; nothing becomes a prompt.
   const sendFromComposer = (delivery: PromptDelivery) => {
-    const text = draft.trim();
-    const pending = writing ? takeover?.host.snapshot().prompt : undefined;
-    if (text === "" || pending?.request.type !== "decision") {
-      if (fitting.current) return;
-      if (images.length === 0) onSend(delivery);
-      else
-        void prepareImages().then((ready) => {
-          if (ready) onSend(delivery);
-        });
-      return;
-    }
-    const limit = pending.request.other?.maxLength;
-    if (limit !== undefined && text.length > limit) {
-      refuse(
-        `That answer is ${String(text.length)} characters and the limit is ${String(limit)}. Shorten it and send again.`,
-      );
-      return;
-    }
-    // The card's own reducer shapes the answer (checked options ride along)
-    // and moves the card to `sending`; a refusal is its toast.
-    if (writtenAnswer.current?.(text) === true) onChange("");
+    if (fitting.current) return;
+    if (images.length === 0) onSend(delivery);
+    else
+      void prepareImages().then((ready) => {
+        if (ready) onSend(delivery);
+      });
   };
   // Esc stops only a turn already running; queued work or a send still being
   // admitted is stopped by the explicit Stop key.
@@ -882,7 +822,10 @@ export const ChatComposer = memo(function ChatComposer({
   });
 
   return (
-    <div className="chat-composer not-prose flex-shrink-0">
+    <div
+      className="chat-composer not-prose flex-shrink-0"
+      data-decision={takeover !== undefined || undefined}
+    >
       {slash?.interactions.notice === undefined ? null : (
         <div
           className="parakeet-command-notice px-3 py-1.5 text-xs"
@@ -897,68 +840,66 @@ export const ChatComposer = memo(function ChatComposer({
           ? ""
           : `Agent ${takeover.kind} ${String(slash.awaiting.position)} of ${String(slash.awaiting.total)} needs your answer`}
       </div>
-      <ComposerShell
-        aria-label="Message composer"
-        action={row === undefined ? sendAction : undefined}
-        menu={
-          slash === undefined ? undefined : (
-            <SlashMenu slash={slash} listId={slashListId} />
-          )
-        }
-        attachments={
-          images.length > 0 ? (
-            <ComposerAttachments
-              images={images}
-              onRemove={
-                onImagesChange === undefined
-                  ? undefined
-                  : (index) => {
-                      onImagesChange(
-                        images.filter((_image, at) => at !== index),
-                      );
-                    }
-              }
-            />
-          ) : undefined
-        }
-        input={
-          <>
-            {takeover === undefined || slash === undefined ? null : (
-              <DecisionComposer
-                item={takeover}
-                key={takeover.key}
-                position={slash.awaiting.position}
-                total={slash.awaiting.total}
-                onLater={() => {
-                  slash.store.awaiting.later(takeover.key);
-                }}
-                takeFocus={takesFocus.current}
-                onRefusal={refuse}
-                onWrite={focusComposer}
-                onWriting={onWriting}
-                registerAnswer={registerAnswer}
+      {takeover !== undefined && slash !== undefined ? (
+        <DecisionComposer
+          item={takeover}
+          key={takeover.key}
+          position={slash.awaiting.position}
+          total={slash.awaiting.total}
+          onLater={() => {
+            slash.store.awaiting.later(takeover.key);
+          }}
+          takeFocus={takesFocus.current}
+          onRefusal={refuse}
+        />
+      ) : (
+        <ComposerShell
+          aria-label="Message composer"
+          action={row === undefined ? sendAction : undefined}
+          menu={
+            slash === undefined ? undefined : (
+              <SlashMenu slash={slash} listId={slashListId} />
+            )
+          }
+          attachments={
+            images.length > 0 ? (
+              <ComposerAttachments
+                images={images}
+                onRemove={
+                  onImagesChange === undefined
+                    ? undefined
+                    : (index) => {
+                        onImagesChange(
+                          images.filter((_image, at) => at !== index),
+                        );
+                      }
+                }
               />
-            )}
-            <div>
-              <HostComposerTextarea
-                queuedRecall={queuedRecall}
-                placeholder={writing ? "Type your answer…" : placeholder}
-                onChange={onChange}
-                onAbort={escapeStops ? onAbort : undefined}
-                onSend={() => {
-                  sendFromComposer(busy ? "followUp" : "steer");
-                }}
-                slash={slash}
-                slashListId={slashListId}
-                textareaId={textareaId}
-                textareaRef={textareaRef}
-                value={draft}
-              />
-            </div>
-          </>
-        }
-        row={row}
-      />
+            ) : undefined
+          }
+          input={
+            <>
+              <div>
+                <HostComposerTextarea
+                  queuedRecall={queuedRecall}
+                  placeholder={placeholder}
+                  onChange={onChange}
+                  onAbort={escapeStops ? onAbort : undefined}
+                  onSend={() => {
+                    sendFromComposer(busy ? "followUp" : "steer");
+                  }}
+                  slash={slash}
+                  slashListId={slashListId}
+                  textareaId={textareaId}
+                  textareaRef={textareaRef}
+                  value={draft}
+                />
+              </div>
+            </>
+          }
+          row={row}
+        />
+      )}
       {slash === undefined ? null : (
         <p className="sr-only" id={`${textareaId}-guidance`}>
           {formatHints(slash.hints)}

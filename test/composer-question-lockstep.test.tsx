@@ -32,8 +32,6 @@ for (const fixture of awaitingFixtures)
             dispatch={() => undefined}
             onLater={() => undefined}
             takeFocus={false}
-            onWrite={() => undefined}
-            onWriting={() => undefined}
           />,
         );
         await Promise.resolve();
@@ -48,6 +46,10 @@ for (const fixture of awaitingFixtures)
       const texts = new Map(view.rows.map((row) => [row.text, drawn(row)]));
       for (const listed of decisionViewText(view)) {
         const token = texts.get(listed) ?? listed;
+        if (
+          view.rows.some((row) => row.kind === "other" && row.text === listed)
+        )
+          continue;
         if (token === view.other?.text && token !== "") continue;
         const at = surface.indexOf(squash(token), from);
         expect(
@@ -59,8 +61,12 @@ for (const fixture of awaitingFixtures)
       const typed = group?.querySelector<HTMLInputElement>(
         'input:not([type="checkbox"])',
       );
-      // The Other row has no field: a written answer lives in the composer.
-      expect(typed).toBeNull();
+      if (view.other === undefined) expect(typed).toBeNull();
+      else {
+        expect(typed?.getAttribute("aria-label")).toBe(view.other.label);
+        expect(typed?.value).toBe(view.other.text);
+        expect(typed?.maxLength).toBe(view.other.maxLength);
+      }
       const highlighted = [
         ...(group?.querySelectorAll("[data-highlight]") ?? []),
       ];
@@ -68,7 +74,7 @@ for (const fixture of awaitingFixtures)
       const unspaced = (text: string) => text.replace(/\s+/gu, "");
       expect(highlighted.map((node) => unspaced(node.textContent))).toEqual(
         view.rows
-          .filter((row) => row.highlighted)
+          .filter((row) => row.kind === "option" && row.highlighted)
           .map((row) => unspaced(`${drawn(row)}${row.description ?? ""}`)),
       );
       const checks = [
@@ -77,16 +83,16 @@ for (const fixture of awaitingFixtures)
         ) ?? []),
       ];
       expect(checks.map((box) => box.checked)).toEqual(
-        view.multiple ? view.rows.map((row) => row.toggled) : [],
+        view.multiple
+          ? view.rows
+              .filter((row) => row.kind === "option")
+              .map((row) => row.toggled)
+          : [],
       );
       const send = [...container.querySelectorAll("button")].find(
         (button) => button.textContent === "Send",
       );
-      // With Other chosen the composer sends the written answer, so the card
-      // shows no Send key to disagree with it.
-      if (view.rows.some((row) => row.kind === "other" && row.highlighted))
-        expect(send).toBeUndefined();
-      else expect(send?.disabled).toBe(!view.canSend);
+      expect(send?.disabled).toBe(!view.canSend);
     } finally {
       act(() => {
         root.unmount();

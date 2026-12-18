@@ -124,7 +124,7 @@ try {
         a.left < b.right &&
         b.left < a.right;
 
-      // 1. Other: no field in the card; the normal composer answers.
+      // 1. Other is answered inside the card that replaces the composer.
       {
         const page = await open();
         await page.getByText("First I would like to know").waitFor();
@@ -141,26 +141,29 @@ try {
         );
         await page.getByText("Waiting for your answer").first().waitFor();
         assert.equal(
-          await card(page).locator("input").count(),
+          await page.locator("textarea").count(),
           0,
-          `${label}: no inline field in the card`,
+          `${label}: the question replaces the ordinary composer`,
         );
-        await card(page).getByText("3. Other…").click();
-        const focused = await page.evaluate(
-          () => globalThis.document.activeElement?.tagName,
-        );
+        const other = card(page).getByRole("textbox", {
+          name: "Other…",
+          exact: true,
+        });
+        await other.click();
         assert.equal(
-          focused,
-          "TEXTAREA",
-          `${label}: Other focuses the composer`,
+          await other.evaluate(
+            (node) => node === globalThis.document.activeElement,
+          ),
+          true,
+          `${label}: Other is focused inside the card`,
         );
         await page.keyboard.type("hello world");
         assert.equal(
-          await page.locator("textarea").inputValue(),
+          await other.inputValue(),
           "hello world",
           `${label}: the space types`,
         );
-        await shot(page, "2-other-composer");
+        await shot(page, "2-other-card");
         await page.keyboard.press("Enter");
         await card(page).waitFor({ state: "detached" });
         const answers = await page.evaluate(() =>
@@ -185,6 +188,10 @@ try {
           globalThis.setAsking(true);
         });
         await card(page).waitFor();
+        await card(page)
+          .getByRole("button", { name: "Later", exact: true })
+          .click();
+        await card(page).waitFor({ state: "detached" });
         await page.locator("textarea").click();
         await page.keyboard.type("Hello? We are having some issues");
         await page.keyboard.press("Enter");
@@ -223,7 +230,7 @@ try {
     }
   }
   process.stdout.write(
-    "Other answers in the normal composer, a queued message sits in the thread without overlap, the paused goal shows once, at 1440/390px, light and dark.\n",
+    "Other answers in the question card, Later restores the composer, a queued message sits in the thread without overlap, the paused goal shows once, at 1440/390px, light and dark.\n",
   );
 } finally {
   if (browser) await browser.close();

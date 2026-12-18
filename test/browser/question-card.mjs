@@ -79,6 +79,7 @@ try {
     .parse(server.address());
   browser = await launchIsolatedChromium(chromium, [port]);
   const shotsDirectory = process.env.PARAKEET_SCREENSHOT_DIR;
+  if (shotsDirectory) await mkdir(shotsDirectory, { recursive: true });
   for (const width of [1440, 390]) {
     const open = async () => {
       const page = await browser.newPage({ viewport: { height: 900, width } });
@@ -267,18 +268,17 @@ try {
       await page.close();
     }
 
-    // D7: never steal focus while someone is typing.
+    // A pending question replaces even a nonempty composer without losing its draft.
     {
       const page = await open();
-      await page.locator("textarea").focus();
-      await page.keyboard.type("hel");
+      await page.locator("textarea").fill("hel");
       await page.evaluate(() => globalThis.setAsking(true));
       await card(page).waitFor();
-      assert.equal(
-        await page.evaluate(() => globalThis.document.activeElement?.tagName),
-        "TEXTAREA",
-        `${width}px: the caret stays with the typist`,
-      );
+      assert.equal(await page.locator("textarea").count(), 0);
+      await card(page)
+        .getByRole("button", { name: "Later", exact: true })
+        .click();
+      await page.locator("textarea").waitFor();
       assert.equal(await page.locator("textarea").inputValue(), "hel");
       await page.close();
     }
@@ -409,7 +409,7 @@ try {
       await refused.close();
     }
   process.stdout.write(
-    "a setup question takes the keys at once over an empty or unfocused composer, never over typing, and its answer reads as the person's own message at 1440/390px.\n",
+    "a setup question takes the keys at once over an empty or unfocused composer, preserving the ordinary draft, and its answer reads as the person's own message at 1440/390px.\n",
   );
 } finally {
   if (browser) await browser.close();

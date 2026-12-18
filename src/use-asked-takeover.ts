@@ -27,6 +27,7 @@ export function useAskedTakeover(
   // Only the item in front is remembered; one that left the queue is forgotten.
   for (const key of asked.current)
     if (key !== candidate.key) asked.current.delete(key);
-  if (snapshot?.prompt !== undefined) asked.current.add(candidate.key);
+  if (snapshot?.prompt?.request.type === "decision")
+    asked.current.add(candidate.key);
   return asked.current.has(candidate.key) ? candidate : undefined;
 }

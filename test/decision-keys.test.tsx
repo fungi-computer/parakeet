@@ -24,8 +24,6 @@ async function mount() {
   const host = createWhistleInteractionHost({ title: "Question" });
   const session = host.begin();
   const answers: WhistleDecisionAnswer[] = [];
-  const writes: boolean[] = [];
-  let writing = false;
   void session.interaction.prompt(ask).then((given) => {
     answers.push(given);
   });
@@ -46,13 +44,6 @@ async function mount() {
         total={1}
         onLater={() => undefined}
         takeFocus
-        onWrite={() => {
-          writes.push(true);
-        }}
-        onWriting={(chosen) => {
-          writing = chosen;
-        }}
-        registerAnswer={() => undefined}
       />,
     );
     await Promise.resolve();
@@ -80,8 +71,6 @@ async function mount() {
     );
   return {
     answers,
-    writes,
-    writing: () => writing,
     container,
     list,
     press,
@@ -140,32 +129,26 @@ it("picks the highlighted option with Enter or Space, and nothing before a move"
   }
 });
 
-it("Enter and Space on Other hand the answer to the composer, with no field in the card", async () => {
+it("Other is a field in the card, reached by its number and left with Escape", async () => {
   const card = await mount();
   try {
-    expect(card.container.querySelector("input")).toBeNull();
+    const field = card.container.querySelector("input");
+    expect(field?.getAttribute("aria-label")).toBe("Other…");
     await card.press("4");
-    expect(card.highlighted()[0]).toContain("Other…");
-    expect(card.writing()).toBe(true);
-    await card.press("Enter");
-    await card.press(" ");
-    expect(card.writes).toHaveLength(2);
-    expect(card.container.querySelector("input")).toBeNull();
+    expect(document.activeElement).toBe(field);
     expect(card.answers).toEqual([]);
-    // Leaving the row means the composer no longer answers.
-    await card.press("k");
-    expect(card.writing()).toBe(false);
+    await card.press("Escape");
+    expect(document.activeElement).toBe(card.list());
   } finally {
     await card.close();
   }
 });
 
-it("a letter or Tab does not start a typed answer inside the card", async () => {
+it("ordinary keys in the option list do not edit the Other field", async () => {
   const card = await mount();
   try {
     await card.press("x");
-    await card.press("Tab");
-    expect(card.container.querySelector("input")).toBeNull();
+    expect(card.container.querySelector("input")?.value).toBe("");
     expect(card.highlighted()).toEqual([]);
     expect(card.answers).toEqual([]);
   } finally {

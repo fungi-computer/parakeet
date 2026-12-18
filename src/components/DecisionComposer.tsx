@@ -1,3 +1,5 @@
+import { Card } from "@fungi.computer/caps/components/card";
+import { Input } from "@fungi.computer/caps/components/input";
 import { Checkbox } from "@fungi.computer/caps/components/checkbox";
 import { KeycapButton } from "@fungi.computer/caps/components/keycap";
 import { Listbox } from "@fungi.computer/caps/components/listbox";
@@ -13,7 +15,7 @@ import type {
 import { useDecision } from "../use-decision.js";
 import { PromptHeader } from "./InteractionPanel.js";
 
-/** Props for a waiting decision, drawn above the draft field. */
+/** Props for a waiting decision, docked in place of the draft field. */
 export type DecisionComposerProps = Readonly<{
   /** The waiting decision to answer. */
   item: AwaitingItem;
@@ -21,7 +23,7 @@ export type DecisionComposerProps = Readonly<{
   position: number;
   /** Every waiting decision. */
   total: number;
-  /** Postpone the decision; it waits in the footer row. */
+  /** Postpone the decision without answering it. */
   onLater: () => void;
   /** The person was typing in the composer, so focus follows into the list. */
   takeFocus: boolean;
@@ -30,18 +32,12 @@ export type DecisionComposerProps = Readonly<{
    * did (or without this), the card shows the text inline instead.
    */
   onRefusal?: ((message: string) => boolean) | undefined;
-  /** The person chose the Other row: their answer is written in the composer. */
-  onWrite: () => void;
-  /** Whether the Other row is the chosen one, so the composer's text answers. */
-  onWriting: (writing: boolean) => void;
-  /** Hand the composer this card's way to take a written answer; undefined when it leaves. */
-  registerAnswer: (answer: ((text: string) => boolean) | undefined) => void;
 }>;
 
 const kindNames = { question: "Question", approval: "Approval" } as const;
 
 /**
- * A decision the Agent waits on, above the draft field: the decision's rows,
+ * A decision the Agent waits on, in the composer dock: the decision's rows,
  * an Other line, and Send / Later. It binds one waiting decision to its
  * reducer and draws the result.
  */
@@ -52,19 +48,8 @@ export function DecisionComposer({
   onLater,
   takeFocus,
   onRefusal,
-  onWrite,
-  onWriting,
-  registerAnswer,
 }: DecisionComposerProps) {
   const decision = useDecision(item, { position, total, later: onLater });
-  const answerWith = useRef(decision.answerWith);
-  answerWith.current = decision.answerWith;
-  useEffect(() => {
-    registerAnswer((text) => answerWith.current(text));
-    return () => {
-      registerAnswer(undefined);
-    };
-  }, [registerAnswer]);
   if (decision.view === undefined) return null;
   return (
     <DecisionPanel
@@ -73,8 +58,6 @@ export function DecisionComposer({
       onLater={decision.later}
       takeFocus={takeFocus}
       onRefusal={onRefusal}
-      onWrite={onWrite}
-      onWriting={onWriting}
     />
   );
 }
@@ -89,16 +72,12 @@ export function DecisionPanel({
   onLater,
   takeFocus,
   onRefusal,
-  onWrite,
-  onWriting,
 }: Readonly<{
   view: DecisionView;
   dispatch: (intent: DecisionIntent) => void;
   onLater: () => void;
   takeFocus: boolean;
   onRefusal?: ((message: string) => boolean) | undefined;
-  onWrite: () => void;
-  onWriting: (writing: boolean) => void;
 }>) {
   // A refusal is a toast, never text that reflows the card; it stays inline
   // only when no toast surface took it.
@@ -114,12 +93,10 @@ export function DecisionPanel({
     if (takeFocus) list.current?.focus();
   }, [takeFocus]);
   const rows = view.rows;
-  // The Other row has no field of its own: the answer is written in the
-  // composer, and while the row is chosen whatever is sent there answers.
-  const writing = rows.some((row) => row.kind === "other" && row.highlighted);
+  const otherInput = useRef<HTMLInputElement>(null);
   useEffect(() => {
-    onWriting(writing);
-  }, [writing, onWriting]);
+    if (view.other?.focused) otherInput.current?.focus();
+  }, [view.other?.focused]);
   const sending = view.phase === "sending";
   const act = (event: KeyboardEvent, handled: boolean, run: () => void) => {
     if (!handled) return false;
@@ -139,15 +116,13 @@ export function DecisionPanel({
       act(event, key === "ArrowUp" || key === "k", () => {
         dispatch({ type: "move", delta: -1 });
       }) ||
-      // Enter picks a single choice; on the Other row it moves to the composer.
+      // Enter picks a single choice; on the Other row it focuses the answer field.
       act(event, key === "Enter", () => {
-        if (writing) onWrite();
-        else dispatch({ type: "enter" });
+        dispatch({ type: "enter" });
       }) ||
       // Space picks a single choice like Enter, and toggles one of several.
       act(event, key === " ", () => {
-        if (writing) onWrite();
-        else dispatch({ type: view.multiple ? "toggle" : "enter" });
+        dispatch({ type: view.multiple ? "toggle" : "enter" });
       }) ||
       act(event, key === "Escape", () => {
         dispatch({ type: "escape" });
@@ -167,12 +142,20 @@ export function DecisionPanel({
     </span>
   );
   const words = (row: DecisionRowView) => (
-    <span className="flex flex-col">
-      <span className={row.destructive ? "text-error" : undefined}>
+    <span
+      className="flex min-w-0 items-baseline gap-sm"
+      title={[row.caption, row.description].filter(Boolean).join(" · ")}
+    >
+      {/* The answer is never cut: only its description gives way. */}
+      <span
+        className={`max-w-full shrink-0 [overflow-wrap:anywhere] ${row.destructive ? "text-error" : ""}`}
+      >
         {view.multiple ? row.caption : row.text}
       </span>
       {row.description === undefined || view.submitOnSelect ? null : (
-        <span className="text-sm opacity-70">{row.description}</span>
+        <span className="min-w-0 truncate text-sm opacity-70">
+          {row.description}
+        </span>
       )}
     </span>
   );
@@ -187,7 +170,7 @@ export function DecisionPanel({
     );
   const picked = rows.find((row) => row.highlighted);
   return (
-    <div
+    <Card
       aria-label={view.label}
       className="parakeet-decision flex flex-col gap-xs p-sm"
       data-kind={view.kind}
@@ -195,105 +178,130 @@ export function DecisionPanel({
       data-submit-on-select={view.submitOnSelect || undefined}
       role="group"
     >
-      <PromptHeader
-        request={{
-          message: view.title,
-          summary: view.summary,
-          facts: view.submitOnSelect
-            ? [
-                ...view.facts,
-                ...rows.flatMap((row) =>
-                  row.description === undefined
-                    ? []
-                    : [{ label: row.label, value: row.description }],
-                ),
-              ]
-            : view.facts,
-          body: view.body,
-          bodyLabel: view.bodyLabel,
-          details: view.details.length === 0 ? undefined : view.details,
-        }}
-        trailing={
-          <span className="shrink-0 text-sm opacity-70">
-            {view.counter ?? kindNames[view.kind]}
-          </span>
-        }
-      />
-      <Listbox<DecisionRowView>
-        aria-label={view.title}
-        className="parakeet-decision-list"
-        getKey={(row) => String(row.index)}
-        getLabel={(row) => row.label}
-        isDisabled={() => sending}
-        items={rows}
-        rootRef={list}
-        renderItem={(row) => (
-          <span data-highlight={row.highlighted || undefined}>
-            {rowContent(row)}
-          </span>
-        )}
-        onKeyDown={onListKey}
-        {...(view.multiple
-          ? {
-              multiple: true as const,
-              value: rows
-                .filter((row) => row.toggled)
-                .map((row) => String(row.index)),
-              onValueChange: (
-                _value: string[],
-                selected: DecisionRowView[],
-              ) => {
-                const clicked = rows.find(
-                  (row) =>
-                    selected.some((chosen) => chosen.index === row.index) !==
-                    row.toggled,
-                );
-                if (clicked === undefined) return;
-                dispatch({ type: "pick", number: clicked.index + 1 });
-                if (clicked.kind === "option") dispatch({ type: "toggle" });
-                else onWrite();
-              },
-            }
-          : {
-              value: picked === undefined ? null : String(picked.index),
-              onValueChange: (
-                _value: string | null,
-                row: DecisionRowView | null,
-              ) => {
-                if (row !== null) {
-                  dispatch({ type: "pick", number: row.index + 1 });
-                  if (row.kind === "other") onWrite();
-                  else if (view.submitOnSelect) dispatch({ type: "enter" });
-                }
-              },
-            })}
-      />
-      {view.status === undefined || refusal !== undefined ? null : (
-        <p
-          className={
-            view.status.tone === "error"
-              ? "text-sm text-error"
-              : "text-sm opacity-70"
+      <div className="parakeet-decision-content">
+        <PromptHeader
+          request={{
+            message: view.title,
+            summary: view.summary,
+            facts: view.submitOnSelect
+              ? [
+                  ...view.facts,
+                  ...rows.flatMap((row) =>
+                    row.description === undefined
+                      ? []
+                      : [{ label: row.label, value: row.description }],
+                  ),
+                ]
+              : view.facts,
+            body: view.body,
+            bodyLabel: view.bodyLabel,
+            details: view.details.length === 0 ? undefined : view.details,
+          }}
+          trailing={
+            <span className="shrink-0 text-sm opacity-70">
+              {view.counter ?? kindNames[view.kind]}
+            </span>
           }
-          role={view.status.tone === "error" ? "alert" : "status"}
-        >
-          {view.status.text}
-        </p>
-      )}
-      <div className="parakeet-decision-actions">
-        <KeycapButton label="Later" tone="neutral" onClick={onLater} />
-        {writing ? null : (
-          <KeycapButton
-            disabled={!view.canSend}
-            label="Send"
-            onClick={() => {
-              dispatch({ type: "enter" });
+        />
+        <Listbox<DecisionRowView>
+          aria-label={view.title}
+          className="parakeet-decision-list"
+          getKey={(row) => String(row.index)}
+          getLabel={(row) => row.label}
+          isDisabled={() => sending}
+          items={rows.filter((row) => row.kind === "option")}
+          rootRef={list}
+          renderItem={(row) => (
+            <span data-highlight={row.highlighted || undefined}>
+              {rowContent(row)}
+            </span>
+          )}
+          onKeyDown={onListKey}
+          {...(view.multiple
+            ? {
+                multiple: true as const,
+                value: rows
+                  .filter((row) => row.toggled)
+                  .map((row) => String(row.index)),
+                onValueChange: (
+                  _value: string[],
+                  selected: DecisionRowView[],
+                ) => {
+                  const clicked = rows.find(
+                    (row) =>
+                      selected.some((chosen) => chosen.index === row.index) !==
+                      row.toggled,
+                  );
+                  if (clicked === undefined) return;
+                  dispatch({ type: "pick", number: clicked.index + 1 });
+                  if (clicked.kind === "option") dispatch({ type: "toggle" });
+                },
+              }
+            : {
+                value: picked === undefined ? null : String(picked.index),
+                onValueChange: (
+                  _value: string | null,
+                  row: DecisionRowView | null,
+                ) => {
+                  if (row !== null) {
+                    dispatch({ type: "pick", number: row.index + 1 });
+                    if (view.submitOnSelect) dispatch({ type: "enter" });
+                  }
+                },
+              })}
+        />
+        {view.other === undefined ? null : (
+          <Input
+            ref={otherInput}
+            aria-label={view.other.label}
+            placeholder={view.other.placeholder ?? view.other.label}
+            value={view.other.text}
+            maxLength={view.other.maxLength}
+            disabled={sending}
+            onFocus={() => {
+              dispatch({ type: "pick", number: rows.length });
             }}
-            // A disabled Send is a muted key, never a tinted one that reads as an error.
-            tone={view.canSend ? "primary" : "neutral"}
+            onChange={(event) => {
+              dispatch({ type: "type", text: event.currentTarget.value });
+            }}
+            onKeyDown={(event) => {
+              if (isImeComposing(event)) return;
+              if (event.key === "Enter") {
+                event.preventDefault();
+                dispatch({ type: "enter" });
+              } else if (event.key === "Escape") {
+                event.preventDefault();
+                dispatch({ type: "escape" });
+                list.current?.focus();
+              }
+            }}
           />
         )}
+        {view.status === undefined || refusal !== undefined ? null : (
+          <p
+            className={
+              view.status.tone === "error"
+                ? "text-sm text-error"
+                : "text-sm opacity-70"
+            }
+            role={view.status.tone === "error" ? "alert" : "status"}
+          >
+            {view.status.text}
+          </p>
+        )}
       </div>
-    </div>
+      <div className="parakeet-decision-actions">
+        <KeycapButton label="Later" tone="neutral" onClick={onLater} />
+        <KeycapButton
+          disabled={!view.canSend}
+          label="Send"
+          onClick={() => {
+            dispatch({ type: "enter" });
+          }}
+          // A disabled Send is a muted key, never a tinted one that reads as an error.
+          tone={view.canSend ? "primary" : "neutral"}
+        />
+      </div>
+    </Card>
   );
 }

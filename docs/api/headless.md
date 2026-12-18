@@ -1175,7 +1175,6 @@ type DecisionController = Readonly<{
   view: DecisionView | undefined;
   dispatch: (intent) => void;
   later: () => void;
-  answerWith: (text) => boolean;
 }>;
 ```
 
