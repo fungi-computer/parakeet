@@ -168,19 +168,27 @@ function prepareConversation(
   session: ParakeetSession,
 ) {
   let cancelled = false;
+  let retryTimer: ReturnType<typeof setTimeout> | undefined;
+  // A new Agent may still be receiving its first redaction facts. Only
+  // repeat the baseline read, within the opening's existing deadline.
   const readBaseline = async () => {
-    try {
-      return await session.read();
-    } catch (cause) {
-      if (
-        !(cause instanceof ShiitakeError) ||
-        cause.boundary !== "runtime" ||
-        cause.cause !== "unavailable"
-      )
-        throw cause;
-      await new Promise<void>((resolve) => setTimeout(resolve, 150));
-      if (cancelled) return undefined;
-      return session.read();
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await session.read();
+      } catch (cause) {
+        if (
+          !(cause instanceof ShiitakeError) ||
+          cause.boundary !== "runtime" ||
+          cause.cause !== "unavailable" ||
+          attempt >= (cause.retryHint === "redaction-unavailable" ? 8 : 1)
+        )
+          throw cause;
+        if (cancelled) return undefined;
+        const delay = Math.min(150 * 2 ** attempt, 4_000);
+        await new Promise<void>((resolve) => {
+          retryTimer = setTimeout(resolve, delay);
+        });
+      }
     }
   };
   let cancel!: () => void;
@@ -200,6 +208,7 @@ function prepareConversation(
     ready,
     close: () => {
       cancelled = true;
+      clearTimeout(retryTimer);
       cancel();
     },
   };

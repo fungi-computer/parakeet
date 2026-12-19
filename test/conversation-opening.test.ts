@@ -1,4 +1,5 @@
 import { createCapabilityRegistry } from "@fungi.computer/agar";
+import { ShiitakeError } from "@fungi.computer/session-wire";
 import { QueryClient } from "@tanstack/react-query";
 import { setImmediate } from "node:timers/promises";
 import { describe, expect, it, vi } from "vitest";
@@ -342,6 +343,36 @@ describe("conversation opening owner", () => {
     });
     expect(harness.state().open).toBeNull();
   });
+
+  it.each([true, false])(
+    "bounds opening retries for unavailable reads with a redaction hint of %s",
+    async (redaction) => {
+      vi.useFakeTimers();
+      const failure = new ShiitakeError(
+        "runtime",
+        "unavailable",
+        "Cannot read yet",
+        undefined,
+        undefined,
+        redaction ? "redaction-unavailable" : undefined,
+      );
+      const read = vi.fn().mockRejectedValue(failure);
+      const harness = setup(new Set(), false, () => ({
+        session: (id) => ({ ...fakeSession(id, false), read }),
+        close: () => Promise.resolve(),
+      }));
+      try {
+        harness.owner.select("agent", "blocked");
+        await vi.advanceTimersByTimeAsync(19_999);
+        expect(read).toHaveBeenCalledTimes(redaction ? 9 : 2);
+        expect(harness.state().error).toContain("Cannot read yet");
+        expect(harness.closeTransport).toHaveBeenCalledOnce();
+      } finally {
+        harness.owner.close();
+        vi.useRealTimers();
+      }
+    },
+  );
 
   it("fails with its cause when the host never answers, and a retry opens it", async () => {
     vi.useFakeTimers();

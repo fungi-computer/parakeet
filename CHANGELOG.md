@@ -1,5 +1,18 @@
 # @fungi.computer/parakeet
 
+## 0.23.7
+
+### Patch Changes
+
+- Changes since 0.23.6:
+
+  - fix(hub): stage redaction when creating each agent
+
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/session-wire@0.0.55
+  - @fungi.computer/shiitake@0.25.59
+
 ## 0.23.6
 
 ### Patch Changes
