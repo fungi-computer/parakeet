@@ -232,13 +232,13 @@ it("says up front, before any run, that a model must be connected, with the fix 
     {
       modelSetup: {
         state: "missing",
-        fix: { label: "Add a model key", onSelect },
+        fix: { label: "Connect a model", onSelect },
       },
       starters: ["Plan a weekend trip"],
     },
   );
   await settle();
-  expect(container.textContent).toContain("Connect a model to start");
+  expect(container.textContent).toContain("No model connected");
   expect(container.querySelectorAll(".caps-setup-notice")).toHaveLength(1);
   expect(
     container.querySelector('.caps-setup-notice[data-variant="panel"]'),
@@ -247,12 +247,12 @@ it("says up front, before any run, that a model must be connected, with the fix 
   expect(container.textContent).not.toContain("Plan a weekend trip");
   // Typing cannot work yet: the composer's send path gives way to the one step.
   expect(container.querySelector("textarea")).toBeNull();
-  expect(container.textContent).toContain("Connect a model");
   const fixes = [...container.querySelectorAll("button")].filter(
-    (button) => button.textContent === "Add a model key",
+    (button) => button.textContent === "Connect a model",
   );
   expect(fixes).toHaveLength(1);
   const fix = fixes[0];
+  expect(fix?.querySelector("svg.lucide-key-round")).not.toBeNull();
   await settle(() => fix?.click());
   expect(onSelect).toHaveBeenCalledOnce();
 });

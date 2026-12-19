@@ -1,5 +1,23 @@
 # @fungi.computer/parakeet
 
+## 0.23.6
+
+### Patch Changes
+
+- Changes since 0.23.5:
+
+  - fix(spore): list saved sign-ins independently of key verification
+  - fix(parakeet): show the model key on the setup action
+  - fix(grove): use the same missing model notice on phones and desktops
+
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar@0.45.6
+  - @fungi.computer/caps@0.23.2
+  - @fungi.computer/shiitake@0.25.58
+  - @fungi.computer/session-wire@0.0.54
+
 ## 0.23.5
 
 ### Patch Changes

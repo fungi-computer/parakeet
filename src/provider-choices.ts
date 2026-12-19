@@ -11,6 +11,10 @@ export type ChoiceOptions = Extract<
   { type: "choice" }
 >["options"];
 
+export function isSignedIn(access: ProviderAccess) {
+  return access.type === "oauth" || access.verified === true;
+}
+
 /** Group the existing registry or model providers without owning another catalog. */
 export function providerChoices(
   providers: readonly LoginProvider[],
@@ -19,12 +23,21 @@ export function providerChoices(
   screen: "login" | "model",
   method?: LoginMethodKind,
 ): ChoiceOptions {
-  const signedIn = new Map(
+  const configured = new Map(
     access.map((provider) => [provider.providerId, provider]),
   );
   const popular = new Map(popularProviderIds.map((id, index) => [id, index]));
-  const group = (id: string) =>
-    signedIn.has(id) ? 0 : screen === "login" && popular.has(id) ? 1 : 2;
+  const groups = [
+    "Signed in",
+    "Configured",
+    "Popular",
+    "More providers",
+  ] as const;
+  const group = (id: string) => {
+    const credential = configured.get(id);
+    if (credential) return isSignedIn(credential) ? 0 : 1;
+    return screen === "login" && popular.has(id) ? 2 : 3;
+  };
   const isDefault = (id: string) => screen === "model" && id === "fungi";
   return [
     ...new Map(providers.map((provider) => [provider.id, provider])).values(),
@@ -33,7 +46,7 @@ export function providerChoices(
       (left, right) =>
         Number(isDefault(right.id)) - Number(isDefault(left.id)) ||
         group(left.id) - group(right.id) ||
-        (group(left.id) < 2
+        (group(left.id) < 3
           ? (popular.get(left.id) ?? popularProviderIds.length) -
             (popular.get(right.id) ?? popularProviderIds.length)
           : 0) ||
@@ -44,7 +57,7 @@ export function providerChoices(
       const methods = provider.methods
         .filter((one) => method === undefined || one.kind === method)
         .map((one) => (one.kind === "api_key" ? "API key" : "Subscription"));
-      const credential = signedIn.get(provider.id);
+      const credential = configured.get(provider.id);
       // Fungi's sign-in is the Fungi account; its Team pays, not a subscription.
       const description =
         provider.id === "fungi"
@@ -60,13 +73,9 @@ export function providerChoices(
         value: provider.id,
         label: provider.name,
         group:
-          isDefault(provider.id) && !signedIn.has(provider.id)
+          isDefault(provider.id) && !configured.has(provider.id)
             ? "Default"
-            : group(provider.id) === 0
-              ? "Signed in"
-              : group(provider.id) === 1
-                ? "Popular"
-                : "More providers",
+            : groups[group(provider.id)],
       };
       if (description === undefined) return choice;
       return { ...choice, description };

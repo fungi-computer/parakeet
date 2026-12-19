@@ -149,11 +149,12 @@ it permits.
 type ProviderAccess = Readonly<{
   providerId: string;
   providerName: string;
+  verified?: boolean;
   type: "oauth" | "api_key";
 }>;
 ```
 
-A configured provider reported by the credential owner, without secrets.
+A provider reported by the credential owner, without secrets.
 
 ---
 
@@ -162,7 +163,7 @@ A configured provider reported by the credential owner, without secrets.
 ```ts
 type AccountOwner = Readonly<{
   popularProviderIds: readonly string[];
-  access: (signal) => Promise<readonly ProviderAccess[]>;
+  access: (signal, view?) => Promise<readonly ProviderAccess[]>;
   providers: (signal) => Promise<readonly LoginProvider[]>;
   login: (request, interaction) => Promise<void>;
   logout: (providerId, interaction) => Promise<void>;
@@ -3062,7 +3063,7 @@ Group the existing registry or model providers without owning another catalog.
 | Parameter            | Type                                                                                                                                                                          |
 | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `providers`          | readonly `Readonly`\<\{ `id`: `string`; `name`: `string`; `methods`: readonly `Readonly`\<\{ `kind`: [`LoginMethodKind`](#loginmethodkind); `label`: `string`; \}\>[]; \}\>[] |
-| `access`             | readonly `Readonly`\<\{ `providerId`: `string`; `providerName`: `string`; `type`: `"api_key"` \| `"oauth"`; \}\>[]                                                            |
+| `access`             | readonly `Readonly`\<\{ `providerId`: `string`; `providerName`: `string`; `verified?`: `boolean`; `type`: `"oauth"` \| `"api_key"`; \}\>[]                                    |
 | `popularProviderIds` | readonly `string`[]                                                                                                                                                           |
 | `screen`             | `"login"` \| `"model"`                                                                                                                                                        |
 | `method?`            | [`LoginMethodKind`](#loginmethodkind)                                                                                                                                         |

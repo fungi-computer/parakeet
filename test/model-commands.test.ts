@@ -570,7 +570,7 @@ it("keeps a configured ambient provider selectable without inventing a login met
   expect(flow.prompts[0]).toMatchObject({
     options: [
       { value: "default" },
-      { value: "ambient", group: "Signed in" },
+      { value: "ambient", group: "Configured" },
       { value: "deepseek", group: "More providers" },
     ],
   });
@@ -708,7 +708,7 @@ it("offers Fungi without a catalog, signs in once and uses the newly authenticat
       options: [
         { value: "default" },
         { value: "fungi", group: "Default" },
-        { value: "openai", group: "Signed in" },
+        { value: "openai", group: "Configured" },
       ],
     });
     expect(prompts[1]).toMatchObject({

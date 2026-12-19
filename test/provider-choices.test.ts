@@ -27,8 +27,13 @@ const providers: readonly LoginProvider[] = [
   { id: "fungi", name: "Fungi", methods: [] },
 ];
 const access: readonly ProviderAccess[] = [
-  { providerId: "zeta", providerName: "Zeta", type: "api_key" },
-  { providerId: "alpha", providerName: "Alpha", type: "api_key" },
+  { providerId: "zeta", providerName: "Zeta", type: "api_key", verified: true },
+  {
+    providerId: "alpha",
+    providerName: "Alpha",
+    type: "api_key",
+    verified: true,
+  },
   { providerId: "openai", providerName: "OpenAI", type: "oauth" },
 ];
 it("orders signed-in providers by popularity then name, and retains Pi's labels", () => {
@@ -94,4 +99,19 @@ it("FTUX API-key descriptions contain only the selected method", () => {
   expect(providerChoices(mixed, [], popular, "login")[0]?.description).toBe(
     "API key or Subscription",
   );
+});
+
+it("only labels an API key Signed in when the owner verified it", () => {
+  const keys: ProviderAccess[] = [
+    { providerId: "alpha", providerName: "Alpha", type: "api_key" },
+    {
+      providerId: "zeta",
+      providerName: "Zeta",
+      type: "api_key",
+      verified: true,
+    },
+  ];
+  const rows = providerChoices(providers, keys, popular, "login");
+  expect(rows.find((row) => row.value === "alpha")?.group).toBe("Configured");
+  expect(rows.find((row) => row.value === "zeta")?.group).toBe("Signed in");
 });

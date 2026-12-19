@@ -24,7 +24,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
-import { PenLine, Sparkles } from "lucide-react";
+import { KeyRound, PenLine, Sparkles } from "lucide-react";
 
 import {
   type ParakeetSessionViewState,
@@ -793,9 +793,9 @@ function ConversationTimeline({
               className={`flex items-center justify-center p-6 ${count === 0 ? "h-full" : "min-h-64"}`}
             >
               <SetupNotice
-                need="Connect a model to start"
-                cause="Agents answer with a model, and none is connected yet."
-                fix={modelSetup.fix}
+                need="No model connected"
+                cause="Agents need a model to reply."
+                fix={{ ...modelSetup.fix, icon: <KeyRound /> }}
                 variant="panel"
               />
             </div>

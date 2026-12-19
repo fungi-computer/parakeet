@@ -8,7 +8,7 @@ import {
   type WhistlePrompt,
 } from "@fungi.computer/whistle";
 import { z } from "zod";
-import { providerChoices } from "./provider-choices.js";
+import { providerChoices, isSignedIn } from "./provider-choices.js";
 
 /** How a person proves they may use a provider: an API key or their subscription sign-in. */
 export type LoginMethodKind = "api_key" | "subscription";
@@ -85,13 +85,15 @@ export function loginRegistry(
     );
 }
 
-/** A configured provider reported by the credential owner, without secrets. */
+/** A provider reported by the credential owner, without secrets. */
 export type ProviderAccess = Readonly<{
   /** Stable registry identity. */
   providerId: string;
   /** Provider-owned display label. */
   providerName: string;
-  /** The configured credential kind. */
+  /** True when the owner verified the API key. */
+  verified?: boolean | undefined;
+  /** The credential kind. */
   type: "oauth" | "api_key";
 }>;
 
@@ -99,8 +101,11 @@ export type ProviderAccess = Readonly<{
 export type AccountOwner = Readonly<{
   /** Host-owned popular order, shared by account and model choices. */
   popularProviderIds: readonly string[];
-  /** Configured provider access from the credential owner's parsed status. */
-  access: (signal: AbortSignal) => Promise<readonly ProviderAccess[]>;
+  /** Request saved entries for removal, or effective access for model selection. */
+  access: (
+    signal: AbortSignal,
+    view?: "saved",
+  ) => Promise<readonly ProviderAccess[]>;
   /** Every provider the owner can sign in to, before policy. */
   providers: (signal: AbortSignal) => Promise<readonly LoginProvider[]>;
   /** Run the provider's own sign-in; it may prompt and notify. */
@@ -328,7 +333,7 @@ export function accountCommandDefinitions(
           return owner.status(input.signal ?? new AbortController().signal);
         const interaction = input.interaction;
         await unlessCancelled(interaction, async () => {
-          const access = await owner.access(interaction.signal);
+          const access = await owner.access(interaction.signal, "saved");
           const selected = await interaction.prompt({
             type: "choice",
             message: "Model accounts",
@@ -359,7 +364,7 @@ export function accountCommandDefinitions(
               },
               providerChoices(
                 registry,
-                access,
+                await owner.access(interaction.signal),
                 owner.popularProviderIds,
                 "login",
               ),
@@ -423,13 +428,15 @@ export function accountCommandDefinitions(
               "login",
             ),
           );
-          if (
-            request.providerId === undefined &&
-            access.some((item) => item.providerId === provider.id)
-          ) {
+          const current = access.find(
+            (item) => item.providerId === provider.id,
+          );
+          if (current) {
             const action = await interaction.prompt({
               type: "choice",
-              message: `Already signed in to ${provider.name}`,
+              message: isSignedIn(current)
+                ? `Already signed in to ${provider.name}`
+                : `API key configured for ${provider.name}`,
               summary: "Switch to another account, or sign out of this one.",
               options: [
                 { value: "switch", label: "Switch account" },
@@ -459,30 +466,30 @@ export function accountCommandDefinitions(
         const interaction = requireInteraction(input);
         const request = logoutArguments.parse(input.arguments ?? {});
         await unlessCancelled(interaction, async () => {
-          // Only providers the credential owner reports as signed in can be signed out of.
-          const signedIn = (await owner.access(interaction.signal))
+          const saved = (await owner.access(interaction.signal, "saved"))
             .map((access): LoginProvider => ({
               id: access.providerId,
               name: access.providerName,
               methods: [],
             }))
             .sort((left, right) => left.name.localeCompare(right.name));
-          if (signedIn.length === 0) {
+          if (saved.length === 0) {
             interaction.notify({
               type: "info",
-              message: await owner.status(interaction.signal),
+              message:
+                "No saved provider sign-ins to remove. Use /login to add one.",
             });
             return;
           }
           const provider = await chooseProvider(
-            signedIn,
+            saved,
             request.providerId,
             interaction,
             {
               message: "Sign out of which provider?",
-              summary: "Other providers stay signed in.",
+              summary: "Other saved sign-ins stay on this device.",
             },
-            signedIn.map((provider) => ({
+            saved.map((provider) => ({
               value: provider.id,
               label: provider.name,
             })),

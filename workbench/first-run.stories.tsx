@@ -1,7 +1,7 @@
 import type { StoryDefault } from "@ladle/react";
 import { EmptyState } from "@fungi.computer/caps/blocks/empty-state";
 import { SetupNotice } from "@fungi.computer/caps/blocks/setup-notice";
-import { Sparkles } from "lucide-react";
+import { KeyRound, Sparkles } from "lucide-react";
 import { TimelineItem } from "../src/components/TimelineItem.js";
 import {
   ParakeetHostFactsContext,
@@ -25,10 +25,10 @@ const modelFailure: Row = {
   repeatCount: 4,
 };
 
-const addModelKey = { label: "Add a model key", onSelect: () => undefined };
+const connectModel = { label: "Connect a model", onSelect: () => undefined };
 
 const noModel: ParakeetHostFacts = {
-  modelSetup: { state: "missing", fix: addModelKey },
+  modelSetup: { state: "missing", fix: connectModel },
 };
 
 function Frame({
@@ -52,9 +52,9 @@ export const NoModelConnected = () => (
   <ParakeetHostFactsContext.Provider value={noModel}>
     <div className="parakeet flex h-screen items-center justify-center p-6">
       <SetupNotice
-        need="Connect a model to start"
-        cause="Agents answer with a model, and none is connected yet."
-        fix={addModelKey}
+        need="No model connected"
+        cause="Agents need a model to reply."
+        fix={{ ...connectModel, icon: <KeyRound /> }}
         variant="panel"
       />
     </div>
