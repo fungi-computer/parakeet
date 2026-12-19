@@ -255,13 +255,21 @@ try {
       {
         const { page, card } = await open();
         const options = await card.getByRole("option").allInnerTexts();
+        const written = card.getByRole("textbox", {
+          name: "Deny and say why…",
+          exact: true,
+        });
+        const writtenCount = await written.count();
+        assert.equal(writtenCount, 1, "one written-denial field");
         assert.equal(
-          options.length,
+          options.length + writtenCount,
           4,
-          `four rows, got ${JSON.stringify(options)}`,
+          `four answer controls, got ${JSON.stringify(options)} and ${String(writtenCount)} written-denial fields`,
         );
         assert.match(options[2] ?? "", /Deny$/u, "the third row is Deny");
         assert.match(options[0] ?? "", /Approve once \(recommended\)/u);
+        assert.equal(options[1], "2. Always allow Tourtois to make changes");
+        assert.equal(await written.inputValue(), "");
         assert.deepEqual(
           await selected(card),
           [],
@@ -310,6 +318,50 @@ try {
         assert.equal(answer.decision, "deny", `${width} ${input} ${gap}`);
         log(
           `decision proof passed: ${width} ${input} records deny after ${gap}`,
+        );
+        await page.close();
+      }
+
+      for (const [gap, cross] of Object.entries(gaps)) {
+        const { page, card } = await open();
+        const written = card.getByRole("textbox", {
+          name: "Deny and say why…",
+          exact: true,
+        });
+        const denialNote = "Please show me the proposed layout first.";
+        await written.fill(denialNote);
+        await page.evaluate(() => {
+          globalThis.refreshCard();
+          globalThis.refreshCard();
+        });
+        await cross(page);
+        await card.waitFor();
+        assert.equal(
+          await written.inputValue(),
+          denialNote,
+          `${width} ${input} ${gap}: the written denial survives`,
+        );
+        assert.deepEqual(
+          await page.evaluate(() => globalThis.decisionAnswers),
+          [],
+          `${width} ${input} ${gap}: writing and restoring send nothing`,
+        );
+        await send(page, card);
+        await page.waitForFunction(() => globalThis.decisionAnswers.length > 0);
+        assert.deepEqual(
+          await page.evaluate(() => globalThis.decisionAnswers),
+          [
+            {
+              recordId: "record:fixture",
+              expectedRevision: 1,
+              decision: "deny",
+              denialNote,
+            },
+          ],
+          `${width} ${input} ${gap}: the denial and its note reach the shown revision exactly once`,
+        );
+        log(
+          `decision proof passed: ${width} ${input} records written deny after ${gap}`,
         );
         await page.close();
       }

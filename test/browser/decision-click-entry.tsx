@@ -16,7 +16,7 @@ const root = document.querySelector<HTMLElement>("#root");
 if (root === null) throw new Error("decision fixture root is missing");
 
 // The card as setup's Tourtois approval draws it: Approve once, the family
-// rule, Deny, and the written Deny line. It is asked by the production hook
+// rule, Deny, and the separate written Deny field. The production hook asks it
 // over one session store, so a hidden owner and a lost right are the real ones.
 const answers: ApprovalAnswerInput[] = [];
 Reflect.set(globalThis, "decisionAnswers", answers);

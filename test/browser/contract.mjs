@@ -248,7 +248,7 @@ try {
     composerGeometry.minHeight !== "0px" ||
     composerGeometry.wrapperDirection !== "column" ||
     composerGeometry.wrapperDisplay !== "flex" ||
-    composerGeometry.wrapperMinWidth !== "48px" ||
+    composerGeometry.wrapperMinWidth !== "0px" ||
     composerGeometry.fieldWidthDelta > 1 ||
     Math.abs(
       composerGeometry.rowRightInset - composerGeometry.expectedRowInset,
