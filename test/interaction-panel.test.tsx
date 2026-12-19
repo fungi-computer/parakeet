@@ -216,7 +216,7 @@ it("draws the shared modal anatomy: summary, facts, collapsed body, details", ()
   expect(text).toContain("Started");
   expect(text).toContain("14:02 today");
   expect(text).toContain("Details");
-  expect(option(container, "Resume goal").textContent).toContain("● ");
+  expect(option(container, "Resume goal").textContent).toContain("Current");
   expect(option(container, "Clear goal…").innerHTML).toContain("text-error");
 });
 
@@ -241,4 +241,17 @@ it("a destructive confirmation focuses Keep first and answers false on it", asyn
     buttons[0]?.click();
   });
   await expect(answer).resolves.toBe(false);
+});
+
+it("uses the choice question as the only heading and keeps its summary", () => {
+  const { container } = mountPrompt({
+    type: "choice",
+    message: "Choose a model",
+    summary: "Models from Fungi.",
+    options: [{ value: "luna", label: "GPT-6 Luna" }],
+  });
+  expect(container.querySelector("h2")?.textContent).toBe("Choose a model");
+  expect(container.textContent).toBe(
+    "Choose a modelModels from Fungi.GPT-6 LunaCancel",
+  );
 });

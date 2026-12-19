@@ -1,3 +1,4 @@
+import { providerOrder } from "@fungi.computer/shiitake/model-list";
 import type { WhistlePrompt } from "@fungi.computer/whistle";
 import type {
   LoginProvider,
@@ -20,13 +21,12 @@ export function providerChoices(
   providers: readonly LoginProvider[],
   access: readonly ProviderAccess[],
   popularProviderIds: readonly string[],
-  screen: "login" | "model",
   method?: LoginMethodKind,
 ): ChoiceOptions {
   const configured = new Map(
     access.map((provider) => [provider.providerId, provider]),
   );
-  const popular = new Map(popularProviderIds.map((id, index) => [id, index]));
+  const popular = new Set(popularProviderIds);
   const groups = [
     "Signed in",
     "Configured",
@@ -36,23 +36,13 @@ export function providerChoices(
   const group = (id: string) => {
     const credential = configured.get(id);
     if (credential) return isSignedIn(credential) ? 0 : 1;
-    return screen === "login" && popular.has(id) ? 2 : 3;
+    return popular.has(id) ? 2 : 3;
   };
-  const isDefault = (id: string) => screen === "model" && id === "fungi";
+  const compare = providerOrder(new Set(configured.keys()), popularProviderIds);
   return [
     ...new Map(providers.map((provider) => [provider.id, provider])).values(),
   ]
-    .sort(
-      (left, right) =>
-        Number(isDefault(right.id)) - Number(isDefault(left.id)) ||
-        group(left.id) - group(right.id) ||
-        (group(left.id) < 3
-          ? (popular.get(left.id) ?? popularProviderIds.length) -
-            (popular.get(right.id) ?? popularProviderIds.length)
-          : 0) ||
-        left.name.localeCompare(right.name) ||
-        left.id.localeCompare(right.id),
-    )
+    .sort((a, b) => group(a.id) - group(b.id) || compare(a, b))
     .map((provider) => {
       const methods = provider.methods
         .filter((one) => method === undefined || one.kind === method)
@@ -72,10 +62,7 @@ export function providerChoices(
       const choice: ChoiceOptions[number] = {
         value: provider.id,
         label: provider.name,
-        group:
-          isDefault(provider.id) && !configured.has(provider.id)
-            ? "Default"
-            : groups[group(provider.id)],
+        group: groups[group(provider.id)],
       };
       if (description === undefined) return choice;
       return { ...choice, description };

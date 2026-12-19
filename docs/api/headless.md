@@ -3051,7 +3051,6 @@ function providerChoices(
   providers,
   access,
   popularProviderIds,
-  screen,
   method?,
 ): readonly object[];
 ```
@@ -3065,7 +3064,6 @@ Group the existing registry or model providers without owning another catalog.
 | `providers`          | readonly `Readonly`\<\{ `id`: `string`; `name`: `string`; `methods`: readonly `Readonly`\<\{ `kind`: [`LoginMethodKind`](#loginmethodkind); `label`: `string`; \}\>[]; \}\>[] |
 | `access`             | readonly `Readonly`\<\{ `providerId`: `string`; `providerName`: `string`; `verified?`: `boolean`; `type`: `"oauth"` \| `"api_key"`; \}\>[]                                    |
 | `popularProviderIds` | readonly `string`[]                                                                                                                                                           |
-| `screen`             | `"login"` \| `"model"`                                                                                                                                                        |
 | `method?`            | [`LoginMethodKind`](#loginmethodkind)                                                                                                                                         |
 
 #### Returns

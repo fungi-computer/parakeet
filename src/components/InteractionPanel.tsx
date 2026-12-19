@@ -1,3 +1,4 @@
+import { Check } from "lucide-react";
 import { Alert } from "@fungi.computer/caps/components/alert";
 import { Button } from "@fungi.computer/caps/components/button";
 import { DataList, DataRow } from "@fungi.computer/caps/components/data-list";
@@ -37,8 +38,10 @@ export type PromptContent = Pick<
 export function PromptHeader({
   request,
   trailing,
+  heading = false,
 }: Readonly<{
   request: PromptContent;
+  heading?: boolean;
   /** Drawn at the end of the title line, e.g. a `1 of 3` marker. */
   trailing?: ReactNode;
 }>) {
@@ -59,7 +62,9 @@ export function PromptHeader({
     );
   return (
     <>
-      {trailing === undefined ? (
+      {heading ? (
+        <h2 className="text-lg font-semibold">{request.message}</h2>
+      ) : trailing === undefined ? (
         <p className="font-medium">{request.message}</p>
       ) : (
         <div className="flex items-baseline justify-between gap-sm">
@@ -106,23 +111,29 @@ function PromptView({
   if (request.type === "choice")
     return (
       <div className="flex flex-col gap-xs">
-        <PromptHeader request={request} />
+        <PromptHeader request={request} heading />
         <Listbox<WhistlePromptOption>
           aria-label={request.message}
           className="[&>[role=option]]:py-xs"
           items={request.options}
+          value={request.current ?? null}
           getKey={(option) => option.value}
           getLabel={(option) => option.label}
           onValueChange={(value) => {
             if (value !== null) host.answer(pending.sequence, value);
           }}
-          renderItem={(option) => (
+          renderItem={(option, _active, { selected }) => (
             <span
               className={`flex flex-col${option.destructive === true ? " text-error" : ""}`}
             >
-              <span>
-                {option.value === request.current ? "● " : ""}
+              <span className="flex items-center justify-between gap-xs">
                 {option.label}
+                {selected ? (
+                  <span className="flex items-center gap-xs text-xs">
+                    <Check aria-hidden="true" size={16} />
+                    Current
+                  </span>
+                ) : null}
               </span>
               {option.description === undefined ? null : (
                 <span className="text-sm opacity-70">{option.description}</span>
@@ -192,6 +203,11 @@ function PromptView({
  */
 export function InteractionPanel({ host, onClose }: InteractionPanelProps) {
   const state = useSyncExternalStore(host.subscribe, host.snapshot);
+  const choice = state.prompt?.request.type === "choice";
+  const redundantChoiceTitle =
+    choice &&
+    state.message?.type === "progress" &&
+    state.message.message === state.title;
   const active = state.status === "working" || state.status === "prompting";
   return (
     <section
@@ -199,7 +215,7 @@ export function InteractionPanel({ host, onClose }: InteractionPanelProps) {
       className="flex flex-col gap-sm"
       data-status={state.status}
     >
-      <h2 className="text-lg font-semibold">{state.title}</h2>
+      {choice ? null : <h2 className="text-lg font-semibold">{state.title}</h2>}
       {state.handoff === undefined ? null : (
         <Display density="compact">
           <div className="flex flex-col gap-xs p-sm">
@@ -225,7 +241,9 @@ export function InteractionPanel({ host, onClose }: InteractionPanelProps) {
           </div>
         </Display>
       )}
-      {state.message === undefined || state.status === "failed" ? null : (
+      {state.message === undefined ||
+      state.status === "failed" ||
+      redundantChoiceTitle ? null : (
         <p className="flex items-center gap-xs">
           <Status
             tone={state.message.type === "success" ? "success" : "info"}

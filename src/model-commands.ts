@@ -1,3 +1,4 @@
+import { providerOrder, modelOrder } from "@fungi.computer/shiitake/model-list";
 import { modelPreferenceJsonSchema } from "@fungi.computer/shiitake/model-preference";
 import {
   parseModelPreference,
@@ -64,28 +65,6 @@ const recentModels = new WeakMap<
 /** Private memory ceiling, independent of how many models a provider offers. */
 const maximumRememberedProviders = 256;
 
-/** Each provider's current or last-used model first, then catalog order. */
-function orderModels(
-  models: readonly SessionModelChoice[],
-  current: ModelPreference | null,
-  recent: ReadonlyMap<string, ModelPreference>,
-) {
-  return [...models].sort((left, right) => {
-    const leftPreference =
-      current?.providerId === left.providerId
-        ? current
-        : recent.get(left.providerId);
-    const rightPreference =
-      current?.providerId === right.providerId
-        ? current
-        : recent.get(right.providerId);
-    const leftCurrent = left.id === leftPreference?.modelId;
-    const rightCurrent = right.id === rightPreference?.modelId;
-    if (leftCurrent !== rightCurrent) return leftCurrent ? -1 : 1;
-    return left.providerName.localeCompare(right.providerName);
-  });
-}
-
 async function chooseReasoning(
   interaction: WhistleInteraction,
   model: SessionModelChoice,
@@ -118,7 +97,10 @@ async function chooseProviderModels(
   if (account === undefined) {
     const providers = [
       ...new Map(models.map((model) => [model.providerId, model.providerName])),
-    ].slice(0, maximumModelOptions);
+    ]
+      .map(([id, name]) => ({ id, name }))
+      .sort(providerOrder(new Set()))
+      .slice(0, maximumModelOptions);
     const providerId = await interaction.prompt({
       type: "choice",
       message: "Choose a provider",
@@ -126,21 +108,19 @@ async function chooseProviderModels(
       current: currentProviderId ?? defaultChoice,
       options: [
         { value: defaultChoice, label: "Use agent model" },
-        ...providers.map(([value, label]) => ({ value, label })),
+        ...providers.map(({ id: value, name: label }) => ({ value, label })),
       ],
     });
     if (providerId === defaultChoice) return null;
     const offered = (
       await interaction.run(() => refreshModels(interaction.signal))
-    )
-      .filter((model) => model.providerId === providerId)
-      .slice(0, maximumModelOptions);
+    ).filter((model) => model.providerId === providerId);
     if (offered.length === 0)
       throw new WhistleActionError(
         "model_unavailable",
         "That provider has no available models. Retry /model.",
       );
-    return offered;
+    return { providerId, models: offered };
   }
   const { owner } = account;
   const [access, registry] = await Promise.all([
@@ -189,12 +169,10 @@ async function chooseProviderModels(
     collapsedGroup: "More providers",
     options: [
       { value: defaultChoice, label: "Use agent model" },
-      ...providerChoices(
-        providers,
-        access,
-        owner.popularProviderIds,
-        "model",
-      ).slice(0, maximumModelOptions),
+      ...providerChoices(providers, access, owner.popularProviderIds).slice(
+        0,
+        maximumModelOptions,
+      ),
     ],
   });
   if (providerId === defaultChoice) return null;
@@ -209,15 +187,15 @@ async function chooseProviderModels(
     await signInProvider(owner, provider, interaction);
     catalog = await interaction.run(() => refreshModels(interaction.signal));
   }
-  const selectedModels = catalog
-    .filter((model) => model.providerId === providerId)
-    .slice(0, maximumModelOptions);
+  const selectedModels = catalog.filter(
+    (model) => model.providerId === providerId,
+  );
   if (selectedModels.length === 0)
     throw new WhistleActionError(
       "model_unavailable",
       `${provider.name} has no available models. Retry /model.`,
     );
-  return selectedModels;
+  return { providerId, models: selectedModels };
 }
 
 /** Describe and invoke the ordinary model-preference owner from any client. */
@@ -282,20 +260,34 @@ export function sessionModelCommandDefinitions(
           const interaction = input.interaction;
           if (input.origin === "agent" || interaction === undefined)
             return session.modelPreference.read();
-          const current = await session.modelPreference.read();
-          remember(current);
+          const saved = await session.modelPreference.read();
+          remember(saved);
           const providerModels = await chooseProviderModels(
             interaction,
             options.models,
             options.account,
             options.refreshModels,
-            current?.providerId,
+            saved?.providerId,
           );
           if (providerModels === null) {
             await interaction.run(() => save(null));
             return interaction.run(() => session.modelPreference.read());
           }
-          const ordered = orderModels(providerModels, current, recent);
+          // Inheritance is a provider choice, but the model list should still
+          // identify the model that will answer the next turn.
+          const current =
+            saved ??
+            (await interaction.run(() =>
+              options.effectiveModel(interaction.signal),
+            ));
+          const { providerId, models } = providerModels;
+          const previous =
+            current?.providerId === providerId
+              ? current
+              : recent.get(providerId);
+          const ordered = models
+            .sort(modelOrder(providerId, previous?.modelId))
+            .slice(0, maximumModelOptions);
           const currentIndex = ordered.findIndex(
             (model) =>
               model.providerId === current?.providerId &&
@@ -317,10 +309,7 @@ export function sessionModelCommandDefinitions(
               "model_unavailable",
               "Choose a listed model.",
             );
-          const previous =
-            current?.providerId === model.providerId
-              ? current
-              : recent.get(model.providerId);
+
           const reasoning = await chooseReasoning(
             interaction,
             model,

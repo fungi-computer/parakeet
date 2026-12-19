@@ -366,7 +366,6 @@ export function accountCommandDefinitions(
                 registry,
                 await owner.access(interaction.signal),
                 owner.popularProviderIds,
-                "login",
               ),
             );
             await signInProvider(owner, provider, interaction);
@@ -421,12 +420,7 @@ export function accountCommandDefinitions(
               summary:
                 "Use a subscription or an API key. You can add more later.",
             },
-            providerChoices(
-              registry,
-              access,
-              owner.popularProviderIds,
-              "login",
-            ),
+            providerChoices(registry, access, owner.popularProviderIds),
           );
           const current = access.find(
             (item) => item.providerId === provider.id,

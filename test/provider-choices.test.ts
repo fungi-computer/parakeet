@@ -38,7 +38,7 @@ const access: readonly ProviderAccess[] = [
 ];
 it("orders signed-in providers by popularity then name, and retains Pi's labels", () => {
   expect(
-    providerChoices(providers, access, popular, "login").map(
+    providerChoices(providers, access, popular).map(
       ({ value, label, group }) => ({ value, label, group }),
     ),
   ).toEqual([
@@ -50,20 +50,15 @@ it("orders signed-in providers by popularity then name, and retains Pi's labels"
     { value: "kimi-coding", label: "Kimi For Coding", group: "Popular" },
   ]);
 });
-it("keeps signed-out Fungi first and visible above configured and collapsed providers", () => {
-  const rows = providerChoices(
-    [...providers, ...providers],
-    access,
-    popular,
-    "model",
-  );
+it("shows signed-in providers before popular providers on the model screen", () => {
+  const rows = providerChoices([...providers, ...providers], access, popular);
   expect(rows.map((row) => [row.value, row.group])).toEqual([
-    ["fungi", "Default"],
     ["openai", "Signed in"],
     ["alpha", "Signed in"],
     ["zeta", "Signed in"],
-    ["deepseek", "More providers"],
-    ["kimi-coding", "More providers"],
+    ["fungi", "Popular"],
+    ["deepseek", "Popular"],
+    ["kimi-coding", "Popular"],
   ]);
   expect(rows.find((row) => row.value === "zeta")?.description).toBe("API key");
 });
@@ -73,7 +68,6 @@ it("keeps configured Fungi first in Signed in", () => {
     providers,
     [...access, { providerId: "fungi", providerName: "Fungi", type: "oauth" }],
     popular,
-    "model",
   );
   expect(rows[0]).toMatchObject({ value: "fungi", group: "Signed in" });
 });
@@ -89,14 +83,13 @@ it("FTUX API-key descriptions contain only the selected method", () => {
       ],
     },
   ];
+  expect(providerChoices(mixed, [], popular, "api_key")[0]?.description).toBe(
+    "API key",
+  );
   expect(
-    providerChoices(mixed, [], popular, "login", "api_key")[0]?.description,
-  ).toBe("API key");
-  expect(
-    providerChoices(mixed, [], popular, "login", "subscription")[0]
-      ?.description,
+    providerChoices(mixed, [], popular, "subscription")[0]?.description,
   ).toBe("Subscription");
-  expect(providerChoices(mixed, [], popular, "login")[0]?.description).toBe(
+  expect(providerChoices(mixed, [], popular)[0]?.description).toBe(
     "API key or Subscription",
   );
 });
@@ -111,7 +104,7 @@ it("only labels an API key Signed in when the owner verified it", () => {
       verified: true,
     },
   ];
-  const rows = providerChoices(providers, keys, popular, "login");
+  const rows = providerChoices(providers, keys, popular);
   expect(rows.find((row) => row.value === "alpha")?.group).toBe("Configured");
   expect(rows.find((row) => row.value === "zeta")?.group).toBe("Signed in");
 });

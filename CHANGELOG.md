@@ -1,5 +1,25 @@
 # @fungi.computer/parakeet
 
+## 0.24.0
+
+### Minor Changes
+
+- Changes since 0.23.7:
+
+  - fix(models): keep provider ordering in the host and restore running rows
+  - fix(models): pin inherited models and show one picker heading
+  - feat(models): show connected providers and recent releases first
+
+### Patch Changes
+
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar@0.45.7
+  - @fungi.computer/caps@0.23.3
+  - @fungi.computer/shiitake@0.26.0
+  - @fungi.computer/session-wire@0.0.56
+
 ## 0.23.7
 
 ### Patch Changes

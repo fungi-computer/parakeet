@@ -707,8 +707,8 @@ it("offers Fungi without a catalog, signs in once and uses the newly authenticat
     expect(prompts[0]).toMatchObject({
       options: [
         { value: "default" },
-        { value: "fungi", group: "Default" },
         { value: "openai", group: "Configured" },
+        { value: "fungi", group: "Popular" },
       ],
     });
     expect(prompts[1]).toMatchObject({
@@ -867,3 +867,81 @@ it("thinking uses the effective inherited model when the session has no override
     commands.close();
   }
 });
+
+it.each(["saved", "inherited"])(
+  "pins the %s hosted model before limiting the newest releases and sorts unknowns by name",
+  async (source) => {
+    const commands = createWhistle();
+    const providerId = "@fungi";
+    const current = { providerId, modelId: "openai/gpt-4o" };
+    const models = [
+      ["z", "Zulu"],
+      ["a", "Alpha"],
+      ["openai/gpt-5.4", "GPT-5.4"],
+      ["openai/gpt-6-sol", "GPT-6 Sol"],
+      ["openai/gpt-6-luna", "GPT-6 Luna"],
+      ...Array.from({ length: 255 }, (_, i) => [
+        "extra" + String(i),
+        "Zzz" + String(i),
+      ]),
+      [current.modelId, "GPT-4o"],
+    ].map(([id = "", name = ""]) => ({
+      providerId,
+      providerName: "Fungi",
+      id,
+      name,
+      reasoning: [],
+    }));
+    contributeModelCommands(
+      commands,
+      {
+        modelPreference: {
+          read: () => Promise.resolve(source === "saved" ? current : null),
+          set: () => Promise.resolve(),
+        },
+      },
+      {
+        sourceId: "host-order",
+        namespace: "session",
+        models,
+        refreshModels: () => Promise.resolve(models),
+        effectiveModel: () =>
+          Promise.resolve(source === "inherited" ? current : null),
+      },
+    );
+    let selected: string | undefined;
+    let labels: string[] = [];
+    const interaction: WhistleInteraction = {
+      run: (operation) => operation(),
+      signal: new AbortController().signal,
+      notify: () => undefined,
+      prompt: (prompt) => {
+        const choice = parsePrompt(prompt);
+        if (choice.type !== "choice") throw new Error("Expected a picker");
+        if (choice.message === "Choose a provider")
+          return Promise.resolve(parsePromptAnswer(prompt, providerId));
+        selected = choice.current;
+        labels = choice.options.map((option) => option.label);
+        return Promise.resolve(parsePromptAnswer(prompt, "0"));
+      },
+    };
+    try {
+      await commands.execute(
+        { namespace: "session", id: "model" },
+        { origin: "slash", interaction },
+      );
+      expect(labels.slice(0, 6)).toEqual([
+        "GPT-4o",
+        "GPT-6 Luna",
+        "GPT-6 Sol",
+        "GPT-5.4",
+        "Alpha",
+        "Zulu",
+      ]);
+      expect(selected).toBe("0");
+      expect(labels).toHaveLength(255);
+    } finally {
+      commands.close();
+    }
+  },
+);
