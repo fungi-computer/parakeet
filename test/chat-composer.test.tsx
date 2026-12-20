@@ -335,20 +335,20 @@ it.each([
 
 it("shows the catalog's friendly model name, never its transport address", () => {
   const { container } = renderComposer("idle", "Keep this draft", {
-    provider: "cloudflare-workers-ai",
-    model: "@cf/moonshotai/kimi-k2.6",
+    provider: "openai",
+    model: "gpt-6.3-astra",
   });
   const key = container.querySelector<HTMLButtonElement>(
     "button.parakeet-composer-model-key",
   );
-  expect(key?.textContent).toBe("Kimi K2.6");
+  expect(key?.textContent).toBe("GPT-6.3 Astra");
   expect(key?.classList.contains("caps-keycap-button")).toBe(true);
   expect(key?.querySelector(".lucide-chevron-down")).not.toBeNull();
-  expect(key?.title).toBe("Kimi K2.6 · Settings");
+  expect(key?.title).toBe("GPT-6.3 Astra · Settings");
   expect(key?.disabled).toBe(false);
   expect(
     container.querySelector(".parakeet-composer-row")?.textContent,
-  ).not.toContain("@cf/");
+  ).not.toContain("openai/");
 });
 
 it("shows usage once, keeping the context count out of the row readout", () => {

@@ -660,8 +660,8 @@ it("shows the effective default model and level before the first message", async
     undefined,
     {
       model: {
-        providerId: "cloudflare-workers-ai",
-        modelId: "@cf/moonshotai/kimi-k2.6",
+        providerId: "openai",
+        modelId: "gpt-6.3-astra",
         reasoning: "high",
       },
     },
@@ -669,7 +669,7 @@ it("shows the effective default model and level before the first message", async
   await settle();
   expect(
     container.querySelector(".parakeet-composer-model-key")?.textContent,
-  ).toContain("Kimi K2.6 · high");
+  ).toContain("GPT-6.3 Astra · high");
 });
 
 it.each([null, 3])(
