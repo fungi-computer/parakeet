@@ -1,5 +1,16 @@
 # @fungi.computer/parakeet
 
+## 0.24.11
+
+### Patch Changes
+
+- @fungi.computer/agar@0.46.1
+  - @fungi.computer/bird-dog@0.3.24
+  - @fungi.computer/puffball@0.26.6
+  - @fungi.computer/shiitake@0.26.11
+  - @fungi.computer/session-wire@0.0.67
+  - @fungi.computer/knapsack@0.4.77
+
 ## 0.24.10
 
 ### Patch Changes
