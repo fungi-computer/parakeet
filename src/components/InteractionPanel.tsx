@@ -7,13 +7,20 @@ import { Field } from "@fungi.computer/caps/components/field";
 import { Input } from "@fungi.computer/caps/components/input";
 import { Listbox } from "@fungi.computer/caps/components/listbox";
 import { Status } from "@fungi.computer/caps/components/status";
+import {
+  Tabs,
+  TabsList,
+  TabsTrigger,
+} from "@fungi.computer/caps/components/tabs";
 import { Display } from "@fungi.computer/caps/components/surface";
 import type {
   WhistleInteractionHost,
   WhistlePendingPrompt,
 } from "@fungi.computer/whistle/interaction";
 import type { WhistlePromptOption } from "@fungi.computer/whistle";
+import { CostMark, SmartsMark } from "./ModelMarks.js";
 import {
+  useMemo,
   useState,
   useSyncExternalStore,
   type FormEvent,
@@ -63,7 +70,12 @@ export function PromptHeader({
   return (
     <>
       {heading ? (
-        <h2 className="text-lg font-semibold">{request.message}</h2>
+        <div className="flex items-center justify-between gap-sm">
+          <h2 className="whitespace-nowrap text-lg font-semibold">
+            {request.message}
+          </h2>
+          {trailing}
+        </div>
       ) : trailing === undefined ? (
         <p className="font-medium">{request.message}</p>
       ) : (
@@ -102,20 +114,83 @@ export function PromptHeader({
   );
 }
 
+/** A fixed 16px slot so the coin and brain columns stay put on every row. */
+function MarkSlot({
+  mark,
+  children,
+}: Readonly<{
+  mark: { level: 1 | 2 | 3; label: string } | undefined;
+  children: (level: 1 | 2 | 3) => ReactNode;
+}>) {
+  return (
+    <span
+      className="size-4 shrink-0"
+      role={mark === undefined ? undefined : "img"}
+      aria-label={mark?.label}
+      title={mark?.label}
+    >
+      {mark === undefined ? null : children(mark.level)}
+    </span>
+  );
+}
+
+const none: readonly WhistlePromptOption[] = [];
+
 function PromptView({
   host,
   pending,
 }: Readonly<{ host: WhistleInteractionHost; pending: WhistlePendingPrompt }>) {
   const [text, setText] = useState("");
   const request = pending.request;
+  const [chosenSort, setSort] = useState<string | undefined>(undefined);
+  const options = request.type === "choice" ? request.options : none;
+  const sort =
+    chosenSort ??
+    (request.type === "choice" ? request.sorts?.[0]?.id : undefined);
+  const marked = options.some((option) => option.marks !== undefined);
+  const items = useMemo(
+    () =>
+      sort === undefined
+        ? options
+        : [...options].sort(
+            (a, b) =>
+              (a.ranks?.[sort] ?? options.length) -
+              (b.ranks?.[sort] ?? options.length),
+          ),
+    [options, sort],
+  );
   if (request.type === "choice")
     return (
       <div className="flex flex-col gap-xs">
-        <PromptHeader request={request} heading />
+        <PromptHeader
+          request={request}
+          heading
+          trailing={
+            request.sorts === undefined ? undefined : (
+              <Tabs
+                value={sort ?? ""}
+                onValueChange={setSort}
+                className="w-auto"
+              >
+                <TabsList
+                  variant="segmented"
+                  aria-label="Sort models"
+                  className="w-auto"
+                >
+                  {request.sorts.map(({ id, label }) => (
+                    <TabsTrigger key={id} value={id} className="px-xs">
+                      {label}
+                    </TabsTrigger>
+                  ))}
+                </TabsList>
+              </Tabs>
+            )
+          }
+        />
         <Listbox<WhistlePromptOption>
           aria-label={request.message}
           className="[&>[role=option]]:py-xs"
-          items={request.options}
+          items={items}
           value={request.current ?? null}
           getKey={(option) => option.value}
           getLabel={(option) => option.label}
@@ -126,13 +201,20 @@ function PromptView({
             <span
               className={`flex flex-col${option.destructive === true ? " text-error" : ""}`}
             >
-              <span className="flex items-center justify-between gap-xs">
-                {option.label}
-                {selected ? (
-                  <span className="flex items-center gap-xs text-xs">
-                    <Check aria-hidden="true" size={16} />
-                    Current
-                  </span>
+              <span className="flex items-center gap-xs">
+                <span className="size-4 shrink-0">
+                  {selected ? <Check aria-hidden="true" size={16} /> : null}
+                </span>
+                <span className="min-w-0 flex-1 truncate">{option.label}</span>
+                {marked ? (
+                  <>
+                    <MarkSlot mark={option.marks?.cost}>
+                      {(level) => <CostMark level={level} />}
+                    </MarkSlot>
+                    <MarkSlot mark={option.marks?.smarts}>
+                      {(level) => <SmartsMark level={level} />}
+                    </MarkSlot>
+                  </>
                 ) : null}
               </span>
               {option.description === undefined ? null : (

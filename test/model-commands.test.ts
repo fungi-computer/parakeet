@@ -178,7 +178,7 @@ it("uses the host-admitted Agent list without a browser credential owner", async
   }
 });
 
-it("Enter after a provider choice selects its most recently used model", async () => {
+it("opens a provider's models smartest first without pinning the most recently used one", async () => {
   let preference: ModelPreference | null = null;
   const commands = createWhistle();
   const owner = {
@@ -226,9 +226,12 @@ it("Enter after a provider choice selects its most recently used model", async (
       step += 1;
       if (step === 1)
         return Promise.resolve(parsePromptAnswer(prompt, "provider"));
+      // A remembered model is not pinned: the smartest order stands, and
+      // names break the tie between these unscored, undated models.
       const first = choice.options[0];
       if (first === undefined) throw new Error("Expected a provider model");
-      expect(first.label).toBe("Zeta");
+      expect(first.label).toBe("Alpha");
+      expect(choice.current).toBeUndefined();
       return Promise.resolve(parsePromptAnswer(prompt, first.value));
     },
   };
@@ -238,7 +241,7 @@ it("Enter after a provider choice selects its most recently used model", async (
       { origin: "slash", interaction },
     ),
   ).toMatchObject({ status: "handled" });
-  expect(preference).toEqual({ providerId: "provider", modelId: "Zeta" });
+  expect(preference).toEqual({ providerId: "provider", modelId: "Alpha" });
 });
 
 it("uses one model owner for human and agent selection, inheritance and failures", async () => {
@@ -797,8 +800,9 @@ it("marks the current provider, model and thinking level as current in each pick
     message: "Choose a provider",
     current: "provider",
   });
-  expect(models).toMatchObject({ message: "Choose a model", current: "0" });
-  expect(models?.options[0]?.label).toBe("Zeta");
+  // Unscored, undated models sort by name; the current one is not pinned first.
+  expect(models).toMatchObject({ message: "Choose a model", current: "1" });
+  expect(models?.options[1]?.label).toBe("Zeta");
   expect(thinking).toMatchObject({ current: "high" });
   expect(JSON.stringify(choices)).not.toContain("(current)");
 });
@@ -869,7 +873,7 @@ it("thinking uses the effective inherited model when the session has no override
 });
 
 it.each(["saved", "inherited"])(
-  "pins the %s hosted model before limiting the newest releases and sorts unknowns by name",
+  "keeps the %s hosted model within the limit and sorts smartest first, unknowns by name",
   async (source) => {
     const commands = createWhistle();
     const providerId = "@fungi";
@@ -930,18 +934,101 @@ it.each(["saved", "inherited"])(
         { namespace: "session", id: "model" },
         { origin: "slash", interaction },
       );
+      // Luna is the only scored model; the rest follow newest, then by name.
       expect(labels.slice(0, 6)).toEqual([
-        "GPT-4o",
         "GPT-6 Luna",
         "GPT-6 Sol",
         "GPT-5.4",
+        "GPT-4o",
         "Alpha",
         "Zulu",
       ]);
-      expect(selected).toBe("0");
+      expect(labels[Number(selected)]).toBe("GPT-4o");
       expect(labels).toHaveLength(255);
     } finally {
       commands.close();
     }
   },
 );
+
+it("offers each model's cost and smarts marks, unscored models no brain, and every sort's rank", async () => {
+  const commands = createWhistle();
+  const models = [
+    ["openai", "gpt-6.2-sol", "Sol", 5, 25],
+    ["openai", "gpt-6-luna", "Luna", 0.25, 2],
+    ["openai", "gpt-4o", "Four", 2.5, 10],
+  ].map(([providerId, id, name, input, output]) => ({
+    providerId: String(providerId),
+    providerName: "OpenAI",
+    id: String(id),
+    name: String(name),
+    reasoning: [] as const,
+    cost: { input: Number(input), output: Number(output) },
+  }));
+  contributeModelCommands(
+    commands,
+    {
+      modelPreference: {
+        read: () => Promise.resolve(null),
+        set: () => Promise.resolve(),
+      },
+    },
+    {
+      sourceId: "marks",
+      namespace: "session",
+      models,
+      refreshModels: () => Promise.resolve(models),
+      effectiveModel: () => Promise.resolve(null),
+    },
+  );
+  let picker: ReturnType<typeof parsePrompt> | undefined;
+  const interaction: WhistleInteraction = {
+    run: (operation) => operation(),
+    signal: new AbortController().signal,
+    notify: () => undefined,
+    prompt: (prompt) => {
+      const choice = parsePrompt(prompt);
+      if (choice.type !== "choice") throw new Error("Expected a picker");
+      if (choice.message === "Choose a provider")
+        return Promise.resolve(parsePromptAnswer(prompt, "openai"));
+      picker = choice;
+      return Promise.resolve(parsePromptAnswer(prompt, "0"));
+    },
+  };
+  await commands.execute(
+    { namespace: "session", id: "model" },
+    { origin: "slash", interaction },
+  );
+  if (picker?.type !== "choice") throw new Error("Expected the model picker");
+  expect(picker.sorts?.map((sort) => sort.label)).toEqual([
+    "Smartest",
+    "Newest",
+    "Cheapest",
+  ]);
+  expect(picker.options.map((option) => option.label)).toEqual([
+    "Sol",
+    "Luna",
+    "Four",
+  ]);
+  const [sol, luna, four] = picker.options;
+  // Sol: $4 + $5 = $9 a job (3), score 53.8 (3). Luna: $0.60 (1), 24.4 (1).
+  expect(sol?.marks?.cost?.level).toBe(3);
+  expect(sol?.marks?.smarts?.level).toBe(3);
+  expect(sol?.marks?.cost?.label).toContain(
+    "$5 in, $25 out per million tokens",
+  );
+  expect(sol?.marks?.smarts?.label).toContain("53.8");
+  expect(luna?.marks).toMatchObject({
+    cost: { level: 1 },
+    smarts: { level: 1 },
+  });
+  // GPT-4o has no published score: a cost mark, never a guessed brain.
+  expect(four?.marks?.cost?.level).toBe(2);
+  expect(four?.marks?.smarts).toBeUndefined();
+  expect(picker.options.map((option) => option.ranks?.cheapest)).toEqual([
+    2, 0, 1,
+  ]);
+  expect(picker.options.map((option) => option.ranks?.newest)).toEqual([
+    0, 1, 2,
+  ]);
+});

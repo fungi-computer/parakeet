@@ -48,6 +48,8 @@
     "package/dist/components/InteractionPanel.js",
     "package/dist/components/MarkdownRenderer.d.ts",
     "package/dist/components/MarkdownRenderer.js",
+    "package/dist/components/ModelMarks.d.ts",
+    "package/dist/components/ModelMarks.js",
     "package/dist/components/ShiitakeAvatar.d.ts",
     "package/dist/components/ShiitakeAvatar.js",
     "package/dist/components/SlashMenu.d.ts",

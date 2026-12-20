@@ -1,4 +1,15 @@
-import { providerOrder, modelOrder } from "@fungi.computer/shiitake/model-list";
+import {
+  costLevel,
+  jobCost,
+  type MarkLevel,
+  modelScore,
+  modelScoreSource,
+  modelSortOrder,
+  modelSorts,
+  providerOrder,
+  smartsLevel,
+  typicalJob,
+} from "@fungi.computer/shiitake/model-list";
 import { modelPreferenceJsonSchema } from "@fungi.computer/shiitake/model-preference";
 import {
   parseModelPreference,
@@ -13,6 +24,7 @@ import {
   type WhistleInteraction,
   type WhistleRuntime,
   type WhistleContribution,
+  type WhistlePromptOption,
 } from "@fungi.computer/whistle";
 import { z } from "zod";
 import {
@@ -56,6 +68,67 @@ export type SessionModelCommandOptions = Readonly<{
 }>;
 
 const defaultChoice = "default";
+
+const sortLabels = {
+  smartest: "Smartest",
+  newest: "Newest",
+  cheapest: "Cheapest",
+} as const;
+
+/** Whole dollars from ten up; cents below, without trailing zeros. */
+const dollars = (usd: number) =>
+  usd >= 10
+    ? `$${String(Math.round(usd))}`
+    : `$${String(Number(usd.toFixed(2)))}`;
+
+type OptionMark = Readonly<{ level: MarkLevel; label: string }>;
+type OptionMarks = { cost?: OptionMark; smarts?: OptionMark };
+type ModelOption = {
+  value: string;
+  label: string;
+  ranks: Record<string, number>;
+  marks?: OptionMarks;
+};
+
+/** Cost and smarts marks with the exact figures behind each level. */
+function modelMarks(model: SessionModelChoice) {
+  const marks: OptionMarks = {};
+  const usd = jobCost(model);
+  const cost = costLevel(usd);
+  if (cost !== undefined && usd !== undefined && model.cost !== undefined)
+    marks.cost = {
+      level: cost,
+      label: `Cost ${String(cost)} of 3: about ${dollars(usd)} for a typical job of ${String(typicalJob.inputTokens / 1000)}k tokens in and ${String(typicalJob.outputTokens / 1000)}k out (${dollars(model.cost.input)} in, ${dollars(model.cost.output)} out per million tokens)`,
+    };
+  const score = modelScore(model);
+  const smarts = smartsLevel(score);
+  if (smarts !== undefined && score !== undefined)
+    marks.smarts = {
+      level: smarts,
+      label: `Smarts ${String(smarts)} of 3: ${String(score)} on the Artificial Analysis Intelligence Index, as of ${modelScoreSource.asOf}`,
+    };
+  return marks;
+}
+
+/** Options in the smartest order, each ranked under every sort the picker offers. */
+function modelOptions(smartest: readonly SessionModelChoice[]) {
+  const orders = modelSorts.map((sort) => ({
+    sort,
+    order: [...smartest].sort(modelSortOrder(sort)),
+  }));
+  return smartest.map((model, index): WhistlePromptOption => {
+    const option: ModelOption = {
+      value: String(index),
+      label: model.name,
+      ranks: Object.fromEntries(
+        orders.map(({ sort, order }) => [sort, order.indexOf(model)]),
+      ),
+    };
+    const marks = modelMarks(model);
+    if (Object.keys(marks).length > 0) option.marks = marks;
+    return option;
+  });
+}
 
 // Session-local picker memory survives contribution refreshes, not the owner.
 const recentModels = new WeakMap<
@@ -285,23 +358,26 @@ export function sessionModelCommandDefinitions(
             current?.providerId === providerId
               ? current
               : recent.get(providerId);
-          const ordered = models
-            .sort(modelOrder(providerId, previous?.modelId))
-            .slice(0, maximumModelOptions);
-          const currentIndex = ordered.findIndex(
-            (model) =>
-              model.providerId === current?.providerId &&
-              model.id === current.modelId,
-          );
+          const isCurrent = (model: SessionModelChoice) =>
+            model.providerId === current?.providerId &&
+            model.id === current.modelId;
+          const smartest = [...models].sort(modelSortOrder("smartest"));
+          const kept = smartest.slice(0, maximumModelOptions);
+          // A long catalog never drops the model that is answering now.
+          const ordered = kept.some(isCurrent)
+            ? kept
+            : [
+                ...kept.slice(0, maximumModelOptions - 1),
+                ...smartest.filter(isCurrent),
+              ];
+          const currentIndex = ordered.findIndex(isCurrent);
           const answer = await interaction.prompt({
             type: "choice",
             message: "Choose a model",
             summary: `Models from ${ordered[0]?.providerName ?? "this provider"}.`,
             current: currentIndex < 0 ? undefined : String(currentIndex),
-            options: ordered.map((model, index) => ({
-              value: String(index),
-              label: model.name,
-            })),
+            sorts: modelSorts.map((id) => ({ id, label: sortLabels[id] })),
+            options: modelOptions(ordered),
           });
           const model = ordered[Number(answer)];
           if (model === undefined)

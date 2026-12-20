@@ -216,7 +216,9 @@ it("draws the shared modal anatomy: summary, facts, collapsed body, details", ()
   expect(text).toContain("Started");
   expect(text).toContain("14:02 today");
   expect(text).toContain("Details");
-  expect(option(container, "Resume goal").textContent).toContain("Current");
+  // The current choice is marked by a check in a fixed leading slot, not text.
+  expect(option(container, "Resume goal").textContent).not.toContain("Current");
+  expect(option(container, "Resume goal").querySelector("svg")).not.toBeNull();
   expect(option(container, "Clear goal…").innerHTML).toContain("text-error");
 });
 
@@ -254,4 +256,88 @@ it("uses the choice question as the only heading and keeps its summary", () => {
   expect(container.textContent).toBe(
     "Choose a modelModels from Fungi.GPT-6 LunaCancel",
   );
+});
+
+const sortedPicker = (current: string | undefined): WhistlePrompt => ({
+  type: "choice",
+  message: "Choose a model",
+  current,
+  sorts: [
+    { id: "smartest", label: "Smartest" },
+    { id: "newest", label: "Newest" },
+    { id: "cheapest", label: "Cheapest" },
+  ],
+  options: [
+    {
+      value: "a",
+      label: "Alpha",
+      ranks: { smartest: 0, newest: 2, cheapest: 1 },
+      marks: {
+        cost: { level: 3, label: "Cost 3 of 3" },
+        smarts: { level: 3, label: "Smarts 3 of 3" },
+      },
+    },
+    {
+      value: "b",
+      label: "Beta",
+      ranks: { smartest: 1, newest: 0, cheapest: 2 },
+      marks: { cost: { level: 1, label: "Cost 1 of 3" } },
+    },
+    {
+      value: "c",
+      label: "Gamma",
+      ranks: { smartest: 2, newest: 1, cheapest: 0 },
+    },
+  ],
+});
+const labels = (container: HTMLElement) =>
+  [...container.querySelectorAll('[role="option"]')].map(
+    (node) => node.querySelector("span span span:nth-child(2)")?.textContent,
+  );
+
+it("switches the model order without a new frame and keeps the list's own order by default", () => {
+  const { container } = mountPrompt(sortedPicker(undefined));
+  expect(labels(container)).toEqual(["Alpha", "Beta", "Gamma"]);
+  const tab = (name: string) =>
+    [...container.querySelectorAll('[role="tab"]')].find(
+      (node) => node.textContent === name,
+    );
+  expect(
+    [...container.querySelectorAll('[role="tab"]')].map((n) => n.textContent),
+  ).toEqual(["Smartest", "Newest", "Cheapest"]);
+  act(() => {
+    tab("Newest")?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  });
+  expect(labels(container)).toEqual(["Beta", "Gamma", "Alpha"]);
+  act(() => {
+    tab("Cheapest")?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  });
+  expect(labels(container)).toEqual(["Gamma", "Alpha", "Beta"]);
+});
+
+it("keeps the check, coin and brain slots in the same place on every row", () => {
+  const { container } = mountPrompt(sortedPicker("b"));
+  const rows = [...container.querySelectorAll('[role="option"]')];
+  const slots = rows.map((row) => {
+    const line = row.querySelector("span span");
+    return [...(line?.children ?? [])].map((node) => node.className);
+  });
+  // Check slot, label, coin slot, brain slot: identical on marked and bare rows.
+  expect(new Set(slots.map((classes) => classes.join("|"))).size).toBe(1);
+  expect(slots[0]).toHaveLength(4);
+  const check = (row: Element | undefined) =>
+    row?.querySelector("svg.lucide-check");
+  expect(check(rows[1])).not.toBeNull();
+  expect(check(rows[0])).toBeNull();
+  expect(container.textContent).not.toContain("Current");
+  const marks = rows.map((row) =>
+    [...row.querySelectorAll('[role="img"]')].map((node) =>
+      node.getAttribute("aria-label"),
+    ),
+  );
+  expect(marks).toEqual([
+    ["Cost 3 of 3", "Smarts 3 of 3"],
+    ["Cost 1 of 3"],
+    [],
+  ]);
 });
