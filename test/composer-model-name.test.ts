@@ -24,3 +24,18 @@ it("does not duplicate the provider on an already qualified identity", () => {
     }),
   ).toBe("openai/moonshotai/kimi-k3");
 });
+
+it.each(["@fungi", "fungi"])(
+  "labels gateway-qualified Luna for %s",
+  (provider) => {
+    expect(composerModelName({ provider, model: "openai/gpt-6-luna" })).toBe(
+      "GPT-6 Luna",
+    );
+  },
+);
+
+it("preserves an unknown gateway identity without guessing a label", () => {
+  expect(
+    composerModelName({ provider: "@fungi", model: "openai/not-in-catalog" }),
+  ).toBe("@fungi/openai/not-in-catalog");
+});

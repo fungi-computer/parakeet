@@ -22,5 +22,10 @@ const names = new Map<string, string>(
 /** A maintained catalog label, or the real identity rather than a guessed name. */
 export function composerModelName(model: ParakeetModel): string {
   const identity = formatModelIdentity(model);
-  return names.get(identity) ?? identity;
+  // Fungi's gateway carries the upstream provider in the model address.
+  const upstream =
+    model.provider === "@fungi" || model.provider === "fungi"
+      ? model.model
+      : identity;
+  return names.get(upstream) ?? identity;
 }

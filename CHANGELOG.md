@@ -1,5 +1,13 @@
 # @fungi.computer/parakeet
 
+## 0.25.7
+
+### Patch Changes
+
+- Changes since 0.25.6:
+
+  - fix(oyster): offer one luna model with its display name
+
 ## 0.25.6
 
 ### Patch Changes
