@@ -1,5 +1,17 @@
 # @fungi.computer/parakeet
 
+## 0.25.6
+
+### Patch Changes
+
+- Changes since 0.25.5:
+
+  - fix(parakeet): avoid redundant scroll writes when leaving the end
+  - fix(parakeet): cancel pending end scroll when readers move away
+
+- Updated dependencies
+  - @fungi.computer/caps@0.25.0
+
 ## 0.25.5
 
 ### Patch Changes

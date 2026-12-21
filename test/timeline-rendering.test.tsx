@@ -1373,3 +1373,44 @@ it("leaves a reader who scrolled up where they are when output arrives", async (
   expect(scroller.scrollTop).toBe(300);
   expect(renderedIds(container)).not.toContain("row-29");
 });
+
+it("keeps a reader away when output arrives before the initial end scroll settles", async () => {
+  const frames = new Map<number, FrameRequestCallback>();
+  let nextFrame = 0;
+  vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
+    frames.set(++nextFrame, callback);
+    return nextFrame;
+  });
+  vi.spyOn(window, "cancelAnimationFrame").mockImplementation((id) => {
+    frames.delete(id);
+  });
+  const frame = async () => {
+    const callbacks = [...frames.values()];
+    frames.clear();
+    await settle(() => {
+      for (const callback of callbacks) callback(performance.now());
+    });
+  };
+  const heights = new Map(
+    Array.from({ length: 21 }, (_, index) => [`row-${String(index)}`, 72]),
+  );
+  const geometry = mockScrollGeometry(heights);
+  const { append, scroller } = await mountTimeline(20);
+  expect(geometry.distanceFromEnd(scroller)).toBeLessThanOrEqual(1);
+  const scrollTo = vi.spyOn(HTMLElement.prototype, "scrollTo");
+
+  // Leave before the virtualizer confirms its initial indexed end target.
+  // Native scroll events also cover scrollbar and programmatic scrolling.
+  await settle(() => {
+    geometry.scrollerTo(scroller, 0);
+  });
+  await frame();
+  await frame();
+  expect(scroller.scrollTop).toBe(0);
+  expect(scrollTo).not.toHaveBeenCalled();
+
+  await append(20, 21);
+  await frame();
+  await frame();
+  expect(scroller.scrollTop).toBe(0);
+});

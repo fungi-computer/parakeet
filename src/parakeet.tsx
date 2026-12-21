@@ -12,7 +12,7 @@ import {
 import { Dialog, DialogContent } from "@fungi.computer/caps/components/dialog";
 import { ScrollToBottomBlob } from "@fungi.computer/caps/components/scroll-to-bottom-blob";
 import { createWhistle } from "@fungi.computer/whistle";
-import { useVirtualizer } from "@tanstack/react-virtual";
+import { elementScroll, useVirtualizer } from "@tanstack/react-virtual";
 import {
   useCallback,
   useContext,
@@ -526,6 +526,15 @@ function ConversationTimeline({
     followOnAppend: "auto",
     getItemKey,
     getScrollElement: () => scrollerRef.current,
+    scrollToFn: (offset, options, instance) => {
+      // Replacing a pending end target with the reader's current offset must
+      // not write that offset again: a DOM write interrupts iOS momentum.
+      if (
+        offset + (options.adjustments ?? 0) !==
+        instance.scrollElement?.scrollTop
+      )
+        elementScroll(offset, options, instance);
+    },
     initialRect: { height: 800, width: 800 },
     overscan: 6,
     // A last row that grows can leave the scroller a few pixels short of the
@@ -633,6 +642,7 @@ function ConversationTimeline({
             const movedUp =
               previousScrollTop.current !== undefined &&
               top < previousScrollTop.current;
+            previousScrollTop.current = top;
             // A clamped correction lands at the end; a scroll up that leaves
             // the end is the reader leaving, whatever input moved it (wheel,
             // scrollbar, keyboard, programmatic), so following must not pull
@@ -641,13 +651,17 @@ function ConversationTimeline({
               movedUp &&
               scroller.scrollHeight - scroller.clientHeight - top >
                 SCROLL_END_THRESHOLD
-            )
+            ) {
               followingToLatest.current = false;
+              // Supersede an indexed end scroll that is still reconciling.
+              // Otherwise appending a row changes its old target and replays
+              // that scroll after the reader has already left the end.
+              timeline.scrollToOffset(top);
+            }
             // Scrolling up is the reader's only while they are not following:
             // a correction the library makes while following is not.
             if (!followingToLatest.current && movedUp)
               timelineController.pinVisibleHistory();
-            previousScrollTop.current = top;
           }}
           onKeyDown={(event) => {
             if (event.key !== "End") followingToLatest.current = false;
