@@ -1,5 +1,16 @@
 # @fungi.computer/parakeet
 
+## 0.25.9
+
+### Patch Changes
+
+- Changes since 0.25.8:
+
+  - fix(grove): keep conversation navigation in its destination layout
+
+- Updated dependencies
+  - @fungi.computer/caps@0.25.2
+
 ## 0.25.8
 
 ### Patch Changes

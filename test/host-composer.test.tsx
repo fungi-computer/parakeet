@@ -724,3 +724,26 @@ it.each([null, 3])(
     );
   },
 );
+
+it("keeps an empty conversation to one line with its composer ready to type", async () => {
+  const container = render(
+    hostSession(sessionSnapshot(), frames(), []),
+    createWhistle(),
+    undefined,
+    undefined,
+    true,
+  );
+  await act(async () => {
+    await Promise.resolve();
+  });
+  expect(container.textContent).toContain("No messages yet");
+  expect(container.textContent).not.toContain(
+    "Write a message to start the conversation",
+  );
+  expect(
+    [...container.querySelectorAll("button")].some(
+      (button) => button.textContent.trim() === "Write a message",
+    ),
+  ).toBe(false);
+  expect(document.activeElement).toBe(container.querySelector("textarea"));
+});

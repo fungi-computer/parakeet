@@ -12,7 +12,11 @@ import {
 import { Dialog, DialogContent } from "@fungi.computer/caps/components/dialog";
 import { ScrollToBottomBlob } from "@fungi.computer/caps/components/scroll-to-bottom-blob";
 import { createWhistle } from "@fungi.computer/whistle";
-import { elementScroll, useVirtualizer } from "@tanstack/react-virtual";
+import {
+  elementScroll,
+  observeElementRect,
+  useVirtualizer,
+} from "@tanstack/react-virtual";
 import {
   useCallback,
   useContext,
@@ -24,7 +28,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
-import { KeyRound, PenLine, Sparkles } from "lucide-react";
+import { KeyRound, Sparkles } from "lucide-react";
 
 import {
   type ParakeetSessionViewState,
@@ -535,6 +539,11 @@ function ConversationTimeline({
       )
         elementScroll(offset, options, instance);
     },
+    // A hidden tab keeps its loaded rows and its last visible viewport.
+    observeElementRect: (instance, onRect) =>
+      observeElementRect(instance, (rect) => {
+        if (rect.height > 0) onRect(rect);
+      }),
     initialRect: { height: 800, width: 800 },
     overscan: 6,
     // A last row that grows can leave the scroller a few pixels short of the
@@ -948,40 +957,26 @@ function RunStopped({
 function ConversationStarters() {
   const { starters } = useContext(ParakeetHostFactsContext);
   const composer = useComposer();
-  const pane = useRef<HTMLElement>(null);
   const chosen = starters ?? [];
   return (
     <div className="flex h-full min-h-0">
       <EmptyState
-        ref={pane}
         variant="list"
         title="No messages yet"
         description={
           chosen.length > 0
             ? "Pick a starter, or write your own message."
-            : "Write a message to start the conversation."
+            : undefined
         }
-        actionList={[
-          ...chosen.slice(0, 3).map((prompt) => ({
-            label: `Try “${prompt}”`,
-            icon: <Sparkles />,
-            onSelect: () => {
-              // Same path as typing it: the draft is the prompt, then it sends.
-              composer.setDraft(prompt);
-              composer.send();
-            },
-          })),
-          {
-            label: "Write a message",
-            icon: <PenLine />,
-            onSelect: () => {
-              pane.current
-                ?.closest(".parakeet")
-                ?.querySelector("textarea")
-                ?.focus();
-            },
+        actionList={chosen.slice(0, 3).map((prompt) => ({
+          label: `Try “${prompt}”`,
+          icon: <Sparkles />,
+          onSelect: () => {
+            // Same path as typing it: the draft is the prompt, then it sends.
+            composer.setDraft(prompt);
+            composer.send();
           },
-        ]}
+        }))}
       />
     </div>
   );
