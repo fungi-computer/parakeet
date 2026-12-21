@@ -1,6 +1,7 @@
 import { parsePrompt, parsePromptAnswer } from "@fungi.computer/whistle/wire";
 import {
   createWhistle,
+  WhistleAgentAuthority,
   type WhistleInteraction,
 } from "@fungi.computer/whistle";
 import { type ModelPreference } from "@fungi.computer/session-wire/model-preference";
@@ -17,7 +18,7 @@ it.each(["save", "read"])(
     const commands = createWhistle();
     const store = createParakeetInteractions();
     const detach = store.attach(commands.present);
-    contributeModelCommands(
+    contributeAdmittedModelCommands(
       commands,
       {
         modelPreference: {
@@ -132,7 +133,7 @@ it("uses the host-admitted Agent list without a browser credential owner", async
   });
   const refreshModels = vi.fn(() => Promise.resolve(live));
   const commands = createWhistle();
-  contributeModelCommands(
+  contributeAdmittedModelCommands(
     commands,
     { modelPreference: { read: () => Promise.resolve(preference), set } },
     {
@@ -190,7 +191,7 @@ it("opens a provider's models smartest first without pinning the most recently u
       },
     },
   };
-  contributeModelCommands(commands, owner, {
+  contributeAdmittedModelCommands(commands, owner, {
     account,
     effectiveModel: () => Promise.resolve(null),
     sourceId: "recent-models",
@@ -266,7 +267,7 @@ it("uses one model owner for human and agent selection, inheritance and failures
     },
     notify: () => undefined,
   };
-  contributeModelCommands(
+  contributeAdmittedModelCommands(
     commands,
     { modelPreference: { read, set } },
     {
@@ -353,7 +354,7 @@ it("uses one model owner for human and agent selection, inheritance and failures
 
 it("publishes model and thinking constraints without choosing a client widget", () => {
   const commands = createWhistle();
-  contributeModelCommands(
+  contributeAdmittedModelCommands(
     commands,
     {
       modelPreference: {
@@ -463,7 +464,7 @@ async function interactiveProviderFlow({
   );
   const set = vi.fn(() => Promise.resolve());
   const commands = createWhistle();
-  contributeModelCommands(
+  contributeAdmittedModelCommands(
     commands,
     { modelPreference: { read: () => Promise.resolve(null), set } },
     {
@@ -660,7 +661,7 @@ it("offers Fungi without a catalog, signs in once and uses the newly authenticat
     },
     notify: () => undefined,
   };
-  contributeModelCommands(
+  contributeAdmittedModelCommands(
     commands,
     { modelPreference: { read: () => Promise.resolve(null), set } },
     {
@@ -765,7 +766,7 @@ it("marks the current provider, model and thinking level as current in each pick
     },
     notify: () => undefined,
   };
-  contributeModelCommands(
+  contributeAdmittedModelCommands(
     commands,
     {
       modelPreference: {
@@ -831,7 +832,7 @@ it("thinking uses the effective inherited model when the session has no override
     notify: () => undefined,
   };
   const commands = createWhistle();
-  contributeModelCommands(
+  contributeAdmittedModelCommands(
     commands,
     {
       modelPreference: { read: () => Promise.resolve(preference), set },
@@ -896,7 +897,7 @@ it.each(["saved", "inherited"])(
       name,
       reasoning: [],
     }));
-    contributeModelCommands(
+    contributeAdmittedModelCommands(
       commands,
       {
         modelPreference: {
@@ -965,7 +966,7 @@ it("offers each model's cost and smarts marks, unscored models no brain, and eve
     reasoning: [] as const,
     cost: { input: Number(input), output: Number(output) },
   }));
-  contributeModelCommands(
+  contributeAdmittedModelCommands(
     commands,
     {
       modelPreference: {
@@ -1032,3 +1033,20 @@ it("offers each model's cost and smarts marks, unscored models no brain, and eve
     0, 1, 2,
   ]);
 });
+
+// The model owner in these fixtures has no human-only handles. Its admission
+// belongs to this trusted host fixture, separately from the command catalog.
+function contributeAdmittedModelCommands(
+  ...parameters: Parameters<typeof contributeModelCommands>
+) {
+  const [runtime, owner, options] = parameters;
+  const authority = new WhistleAgentAuthority("automatic");
+  return contributeModelCommands(
+    {
+      contribute: (contribution) =>
+        runtime.contribute({ ...contribution, agentAuthority: authority }),
+    },
+    owner,
+    options,
+  );
+}

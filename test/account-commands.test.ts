@@ -189,7 +189,7 @@ describe("account commands", () => {
       ),
     ).resolves.toMatchObject({
       status: "failed",
-      error: { code: "interaction_required" },
+      error: { code: "human_confirmation_required" },
     });
     const host = createWhistleInteractionHost({ title: "Sign in" });
     whistle.present(() => {
@@ -364,9 +364,10 @@ describe("account commands", () => {
     expect(account.logout).toHaveBeenCalledWith("zeta", expect.anything());
   });
 
-  it("reports status to agents and humans alike", async () => {
+  it("keeps an unclassified account source human-only, including status", async () => {
     const whistle = createWhistle();
-    contributeAccountCommands(whistle, owner(), {
+    const account = owner();
+    contributeAccountCommands(whistle, account, {
       sourceId: "test",
       namespace: "account",
       host: "local",
@@ -377,6 +378,16 @@ describe("account commands", () => {
       whistle.execute(
         { namespace: "account", id: "account" },
         { origin: "agent" },
+      ),
+    ).resolves.toMatchObject({
+      status: "failed",
+      error: { code: "human_confirmation_required" },
+    });
+    expect(account.status).not.toHaveBeenCalled();
+    await expect(
+      whistle.execute(
+        { namespace: "account", id: "account" },
+        { origin: "browser" },
       ),
     ).resolves.toEqual({ status: "handled", result: "Alpha: api_key" });
   });
