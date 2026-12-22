@@ -13,7 +13,10 @@ export type ChoiceOptions = Extract<
 >["options"];
 
 export function isSignedIn(access: ProviderAccess) {
-  return access.type === "oauth" || access.verified === true;
+  return (
+    access.reauthenticate !== true &&
+    (access.type === "oauth" || access.verified === true)
+  );
 }
 
 /** Group the existing registry or model providers without owning another catalog. */
@@ -29,14 +32,16 @@ export function providerChoices(
   const popular = new Set(popularProviderIds);
   const groups = [
     "Signed in",
+    "Sign in again",
     "Configured",
     "Popular",
     "More providers",
   ] as const;
   const group = (id: string) => {
     const credential = configured.get(id);
-    if (credential) return isSignedIn(credential) ? 0 : 1;
-    return popular.has(id) ? 2 : 3;
+    if (credential?.reauthenticate === true) return 1;
+    if (credential) return isSignedIn(credential) ? 0 : 2;
+    return popular.has(id) ? 3 : 4;
   };
   const compare = providerOrder(new Set(configured.keys()), popularProviderIds);
   return [
@@ -52,13 +57,17 @@ export function providerChoices(
       const description =
         provider.id === "fungi"
           ? "Fungi account"
-          : methods.length > 0
-            ? methods.join(" or ")
-            : credential?.type === "oauth"
-              ? "Subscription"
-              : credential?.type === "api_key"
-                ? "API key"
-                : undefined;
+          : method === undefined && credential?.type === "oauth"
+            ? "Subscription"
+            : method === undefined && credential?.type === "api_key"
+              ? "API key"
+              : methods.length > 0
+                ? methods.join(" or ")
+                : credential?.type === "oauth"
+                  ? "Subscription"
+                  : credential?.type === "api_key"
+                    ? "API key"
+                    : undefined;
       const choice: ChoiceOptions[number] = {
         value: provider.id,
         label: provider.name,

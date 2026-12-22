@@ -1,5 +1,15 @@
 # @fungi.computer/parakeet
 
+## 0.25.16
+
+### Patch Changes
+
+- Changes since 0.25.15:
+
+  - fix(spore): restore sign-in recovery actions
+  - fix(spore): preserve subscription refusal causes
+  - fix(spore): explain subscription refusals and renew sign-ins
+
 ## 0.25.15
 
 ### Patch Changes

@@ -108,3 +108,32 @@ it("only labels an API key Signed in when the owner verified it", () => {
   expect(rows.find((row) => row.value === "alpha")?.group).toBe("Configured");
   expect(rows.find((row) => row.value === "zeta")?.group).toBe("Signed in");
 });
+
+it("a refused subscription stays visible as Sign in again and names the saved method", () => {
+  const rows = providerChoices(
+    [
+      {
+        id: "anthropic",
+        name: "Anthropic",
+        methods: [{ kind: "api_key", label: "API key" }],
+      },
+    ],
+    [
+      {
+        providerId: "anthropic",
+        providerName: "Anthropic",
+        type: "oauth",
+        reauthenticate: true,
+      },
+    ],
+    popular,
+  );
+  expect(rows).toEqual([
+    {
+      value: "anthropic",
+      label: "Anthropic",
+      group: "Sign in again",
+      description: "Subscription",
+    },
+  ]);
+});

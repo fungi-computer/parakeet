@@ -19,6 +19,8 @@ export type LoginMethod = Readonly<{
   kind: LoginMethodKind;
   /** Provider-supplied label, e.g. "Anthropic API key". */
   label: string;
+  /** Host-validated slot provenance; omitted methods are built in. */
+  source?: "builtin" | "extension";
 }>;
 
 /** One model provider in the registry. Names come from data, never code. */
@@ -50,7 +52,7 @@ export type LoginPolicy = Readonly<{
       method: LoginMethodKind;
       host: LoginHost;
       scope: LoginScope;
-      /** The registry lists Fungi's own methods; an extension never asks here. */
+      /** The host registry records the actual owner of the offered slot. */
       source: "builtin" | "extension";
     }>,
   ) => boolean;
@@ -74,7 +76,7 @@ export function loginRegistry(
           method: method.kind,
           host: options.host,
           scope: options.scope,
-          source: "builtin",
+          source: method.source ?? "builtin",
         }),
       ),
     }))
@@ -93,6 +95,8 @@ export type ProviderAccess = Readonly<{
   providerName: string;
   /** True when the owner verified the API key. */
   verified?: boolean | undefined;
+  /** The owner observed a refused refresh for this exact saved sign-in. */
+  reauthenticate?: boolean | undefined;
   /** The credential kind. */
   type: "oauth" | "api_key";
 }>;
@@ -340,11 +344,11 @@ export function accountCommandDefinitions(
             summary:
               access.length === 0
                 ? "No model accounts connected."
-                : "Choose an account to sign out, or add another.",
+                : "Choose an account to manage, or add another.",
             options: [
               ...access.map((item) => ({
                 value: item.providerId,
-                label: `${item.providerName} · ${item.type === "api_key" ? "API key" : "Subscription"}`,
+                label: `${item.providerName} · ${item.reauthenticate === true ? "Sign in again" : item.type === "api_key" ? "API key" : "Subscription"}`,
               })),
               { value: "add-account", label: "Add account" },
             ],
@@ -371,7 +375,25 @@ export function accountCommandDefinitions(
             await signInProvider(owner, provider, interaction);
           } else {
             const account = access.find((item) => item.providerId === selected);
-            if (account !== undefined)
+            if (account?.reauthenticate === true) {
+              const registry = loginRegistry(
+                await owner.providers(interaction.signal),
+                { policy, host: options.host, scope: options.scope },
+              );
+              const provider = await chooseProvider(
+                registry,
+                account.providerId,
+                interaction,
+                {
+                  message: "Sign in to a model provider",
+                  summary: "Renew your subscription sign-in.",
+                },
+                [],
+              );
+              await signInProvider(owner, provider, interaction, {
+                method: "subscription",
+              });
+            } else if (account !== undefined)
               await signOutProvider(
                 owner,
                 {
@@ -425,6 +447,13 @@ export function accountCommandDefinitions(
           const current = access.find(
             (item) => item.providerId === provider.id,
           );
+          if (current?.reauthenticate === true) {
+            await signInProvider(owner, provider, interaction, {
+              ...request,
+              method: "subscription",
+            });
+            return;
+          }
           if (current) {
             const action = await interaction.prompt({
               type: "choice",

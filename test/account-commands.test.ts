@@ -529,3 +529,169 @@ it("account signs out the chosen provider only after confirmation", async () => 
     runtime.close();
   }
 });
+
+it("the host registry preserves an enabled extension's source through credential policy", () => {
+  const extension: LoginProvider = {
+    id: "anthropic",
+    name: "Anthropic",
+    methods: [
+      { kind: "api_key", label: "API key" },
+      { kind: "subscription", label: "Claude extension", source: "extension" },
+    ],
+  };
+  const decide = vi.fn<LoginPolicy["loginAllowed"]>(
+    ({ method, source }) => method === "api_key" || source === "extension",
+  );
+  expect(
+    loginRegistry([extension], {
+      policy: { loginAllowed: decide },
+      host: "local",
+      scope: "user",
+    }),
+  ).toEqual([extension]);
+  expect(decide).toHaveBeenCalledWith({
+    providerId: "anthropic",
+    method: "subscription",
+    source: "extension",
+    host: "local",
+    scope: "user",
+  });
+  expect(
+    loginRegistry(
+      [
+        {
+          ...extension,
+          methods: [{ kind: "subscription", label: "Unavailable built-in" }],
+        },
+      ],
+      {
+        policy: { loginAllowed: decide },
+        host: "local",
+        scope: "user",
+      },
+    ),
+  ).toEqual([]);
+});
+
+it("/login directly renews a refused subscription without calling it an API key", async () => {
+  const whistle = createWhistle();
+  const account = owner({
+    access: () =>
+      Promise.resolve([
+        {
+          providerId: "alpha",
+          providerName: "Alpha",
+          type: "oauth",
+          reauthenticate: true,
+        },
+      ]),
+  });
+  contributeAccountCommands(whistle, account, {
+    sourceId: "test",
+    namespace: "account",
+    host: "local",
+    scope: "user",
+    policy,
+  });
+  const { presenter, shown } = scriptedPresenter((prompt) =>
+    prompt.type !== "choice"
+      ? true
+      : prompt.message === "Sign in to a model provider"
+        ? "alpha"
+        : prompt.message.startsWith("API key configured")
+          ? "switch"
+          : "subscription",
+  );
+  whistle.present(presenter);
+  await whistle.execute(
+    { namespace: "account", id: "login" },
+    { origin: "slash" },
+  );
+  expect(shown.map((prompt) => prompt.message)).toEqual([
+    "Sign in to a model provider",
+  ]);
+  expect(account.login).toHaveBeenCalledWith(
+    { providerId: "alpha", method: "subscription" },
+    expect.anything(),
+  );
+  whistle.close();
+});
+
+it("/account renews a known refused subscription instead of signing out", async () => {
+  const whistle = createWhistle();
+  const account = owner({
+    access: () =>
+      Promise.resolve([
+        {
+          providerId: "alpha",
+          providerName: "Alpha",
+          type: "oauth",
+          reauthenticate: true,
+        },
+      ]),
+  });
+  contributeAccountCommands(whistle, account, {
+    sourceId: "test",
+    namespace: "account",
+    host: "local",
+    scope: "user",
+    policy,
+  });
+  const { presenter, shown } = scriptedPresenter((prompt) =>
+    prompt.type === "choice" ? "alpha" : true,
+  );
+  whistle.present(presenter);
+  await whistle.execute(
+    { namespace: "account", id: "account" },
+    { origin: "slash" },
+  );
+  const prompt = shown[0];
+  expect(prompt?.type === "choice" && prompt.options[0]?.label).toBe(
+    "Alpha · Sign in again",
+  );
+  expect(shown.map((item) => item.message)).toEqual(["Model accounts"]);
+  expect(account.login).toHaveBeenCalledWith(
+    { providerId: "alpha", method: "subscription" },
+    expect.anything(),
+  );
+  expect(account.logout).not.toHaveBeenCalled();
+  whistle.close();
+});
+
+it("/account cannot renew a subscription withheld by the host policy", async () => {
+  const whistle = createWhistle();
+  const account = owner({
+    access: () =>
+      Promise.resolve([
+        {
+          providerId: "alpha",
+          providerName: "Alpha",
+          type: "oauth",
+          reauthenticate: true,
+        },
+      ]),
+  });
+  contributeAccountCommands(whistle, account, {
+    sourceId: "test",
+    namespace: "account",
+    host: "hosted",
+    scope: "user",
+    policy,
+  });
+  whistle.present(
+    scriptedPresenter((prompt) => (prompt.type === "choice" ? "alpha" : false))
+      .presenter,
+  );
+  await expect(
+    whistle.execute(
+      { namespace: "account", id: "account" },
+      { origin: "slash" },
+    ),
+  ).resolves.toMatchObject({
+    status: "failed",
+    error: { code: "method_unavailable" },
+  });
+  expect(account.login).not.toHaveBeenCalled();
+  expect(account.logout).not.toHaveBeenCalled();
+  whistle.close();
+});

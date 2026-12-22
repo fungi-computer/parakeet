@@ -206,6 +206,21 @@ async function chooseProviderModels(
   const providers: LoginProvider[] = registry.filter(
     (provider) => provider.id === "fungi",
   );
+  // A refused sign-in stays selectable even when its catalog could not load.
+  for (const credential of access) {
+    if (
+      credential.reauthenticate !== true ||
+      providers.some((one) => one.id === credential.providerId)
+    )
+      continue;
+    providers.push(
+      registry.find((one) => one.id === credential.providerId) ?? {
+        id: credential.providerId,
+        name: credential.providerName,
+        methods: [],
+      },
+    );
+  }
   for (const model of new Map(
     models.map((model) => [model.providerId, model]),
   ).values()) {
@@ -256,8 +271,18 @@ async function chooseProviderModels(
       "Choose a listed provider.",
     );
   let catalog = models;
-  if (!access.some((candidate) => candidate.providerId === providerId)) {
-    await signInProvider(owner, provider, interaction);
+  const credential = access.find(
+    (candidate) => candidate.providerId === providerId,
+  );
+  if (credential === undefined || credential.reauthenticate === true) {
+    await signInProvider(
+      owner,
+      provider,
+      interaction,
+      credential?.reauthenticate === true
+        ? { method: "subscription" }
+        : undefined,
+    );
     catalog = await interaction.run(() => refreshModels(interaction.signal));
   }
   const selectedModels = catalog.filter(

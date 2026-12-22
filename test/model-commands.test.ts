@@ -430,6 +430,10 @@ async function interactiveProviderFlow({
   refreshFailure,
   signal = new AbortController().signal,
   policy = account.policy,
+  registry,
+  catalog,
+  refreshed,
+  origin = "slash",
 }: Readonly<{
   answers: readonly string[];
   configured?: readonly import("../src/account-commands.js").ProviderAccess[];
@@ -437,6 +441,10 @@ async function interactiveProviderFlow({
   refreshFailure?: Error;
   signal?: AbortSignal;
   policy?: ModelAccountContext["policy"];
+  registry?: readonly import("../src/account-commands.js").LoginProvider[];
+  catalog?: readonly import("../src/model-commands.js").SessionModelChoice[];
+  refreshed?: readonly import("../src/model-commands.js").SessionModelChoice[];
+  origin?: "slash" | "agent";
 }>) {
   const prompts: import("@fungi.computer/whistle").WhistlePrompt[] = [];
   const remaining = [...answers];
@@ -453,11 +461,14 @@ async function interactiveProviderFlow({
     notify: () => undefined,
   };
   const login = vi.fn<ModelAccountContext["owner"]["login"]>(
-    async (_request, flow) => {
+    async (request, flow) => {
       if (loginFailure) throw loginFailure;
       await flow.prompt({
         type: "text",
-        message: "DeepSeek API key",
+        message:
+          request.method === "subscription"
+            ? "Provider account code"
+            : "DeepSeek API key",
         secret: true,
       });
     },
@@ -478,17 +489,19 @@ async function interactiveProviderFlow({
           ...account.owner,
           access: () => Promise.resolve(configured),
           providers: () =>
-            Promise.resolve([
-              {
-                id: "deepseek",
-                name: "DeepSeek",
-                methods: [{ kind: "api_key", label: "API key" }],
-              },
-            ]),
+            Promise.resolve(
+              registry ?? [
+                {
+                  id: "deepseek",
+                  name: "DeepSeek",
+                  methods: [{ kind: "api_key", label: "API key" }],
+                },
+              ],
+            ),
           login,
         },
       },
-      models: [
+      models: catalog ?? [
         {
           providerId: "deepseek",
           providerName: "DeepSeek",
@@ -506,29 +519,31 @@ async function interactiveProviderFlow({
       ],
       refreshModels: () => {
         if (refreshFailure !== undefined) return Promise.reject(refreshFailure);
-        return Promise.resolve([
-          {
-            providerId: "deepseek",
-            providerName: "DeepSeek",
-            id: "chat",
-            name: "Chat",
-            reasoning: [],
-          },
-          {
-            providerId: "ambient",
-            providerName: "Ambient",
-            id: "ambient-model",
-            name: "Ambient model",
-            reasoning: [],
-          },
-        ]);
+        return Promise.resolve(
+          refreshed ?? [
+            {
+              providerId: "deepseek",
+              providerName: "DeepSeek",
+              id: "chat",
+              name: "Chat",
+              reasoning: [],
+            },
+            {
+              providerId: "ambient",
+              providerName: "Ambient",
+              id: "ambient-model",
+              name: "Ambient model",
+              reasoning: [],
+            },
+          ],
+        );
       },
     },
   );
   const result = await commands.execute(
     { namespace: "session", id: "model" },
     {
-      origin: "slash",
+      origin,
       interaction,
     },
   );
@@ -1050,3 +1065,93 @@ function contributeAdmittedModelCommands(
     options,
   );
 }
+
+const refusedOpenAI = {
+  providerId: "openai",
+  providerName: "OpenAI",
+  type: "oauth",
+  reauthenticate: true,
+} as const;
+const openAIRegistry = [
+  {
+    id: "openai",
+    name: "OpenAI",
+    methods: [
+      { kind: "api_key", label: "API key" },
+      { kind: "subscription", label: "Sign in with ChatGPT" },
+    ],
+  },
+] as const;
+const recoveredModels = [
+  {
+    providerId: "openai",
+    providerName: "OpenAI",
+    id: "recovered",
+    name: "Recovered model",
+    reasoning: [],
+  },
+] as const;
+
+it("keeps a refused provider visible without a catalog and opens its subscription sign-in directly", async () => {
+  const flow = await interactiveProviderFlow({
+    answers: ["openai", "fixture-account-code", "0"],
+    configured: [refusedOpenAI],
+    registry: openAIRegistry,
+    catalog: [],
+    refreshed: recoveredModels,
+  });
+  expect(flow.prompts[0]).toMatchObject({
+    options: [
+      { value: "default" },
+      { value: "openai", group: "Sign in again", description: "Subscription" },
+    ],
+  });
+  expect(flow.prompts.map((prompt) => prompt.message)).toEqual([
+    "Choose a provider",
+    "Provider account code",
+    "Choose a model",
+  ]);
+  expect(flow.login).toHaveBeenCalledExactlyOnceWith(
+    { providerId: "openai", method: "subscription" },
+    expect.anything(),
+  );
+  expect(flow.result.status).toBe("handled");
+  expect(flow.set).toHaveBeenCalledExactlyOnceWith({
+    providerId: "openai",
+    modelId: "recovered",
+  });
+});
+
+it("an Agent cannot trigger subscription sign-in through the model picker", async () => {
+  const flow = await interactiveProviderFlow({
+    answers: [],
+    configured: [refusedOpenAI],
+    registry: openAIRegistry,
+    catalog: [],
+    refreshed: recoveredModels,
+    origin: "agent",
+  });
+  expect(flow.prompts).toHaveLength(0);
+  expect(flow.login).not.toHaveBeenCalled();
+  expect(flow.set).not.toHaveBeenCalled();
+});
+
+it("a refused provider's failed sign-in cannot save a model preference", async () => {
+  const flow = await interactiveProviderFlow({
+    answers: ["openai"],
+    configured: [refusedOpenAI],
+    registry: openAIRegistry,
+    catalog: [],
+    refreshed: recoveredModels,
+    loginFailure: new Error("Sign-in refused by the fixture"),
+  });
+  expect(flow.login).toHaveBeenCalledExactlyOnceWith(
+    { providerId: "openai", method: "subscription" },
+    expect.anything(),
+  );
+  expect(flow.set).not.toHaveBeenCalled();
+  expect(flow.result).toMatchObject({
+    status: "failed",
+    error: { message: "Sign-in refused by the fixture" },
+  });
+});

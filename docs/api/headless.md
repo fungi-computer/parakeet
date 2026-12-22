@@ -88,6 +88,7 @@ sign-in.
 type LoginMethod = Readonly<{
   kind: LoginMethodKind;
   label: string;
+  source?: "builtin" | "extension";
 }>;
 ```
 
@@ -150,6 +151,7 @@ type ProviderAccess = Readonly<{
   providerId: string;
   providerName: string;
   verified?: boolean;
+  reauthenticate?: boolean;
   type: "oauth" | "api_key";
 }>;
 ```
@@ -1216,6 +1218,7 @@ function loginRegistry(
   methods: readonly Readonly<{
     kind: LoginMethodKind;
     label: string;
+    source?: "builtin" | "extension";
   }>[];
 }>[];
 ```
@@ -1224,16 +1227,16 @@ The providers and methods one surface may offer, in display order.
 
 #### Parameters
 
-| Parameter   | Type                                                                                                                                                                          |
-| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `providers` | readonly `Readonly`\<\{ `id`: `string`; `name`: `string`; `methods`: readonly `Readonly`\<\{ `kind`: [`LoginMethodKind`](#loginmethodkind); `label`: `string`; \}\>[]; \}\>[] |
-| `options`   | `Readonly`\<\{ `policy`: [`LoginPolicy`](#loginpolicy); `host`: [`LoginHost`](#loginhost); `scope`: [`LoginScope`](#loginscope); \}\>                                         |
+| Parameter   | Type                                                                                                                                                                                                                   |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `providers` | readonly `Readonly`\<\{ `id`: `string`; `name`: `string`; `methods`: readonly `Readonly`\<\{ `kind`: [`LoginMethodKind`](#loginmethodkind); `label`: `string`; `source?`: `"builtin"` \| `"extension"`; \}\>[]; \}\>[] |
+| `options`   | `Readonly`\<\{ `policy`: [`LoginPolicy`](#loginpolicy); `host`: [`LoginHost`](#loginhost); `scope`: [`LoginScope`](#loginscope); \}\>                                                                                  |
 
 #### Returns
 
 readonly `Readonly`\<\{ `id`: `string`; `name`: `string`; `methods`: readonly
 `Readonly`\<\{ `kind`: [`LoginMethodKind`](#loginmethodkind); `label`: `string`;
-\}\>[]; \}\>[]
+`source?`: `"builtin"` \| `"extension"`; \}\>[]; \}\>[]
 
 ---
 
@@ -3059,12 +3062,12 @@ Group the existing registry or model providers without owning another catalog.
 
 #### Parameters
 
-| Parameter            | Type                                                                                                                                                                          |
-| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `providers`          | readonly `Readonly`\<\{ `id`: `string`; `name`: `string`; `methods`: readonly `Readonly`\<\{ `kind`: [`LoginMethodKind`](#loginmethodkind); `label`: `string`; \}\>[]; \}\>[] |
-| `access`             | readonly `Readonly`\<\{ `providerId`: `string`; `providerName`: `string`; `verified?`: `boolean`; `type`: `"oauth"` \| `"api_key"`; \}\>[]                                    |
-| `popularProviderIds` | readonly `string`[]                                                                                                                                                           |
-| `method?`            | [`LoginMethodKind`](#loginmethodkind)                                                                                                                                         |
+| Parameter            | Type                                                                                                                                                                                                                   |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `providers`          | readonly `Readonly`\<\{ `id`: `string`; `name`: `string`; `methods`: readonly `Readonly`\<\{ `kind`: [`LoginMethodKind`](#loginmethodkind); `label`: `string`; `source?`: `"builtin"` \| `"extension"`; \}\>[]; \}\>[] |
+| `access`             | readonly `Readonly`\<\{ `providerId`: `string`; `providerName`: `string`; `verified?`: `boolean`; `reauthenticate?`: `boolean`; `type`: `"oauth"` \| `"api_key"`; \}\>[]                                               |
+| `popularProviderIds` | readonly `string`[]                                                                                                                                                                                                    |
+| `method?`            | [`LoginMethodKind`](#loginmethodkind)                                                                                                                                                                                  |
 
 #### Returns
 
