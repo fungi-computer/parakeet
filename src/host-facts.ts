@@ -91,7 +91,8 @@ export function plainModelFailure(
     return {
       ...base,
       needsCredit: true,
-      message: "Not enough credit for this model.",
+      // One line for every such refusal: a smaller model may not fit either.
+      message: "Not enough credit for this.",
     };
   const supplier = supplierCause(failure.cause);
   return {

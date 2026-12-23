@@ -179,7 +179,7 @@ export const CreditFailureBesideGoal = goal(
         isError: true,
         pending: false,
         at: 1,
-        text: "Not enough credit for this model.",
+        text: "Not enough credit for this.",
         modelFailure: {
           provider: "fungi",
           cause: { code: "insufficient_credit" },

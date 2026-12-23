@@ -95,7 +95,7 @@ export type AssistantMessageItem = Readonly<{
   providerError?: string;
   /** Provider identity and typed failure cause from the stored assistant turn. */
   modelFailure?: ModelFailure;
-  /** Short assistant output retained before a provider failure, not provider prose. */
+  /** Short assistant output retained before a provider failure, or what a stopped answer costs; never provider prose. */
   errorDetail?: string;
   /** Consecutive failures with the same visible headline and detail. */
   repeatCount?: number;

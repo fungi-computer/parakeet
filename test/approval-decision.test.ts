@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { WhistlePromptSchema } from "@fungi.computer/whistle/wire";
 import type {
   WhistleDecisionAnswer,
@@ -152,7 +153,7 @@ it("asks for an App method whose catalog label would not fit a sixty-character t
   expect(card.content.title).toContain("Tourtois");
   // The whole action is still on the card, as a fact the person can read.
   expect(card.content.facts).toContainEqual({
-    label: "Host action",
+    label: "What",
     value: "Place an available widget with compare-and-set.",
   });
   const { interaction, asked } = person([{ selected: ["approve"] }]);
@@ -350,7 +351,7 @@ it("uses catalog labels without deriving names from IDs and keeps prose as a lab
   const proseCard = approvalCardCopy(prose, undefined, options);
   expect(proseCard.content.title).toBe("Allow Field Notes to do this?");
   expect(proseCard.content.facts).toContainEqual({
-    label: "Host action",
+    label: "What",
     value: "Save a note. Replaces the existing text.",
   });
   const unlabelled = {
@@ -597,8 +598,8 @@ it("names an App write by its own label and separates host facts from inputs", (
     "Allow Tourtois to add a widget to your dashboard?",
   );
   expect(card.content.facts).toEqual([
-    { label: "Host action", value: "Add a widget to your dashboard" },
-    { label: "Host effect", value: "Changes data in Fungi" },
+    { label: "What", value: "Add a widget to your dashboard" },
+    { label: "Effect", value: "Changes data in Fungi" },
   ]);
 });
 
@@ -758,13 +759,11 @@ it("shows every complete input byte in escaped Details and keeps App action/effe
     undefined,
     options,
   );
-  expect(card.content.facts?.slice(0, 2).map((fact) => fact.label)).toEqual([
-    "Host action",
-    "Host effect",
-  ]);
-  expect(card.content.facts?.slice(2).map((fact) => fact.label)).toEqual([
+  expect(card.content.facts?.map((fact) => fact.label)).toEqual([
+    "What",
     "App input · effect",
     "App input · action",
+    "Effect",
   ]);
   const complete = card.content.details?.find(
     (detail) => detail.label === "Complete input (JSON)",
@@ -873,4 +872,158 @@ it("asks about the command in plain text without Markdown delimiters", async () 
   expect(asked[0]?.type === "decision" ? asked[0].message : undefined).toBe(
     "Allow git add hello.js?",
   );
+});
+
+it.each(["\u202e", "\u3164", "\u2800", "\u{e0061}"])(
+  "shows invisible approval fields and names explicitly on the card: %s",
+  (character) => {
+    const inputJson = JSON.stringify({ value: `before${character}after` });
+    const input: ApprovalFacts = {
+      ...view,
+      inputJson,
+      record: {
+        ...view.record,
+        requester: {
+          ...view.record.requester,
+          displayName: `Agent${character}`,
+        },
+        description: {
+          ...view.record.description,
+          subject: {
+            displayName: `App${character}`,
+            operationLabel: `Save${character}`,
+          },
+          summary: `Change${character}data`,
+          fields: [{ label: `Key${character}`, value: `Value${character}` }],
+        },
+      },
+    };
+    const card = approvalCardCopy(input, undefined, options);
+    expect(JSON.stringify(card)).not.toContain(character);
+    expect(
+      card.content.details?.find(
+        (field) => field.label === "Complete input (JSON)",
+      )?.value,
+    ).toContain("\\u{");
+    expect(input.inputJson).toBe(inputJson);
+  },
+);
+
+it("keeps the file visible before Effect when overwrite inputs contain two bodies", () => {
+  const inputJson = JSON.stringify({
+    path: "/workspace/notes/garden.md",
+    content: "new text",
+    expectedContent: "old text",
+  });
+  const hash = createHash("sha256").update(inputJson).digest("hex");
+  const inputFields = [
+    { label: "Content", value: JSON.stringify("new text") },
+    { label: "Expected content", value: JSON.stringify("old text") },
+    { label: "Path", value: JSON.stringify("/workspace/notes/garden.md") },
+  ];
+  const originalLabels = inputFields.map((field) => field.label);
+  const record = {
+    ...view.record,
+    access: "write" as const,
+    reversibility: "reversible" as const,
+    operation: "writeFile",
+    description: {
+      ...view.record.description,
+      subject: {
+        displayName: "Inkcap",
+        operationLabel: "Save a file on your Computer",
+      },
+      fields: inputFields,
+      inputBytes: new TextEncoder().encode(inputJson).length,
+      inputSha256: hash,
+    },
+  };
+  const card = approvalCardCopy(
+    { ...view, record, inputJson },
+    undefined,
+    options,
+  );
+  expect(card.content.facts?.map((fact) => fact.label)).toEqual([
+    "What",
+    "App input · Path",
+    "Effect",
+    "Input",
+  ]);
+  expect(
+    card.content.facts?.find((fact) => fact.label === "App input · Path")
+      ?.value,
+  ).toBe(JSON.stringify("/workspace/notes/garden.md"));
+  expect(
+    card.content.facts?.find((fact) => fact.label === "Input")?.value,
+  ).toBe("+2 more");
+  expect(
+    card.content.details?.find((fact) => fact.label === "Complete input (JSON)")
+      ?.value,
+  ).toBe(inputJson);
+  expect(
+    card.content.details?.find((fact) => fact.label === "Input")?.value,
+  ).toContain(hash);
+  expect(record.description.fields.map((field) => field.label)).toEqual(
+    originalLabels,
+  );
+});
+
+it.each(["Path", "File"])(
+  "keeps both ends of a long %s and the full input in Details",
+  (label) => {
+    const path =
+      "/workspace/" + "notes/".repeat(60) + "../../.ssh/authorized_keys";
+    const value = JSON.stringify(path);
+    const inputJson = JSON.stringify({ path });
+    const card = approvalCardCopy(
+      {
+        ...view,
+        inputJson,
+        record: {
+          ...view.record,
+          description: {
+            ...view.record.description,
+            fields: [{ label, value }],
+          },
+        },
+      },
+      undefined,
+      options,
+    );
+    const shown = card.content.facts?.find(
+      (f) => f.label === `App input · ${label}`,
+    )?.value;
+    expect(shown?.startsWith(value.slice(0, 60))).toBe(true);
+    expect(shown?.endsWith('../../.ssh/authorized_keys"')).toBe(true);
+    expect(
+      card.content.details?.find((f) => f.label === "Complete input (JSON)")
+        ?.value,
+    ).toBe(inputJson);
+  },
+);
+it("keeps a long command and standing-rule coverage complete", () => {
+  const command =
+    "printf " + "long-argument ".repeat(80) + "/important/end.txt";
+  const coverage =
+    "Any Agent may use " +
+    "reviewed-prefix ".repeat(40) +
+    "ONLY /important/end.txt";
+  const card = approvalCardCopy(
+    view,
+    {
+      command,
+      cwd: "/home/me",
+      justification: "Inspect the full command",
+      form: "direct",
+      kind: "exec",
+      prefix: ["printf"],
+      alwaysAllowCoverage: coverage,
+    },
+    options,
+  );
+  expect(card.content.body).toBe(command);
+  expect(card.content.details?.find((f) => f.label === "Command")?.value).toBe(
+    command,
+  );
+  expect(card.confirmation?.body).toBe(coverage);
 });

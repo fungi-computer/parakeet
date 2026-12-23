@@ -267,7 +267,8 @@ try {
           `four answer controls, got ${JSON.stringify(options)} and ${String(writtenCount)} written-denial fields`,
         );
         assert.match(options[2] ?? "", /Deny$/u, "the third row is Deny");
-        assert.match(options[0] ?? "", /Approve once \(recommended\)/u);
+        assert.match(options[0] ?? "", /Approve once/u);
+        assert.ok(options.every((option) => !option.includes("(recommended)")));
         assert.equal(options[1], "2. Always allow Tourtois to make changes");
         assert.equal(await written.inputValue(), "");
         assert.deepEqual(

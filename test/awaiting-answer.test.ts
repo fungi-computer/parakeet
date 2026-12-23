@@ -8,6 +8,7 @@ import {
   DecisionDraft,
   decisionViewText,
   initialDecisionState,
+  unselectedDecisionState,
   reduceDecision,
   type AwaitingItem,
   type DecisionIntent,
@@ -70,6 +71,32 @@ describe("a pending approval's retained choice", () => {
     options: approval.options.filter((option) => option.value !== "family"),
   };
   const context = { kind: "approval" as const, position: 1, total: 1 };
+
+  it("never recommends or preselects an approval, while questions retain their recommendation", () => {
+    const state = new DecisionDraft().restore(approval);
+    const view = decisionView(state, approval, context);
+    expect(
+      view.rows.every(
+        (row) => !row.recommended && !row.highlighted && !row.toggled,
+      ),
+    ).toBe(true);
+    expect(view.rows.map((row) => row.text)).toEqual([
+      "1. Approve once",
+      "2. Always allow Tourtois to make changes",
+      "3. Deny",
+      "4. Deny and say why…",
+    ]);
+    expect(view.canSend).toBe(false);
+    expect(run([{ type: "enter" }], approval, state).effects).toEqual([]);
+    const question = decisionView(state, approval, {
+      ...context,
+      kind: "question",
+    });
+    expect(question.rows[0]).toMatchObject({
+      recommended: true,
+      caption: "Approve once (recommended)",
+    });
+  });
 
   it("keeps Deny by value when policy options move and does not replay a sending state", () => {
     const sent = run(
@@ -140,7 +167,7 @@ describe("the decision reducer", () => {
     ]);
     expect(effects).toEqual([{ type: "later" }]);
     expect(state.phase).toBe("choose");
-    expect(state.highlight).toBe(1);
+    expect(state.highlight).toBe(-1);
   });
 
   it("Esc from the Other line returns to the options and keeps the text", () => {
@@ -151,7 +178,7 @@ describe("the decision reducer", () => {
     expect(effects).toEqual([{ type: "back" }]);
     expect(state).toMatchObject({
       phase: "choose",
-      highlight: 0,
+      highlight: -1,
       other: "MySQL",
     });
   });
@@ -376,5 +403,86 @@ describe("approval decisions", () => {
         confirm(),
       ).state.highlight,
     ).toBe(0);
+  });
+});
+
+describe("approval safety after backing out", () => {
+  const approval: DecisionPrompt = {
+    type: "decision",
+    message: "Approve this change?",
+    options: [
+      { value: "approve", label: "Approve once" },
+      { value: "deny", label: "Deny" },
+    ],
+    other: { label: "Deny and say why…", maxLength: 512, blank: "deny" },
+  };
+  const context = { kind: "approval" as const, position: 1, total: 1 };
+  it("Esc after a typed denial cannot turn Enter into approval", () => {
+    const result = run(
+      [
+        { type: "type", text: "Use the sandbox" },
+        { type: "escape" },
+        { type: "enter" },
+      ],
+      approval,
+      unselectedDecisionState(),
+    );
+    expect(result.effects).toEqual([{ type: "back" }]);
+    expect(result.state.highlight).toBe(-1);
+    expect(result.state.other).toBe("Use the sandbox");
+    expect(decisionView(result.state, approval, context).canSend).toBe(false);
+    const picked = run(
+      [{ type: "pick", number: 2 }, { type: "enter" }],
+      approval,
+      result.state,
+    );
+    expect(picked.effects).toEqual([{ type: "answer", selected: ["deny"] }]);
+  });
+  it("Esc from Details clears the prior choice before Enter", () => {
+    const result = run(
+      [
+        { type: "pick", number: 1 },
+        { type: "details" },
+        { type: "escape" },
+        { type: "enter" },
+      ],
+      approval,
+      unselectedDecisionState(),
+    );
+    expect(result.effects).toEqual([]);
+    expect(result.state.highlight).toBe(-1);
+    expect(decisionView(result.state, approval, context).canSend).toBe(false);
+  });
+  it("a cleared draft cannot restore an old choice on reconnection", () => {
+    const typed = run(
+      [{ type: "type", text: "Use the sandbox" }],
+      approval,
+      unselectedDecisionState(),
+    ).state;
+    const draft = new DecisionDraft();
+    draft.remember(typed, approval);
+    draft.remember({ ...typed, phase: "choose", highlight: -1 }, approval);
+    const restored = draft.restore(approval);
+    expect(restored.highlight).toBe(-1);
+    expect(restored.other).toBe("Use the sandbox");
+    expect(decisionView(restored, approval, context).canSend).toBe(false);
+    expect(run([{ type: "enter" }], approval, restored).effects).toEqual([]);
+  });
+  it("an approval-backed Agent question never recommends its write", () => {
+    const view = decisionView(
+      unselectedDecisionState(),
+      { ...approval, submitOnSelect: true },
+      { ...context, kind: "question" },
+    );
+    expect(
+      view.rows.every(
+        (row) => !row.recommended && !row.caption.includes("(recommended)"),
+      ),
+    ).toBe(true);
+    const ordinary = decisionView(unselectedDecisionState(), prompt(), {
+      ...context,
+      kind: "question",
+    });
+    expect(ordinary.rows[0]?.caption).toBe("SQLite (recommended)");
   });
 });

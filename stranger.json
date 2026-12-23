@@ -182,6 +182,7 @@
   ],
   "localDependencies": [
     "../agar",
+    "../approvals",
     "../bird-dog",
     "../cairn",
     "../caps",

@@ -19,6 +19,29 @@
   container-type: inline-size;
 }
 
+/* The rounded shell is the field surface; its layout-only textarea must not
+   draw a second, square focus box inside it. Toolbar keys keep their own rings. */
+.parakeet-composer-shell:has(
+  .caps-composer-input :is(textarea, input):focus-visible
+) {
+  outline: 1px solid var(--stipe-fg-muted);
+  outline-offset: 2px;
+}
+
+.parakeet-composer-shell
+  .caps-composer-input
+  :is(textarea, input):focus-visible {
+  outline: none;
+}
+
+@media (forced-colors: active) {
+  .parakeet-composer-shell:has(
+    .caps-composer-input :is(textarea, input):focus-visible
+  ) {
+    outline-color: Highlight;
+  }
+}
+
 .parakeet-composer-shell .caps-composer-input {
   padding: var(--spacing-xs) var(--spacing-sm) 0;
 }

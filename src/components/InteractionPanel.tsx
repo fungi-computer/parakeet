@@ -71,25 +71,31 @@ export function PromptHeader({
     <>
       {heading ? (
         <div className="flex items-center justify-between gap-sm">
-          <h2 className="whitespace-nowrap text-lg font-semibold">
+          <h2 className="min-w-0 whitespace-pre-wrap break-words text-lg font-semibold [overflow-wrap:anywhere]">
             {request.message}
           </h2>
           {trailing}
         </div>
       ) : trailing === undefined ? (
-        <p className="font-medium">{request.message}</p>
+        <p className="min-w-0 whitespace-pre-wrap break-words font-medium [overflow-wrap:anywhere]">
+          {request.message}
+        </p>
       ) : (
         <div className="flex items-baseline justify-between gap-sm">
-          <p className="font-medium">{request.message}</p>
+          <p className="min-w-0 whitespace-pre-wrap break-words font-medium [overflow-wrap:anywhere]">
+            {request.message}
+          </p>
           {trailing}
         </div>
       )}
       {request.summary === undefined ? null : (
-        <p className="text-sm opacity-70">{request.summary}</p>
+        <p className="whitespace-pre-wrap break-words text-sm opacity-70 [overflow-wrap:anywhere]">
+          {request.summary}
+        </p>
       )}
       {entries(request.facts)}
       {request.body === undefined ? null : (
-        <p className="line-clamp-3 whitespace-pre-line break-words">
+        <p className="line-clamp-3 whitespace-pre-wrap break-words [overflow-wrap:anywhere]">
           {request.bodyLabel === undefined ? null : (
             <span className="text-sm opacity-70">{request.bodyLabel} </span>
           )}
@@ -104,7 +110,9 @@ export function PromptHeader({
         >
           <div className="parakeet-prompt-details overflow-y-auto">
             {request.body === undefined ? null : (
-              <p className="whitespace-pre-line break-words">{request.body}</p>
+              <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">
+                {request.body}
+              </p>
             )}
             {entries(request.details)}
           </div>

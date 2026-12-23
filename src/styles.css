@@ -198,6 +198,8 @@
 
 /* Conversation placement around the shared ComposerShell. */
 .chat-composer {
+  width: 100%;
+  max-width: var(--prose-max-width);
   flex-shrink: 0;
   padding: 0 var(--spacing-xs) var(--spacing-xs);
 }
@@ -302,6 +304,7 @@
 }
 .parakeet-decision-content {
   display: flex;
+  padding-inline: var(--spacing-sm);
   flex-direction: column;
   gap: var(--spacing-xs);
   min-height: 0;
@@ -315,16 +318,16 @@
   height: 32px;
   min-height: 32px;
 }
-/* The options are the composer's own rows, not a box inside it. Rows and
- * the Details trigger keep a small hover inset and pull out by it, so their
- * text shares the title's left edge. */
+/* The list pulls out by the content inset; list and row padding together
+ * return its text to the title/fact column. Keep space around the focus
+ * outline and centre each caption within its 32px row. */
 .chat-composer .parakeet-decision-list {
   width: auto;
-  margin-inline: calc(-1 * var(--spacing-xs));
+  margin-inline: calc(-1 * var(--spacing-sm));
   border: 0;
   background: transparent;
   box-shadow: none;
-  padding: 0;
+  padding: var(--spacing-xs);
 }
 .chat-composer .parakeet-decision .caps-disclosure-trigger {
   width: auto;
@@ -348,11 +351,13 @@
   .parakeet-decision-list:focus-visible:not(:has([data-highlight])) {
   outline: 1px solid
     color-mix(in oklab, var(--caps-focus-ring) 35%, transparent);
-  outline-offset: 2px;
+  outline-offset: -1px;
   border-radius: var(--radius-box);
 }
 /* A decision's highlight is the reducer's, not the list's own active row. */
 .parakeet-decision .parakeet-decision-list [role="option"] {
+  display: flex;
+  align-items: center;
   padding-inline: var(--spacing-xs);
   padding-block: 0;
   height: 32px;
@@ -565,4 +570,13 @@ pre.th-code {
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
   scrollbar-color: var(--color-base-content) var(--color-base-200);
+}
+
+/* Message padding owns the outside gap; prose spacing stays between blocks. */
+.markdown-renderer > :first-child {
+  margin-block-start: 0;
+}
+
+.markdown-renderer > :last-child {
+  margin-block-end: 0;
 }

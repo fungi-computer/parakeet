@@ -1575,3 +1575,43 @@ it("does not render model-facing system context as conversation text", () => {
   };
   expect(buildDurableTimeline([context], []).items).toEqual([]);
 });
+
+describe("a stopped answer", () => {
+  const stopped = (provider: string, text: string) =>
+    buildTimeline(
+      buildDurableTimeline([
+        {
+          id: "stopped",
+          commandId: null,
+          sequence: 1,
+          value: {
+            role: "assistant",
+            content: text === "" ? [] : [{ type: "text", text }],
+            api: "openai-responses",
+            provider,
+            model: "luna",
+            stopReason: "aborted",
+            timestamp: 1,
+            usage,
+          },
+        },
+      ]),
+      null,
+      [],
+    ).items[0];
+
+  it.each(["", "Half an"])(
+    "says that Fungi credit still pays for all of it (%j)",
+    (text) => {
+      expect(stopped("@fungi", text)).toMatchObject({
+        text: text === "" ? "The run was cancelled." : text,
+        errorDetail:
+          "The model still finishes a stopped answer, and your credit pays for all of it.",
+      });
+    },
+  );
+
+  it("claims no charge on the person's own key", () => {
+    expect(stopped("openai", "Half an")).not.toHaveProperty("errorDetail");
+  });
+});

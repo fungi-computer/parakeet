@@ -1,3 +1,4 @@
+import { visibleApprovalText } from "@fungi.computer/approvals/text";
 import type { WhistleInteraction } from "@fungi.computer/whistle";
 import { interactionTitleLimit } from "@fungi.computer/whistle/wire";
 
@@ -143,7 +144,10 @@ export type ApprovalCard = Readonly<{
 }>;
 
 const entries = (pairs: readonly (readonly [string, string])[]) =>
-  pairs.map(([label, value]) => ({ label, value }));
+  pairs.map(([label, value]) => ({
+    label: visibleApprovalText(label),
+    value: visibleApprovalText(value),
+  }));
 
 function recordDetails(
   view: ApprovalFacts,
@@ -156,7 +160,7 @@ function recordDetails(
       "Complete input (JSON)",
       view.inputJson === null
         ? "Not available with your current permissions."
-        : visibleField(view.inputJson),
+        : visibleApprovalText(view.inputJson),
     ],
     [
       "Agent",
@@ -197,11 +201,10 @@ function appApprovalTitle(
   return `Allow ${app.displayName} to ${action.charAt(0).toLowerCase()}${action.slice(1)}?`;
 }
 
-const visibleField = (value: string) =>
-  value.replace(
-    /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu,
-    (character) => `\\u{${String(character.codePointAt(0)?.toString(16))}}`,
-  );
+// A file location identifies what an App write changes. Keep it in the preview
+// when content and expected-content facts would otherwise consume its slots.
+const inputFactPriority = (label: string) =>
+  label === "Path" ? 2 : label === "File" ? 1 : 0;
 
 function connectedToolCard(view: ApprovalFacts, now: number): ApprovalCard {
   const { record } = view;
@@ -224,14 +227,21 @@ function connectedToolCard(view: ApprovalFacts, now: number): ApprovalCard {
       : app.operationLabel;
   const fields = (record.description.fields ?? [])
     .slice(0, 16)
+    .sort(
+      (left, right) =>
+        inputFactPriority(right.label) - inputFactPriority(left.label),
+    )
     .map(({ label, value }) => ({
-      label: `App input · ${lead(visibleField(label), 40)}`,
-      value: lead(visibleField(value), 160),
+      label: `App input · ${lead(visibleApprovalText(label), 40)}`,
+      value: (inputFactPriority(label) > 0 ? shorten : lead)(
+        visibleApprovalText(value),
+        160,
+      ),
     }));
   const context = [
-    { label: "Host action", value: visibleField(action) },
+    { label: "What", value: visibleApprovalText(action) },
     {
-      label: "Host effect",
+      label: "Effect",
       value:
         (record.access === "write"
           ? "Changes data in Fungi"
@@ -266,8 +276,9 @@ function connectedToolCard(view: ApprovalFacts, now: number): ApprovalCard {
             : `${record.requester.displayName} wants to act outside Fungi through ${app.displayName}.`) +
           " The Agent continues after you answer.",
       facts: [
-        ...context,
+        ...context.slice(0, 1),
         ...shown,
+        ...context.slice(1),
         ...(omitted > 0
           ? [{ label: "Input", value: `+${String(omitted)} more` }]
           : []),
@@ -382,11 +393,9 @@ function escapeCard(
             interactionTitleLimit
               ? [{ label: "Command prefix", value: prefix }]
               : undefined,
-          body: lead(
+          body:
             review.alwaysAllowCoverage ??
-              `Any Workspace Agent here can then run \`${prefix} …\` without asking.`,
-            Math.max(12, (width - 8) * 2 - 2),
-          ),
+            `Any Workspace Agent here can then run \`${prefix} …\` without asking.`,
         },
     confirmWarning: offered ? review.risk?.summary : undefined,
     confirmYes: !offered
@@ -407,9 +416,62 @@ export function approvalCardCopy(
 ): ApprovalCard {
   // A prompt's title is at most sixty characters.
   const width = Math.min(options.width, interactionTitleLimit);
-  return review === undefined
-    ? connectedToolCard(view, options.now)
-    : escapeCard(view, review, width, options.home, options.now);
+  const { record } = view;
+  const subject = record.description.subject;
+  const shown: ApprovalFacts = {
+    ...view,
+    record: {
+      ...record,
+      requester: {
+        ...record.requester,
+        displayName: visibleApprovalText(record.requester.displayName),
+      },
+      description: { ...record.description },
+    },
+  };
+  if (subject !== undefined)
+    Object.assign(shown.record.description, {
+      subject: {
+        ...subject,
+        displayName: visibleApprovalText(subject.displayName),
+        operationLabel: visibleApprovalText(subject.operationLabel),
+      },
+    });
+  if (record.description.summary !== undefined)
+    Object.assign(shown.record.description, {
+      summary: visibleApprovalText(record.description.summary),
+    });
+  if (review === undefined) return connectedToolCard(shown, options.now);
+  const shownReview: ApprovalReview = {
+    ...review,
+    command: visibleApprovalText(review.command),
+    cwd: visibleApprovalText(review.cwd),
+    justification: visibleApprovalText(review.justification),
+  };
+  if (review.argv !== undefined)
+    Object.assign(shownReview, { argv: review.argv.map(visibleApprovalText) });
+  if (review.prefix !== undefined)
+    Object.assign(shownReview, {
+      prefix: review.prefix.map(visibleApprovalText),
+    });
+  if (review.alwaysAllowCoverage !== undefined)
+    Object.assign(shownReview, {
+      alwaysAllowCoverage: visibleApprovalText(review.alwaysAllowCoverage),
+    });
+  if (review.alwaysAllowUnavailableReason !== undefined)
+    Object.assign(shownReview, {
+      alwaysAllowUnavailableReason: visibleApprovalText(
+        review.alwaysAllowUnavailableReason,
+      ),
+    });
+  if (review.risk !== undefined)
+    Object.assign(shownReview, {
+      risk: {
+        summary: visibleApprovalText(review.risk.summary),
+        detail: visibleApprovalText(review.risk.detail),
+      },
+    });
+  return escapeCard(shown, shownReview, width, options.home, options.now);
 }
 
 /** What an answer was refused for, in words for the person. */

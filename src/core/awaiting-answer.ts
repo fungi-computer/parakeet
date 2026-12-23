@@ -31,7 +31,9 @@ type SavedDecisionDraft = Readonly<{
   escape: DecisionPrompt["escape"];
   other: Readonly<{ blank: string | undefined }> | undefined;
   choice:
-    Readonly<{ kind: "option"; value: string }> | Readonly<{ kind: "other" }>;
+    | Readonly<{ kind: "option"; value: string }>
+    | Readonly<{ kind: "other" }>
+    | Readonly<{ kind: "none" }>;
   toggled: readonly string[];
   text: string;
 }>;
@@ -81,7 +83,7 @@ export type DecisionPhase =
 
 /** Everything the reducer remembers about one decision prompt. */
 export type DecisionState = Readonly<{
-  /** Highlighted row, or -1 when a retained choice is no longer available. */
+  /** Highlighted row, or -1 when nothing is selected. */
   highlight: number;
   /** Option values toggled so far (multiple decisions only). */
   toggled: ReadonlySet<string>;
@@ -200,6 +202,7 @@ export class DecisionDraft {
   remember(state: DecisionState, prompt: DecisionPrompt): void {
     const option = prompt.options[state.highlight];
     if (
+      state.highlight !== -1 &&
       option === undefined &&
       (state.highlight !== prompt.options.length || prompt.other === undefined)
     )
@@ -211,7 +214,7 @@ export class DecisionDraft {
         prompt.other === undefined ? undefined : { blank: prompt.other.blank },
       choice:
         option === undefined
-          ? { kind: "other" }
+          ? { kind: state.highlight === -1 ? "none" : "other" }
           : { kind: "option", value: option.value },
       toggled: [...state.toggled],
       text: state.other,
@@ -229,17 +232,19 @@ export class DecisionDraft {
     if (draft === undefined) return initial;
     const choice = draft.choice;
     const highlight =
-      choice.kind === "other"
-        ? prompt.other === undefined
-          ? -1
-          : prompt.options.length
-        : prompt.options.findIndex((option) => option.value === choice.value);
+      choice.kind === "none"
+        ? -1
+        : choice.kind === "other"
+          ? prompt.other === undefined
+            ? -1
+            : prompt.options.length
+          : prompt.options.findIndex((option) => option.value === choice.value);
     if (
       draft.multiple !== (prompt.multiple === true) ||
       draft.escape !== prompt.escape ||
       (draft.other === undefined) !== (prompt.other === undefined) ||
       draft.other?.blank !== prompt.other?.blank ||
-      highlight < 0 ||
+      (highlight < 0 && choice.kind !== "none") ||
       draft.toggled.some(
         (value) => !prompt.options.some((option) => option.value === value),
       )
@@ -376,19 +381,26 @@ export function reduceDecision(
         effect: { type: "answer", selected: [], text },
       };
     }
-    case "escape":
-      if (state.details) return { state: { ...state, details: false } };
+    case "escape": {
+      // Esc withdraws the choice, preserving only unfinished text. A future
+      // Enter must follow a fresh pick, including after a reconnect.
+      const cleared: DecisionState = {
+        ...state,
+        highlight: -1,
+        toggled: new Set(),
+        phase: "choose",
+        details: false,
+      };
+      if (state.details) return { state: cleared };
       if (state.phase === "other" || state.phase === "confirm")
-        return {
-          state: { ...state, highlight: 0, phase: "choose" },
-          effect: { type: "back" },
-        };
+        return { state: cleared, effect: { type: "back" } };
       if (prompt.escape !== undefined)
         return {
-          state: { ...state, phase: "sending", refusal: undefined },
+          state: { ...cleared, phase: "sending", refusal: undefined },
           effect: { type: "answer", selected: [prompt.escape] },
         };
-      return { state, effect: { type: "later" } };
+      return { state: cleared, effect: { type: "later" } };
+    }
   }
 }
 
@@ -404,7 +416,7 @@ export type DecisionRowView = Readonly<{
   label: string;
   /** Why or what, shown for the highlighted row when space is short. */
   description?: string | undefined;
-  /** The first choice is the recommended one. */
+  /** Only an ordinary Agent question can recommend its first choice. */
   recommended: boolean;
   /** The row the Enter key acts on. */
   highlighted: boolean;
@@ -507,14 +519,18 @@ export function decisionView(
           ? "[x]"
           : "[ ]"
         : `${String(index + 1)}.`;
-      const caption = `${option.label}${index === 0 ? " (recommended)" : ""}`;
+      const recommended =
+        context.kind === "question" &&
+        prompt.submitOnSelect !== true &&
+        index === 0;
+      const caption = `${option.label}${recommended ? " (recommended)" : ""}`;
       return {
         index,
         kind: "option",
         marker,
         label: option.label,
         description: option.description,
-        recommended: index === 0,
+        recommended,
         highlighted: state.highlight === index,
         toggled,
         destructive: option.destructive === true,

@@ -319,7 +319,7 @@ it("offers Add credit, never Retry, for a refusal typed insufficient_credit", ()
     { addCredit },
     <TimelineItem item={run} onRetry={() => undefined} />,
   );
-  expect(container.textContent).toContain("Not enough credit for this model.");
+  expect(container.textContent).toContain("Not enough credit for this.");
   const buttons = [...container.querySelectorAll("button")];
   expect(buttons.map((button) => button.textContent)).toEqual(["Add credit"]);
   act(() => {

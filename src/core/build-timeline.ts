@@ -192,12 +192,20 @@ function collectAssistantBlocks(
   return { text, thinking, tools };
 }
 
+/** Models paid with Fungi credit: `@fungi` in the Hub, `fungi` in a local app. */
+const creditProviders: ReadonlySet<string> = new Set(["@fungi", "fungi"]);
+const stoppedOnCredit =
+  "The model still finishes a stopped answer, and your credit pays for all of it.";
+
 function assistantMessageItem(
   id: string,
   value: Extract<SessionMessage["value"], { role: "assistant" }>,
   blocks: AssistantBlocks,
 ): AssistantMessageItem | undefined {
+  const chargedInFull =
+    value.stopReason === "aborted" && creditProviders.has(value.provider);
   if (
+    !chargedInFull &&
     blocks.text.length === 0 &&
     blocks.thinking.length === 0 &&
     blocks.tools.length > 0
@@ -241,7 +249,9 @@ function assistantMessageItem(
           ...withProviderError,
           errorDetail: blocks.text.join("").slice(0, 160),
         }
-      : withProviderError;
+      : chargedInFull
+        ? { ...withProviderError, errorDetail: stoppedOnCredit }
+        : withProviderError;
   return blocks.thinking.length === 0
     ? withDetail
     : { ...withDetail, thinking: blocks.thinking.join("\n") };

@@ -60,7 +60,7 @@ const components = {
     );
   },
   strong({ children }: MarkdownComponentProps<"strong">) {
-    return <strong className="font-semibold text-primary">{children}</strong>;
+    return <strong className="font-semibold text-inherit">{children}</strong>;
   },
   table({ children }: MarkdownComponentProps<"table">) {
     return (

@@ -1,5 +1,38 @@
 # @fungi.computer/parakeet
 
+## 0.25.20
+
+### Patch Changes
+
+- Changes since 0.25.19:
+
+  - fix(grove): keep phone titles readable and focus neutral
+  - fix(grove): align conversations and composer controls
+  - fix(approvals): preserve reviewed text and require explicit choices
+  - fix(billing): telling that credit ran out never changes the answer
+  - fix(hub): finish and charge a stopped answer
+  - fix(conversations): keep approvals neutral and align choices
+  - fix(hub): tell people credit ran out without stopping anything earlier
+  - fix(conversations): tighten approvals and empty states
+  - fix(parakeet): include approval text in packed consumers
+  - fix(approvals): show hidden characters in approval data
+  - fix(parakeet): keep prose margins inside each message
+  - fix(parakeet): focus the rounded composer surface
+
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar@0.49.2
+  - @fungi.computer/approvals@0.6.11
+  - @fungi.computer/caps@0.27.5
+  - @fungi.computer/knapsack@0.6.2
+  - @fungi.computer/puffball@0.26.13
+  - @fungi.computer/shiitake@0.27.12
+  - @fungi.computer/session-wire@0.0.81
+
 ## 0.25.19
 
 ### Patch Changes

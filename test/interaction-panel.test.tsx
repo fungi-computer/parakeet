@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { renderToStaticMarkup } from "react-dom/server";
 import { createWhistle, type WhistlePrompt } from "@fungi.computer/whistle";
 import {
   createWhistleInteractionHost,
@@ -9,7 +10,10 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, expect, it } from "vitest";
 
 import { contributeAccountCommands } from "../src/account-commands.js";
-import { InteractionPanel } from "../src/components/InteractionPanel.js";
+import {
+  InteractionPanel,
+  PromptHeader,
+} from "../src/components/InteractionPanel.js";
 import {
   fixtureAccountOwner,
   fixturePolicy,
@@ -340,4 +344,49 @@ it("keeps the check, coin and brain slots in the same place on every row", () =>
     ["Cost 1 of 3"],
     [],
   ]);
+});
+
+it("keeps prompt titles, summaries, bodies and App facts literal", () => {
+  const message = "Allow echo `rm -rf ~/w`?";
+  const body =
+    'echo "cleaning up old logs `rm -rf ~/work`" \\\\server >> notes.txt';
+  const summary = "Keep `these` and \\\\server exactly";
+  const html = renderToStaticMarkup(
+    <PromptHeader
+      request={{
+        message,
+        summary,
+        body,
+        bodyLabel: "Command",
+        facts: [
+          {
+            label: "App input · File",
+            value: "`notes.md` [Folder](https://example.invalid)",
+          },
+        ],
+      }}
+    />,
+  );
+  const container = document.createElement("div");
+  container.innerHTML = html;
+  expect(container.querySelector("p")?.textContent).toBe(message);
+  expect(container.textContent).toContain(body);
+  expect(container.textContent).toContain(summary);
+  expect(container.textContent).toContain(
+    "`notes.md` [Folder](https://example.invalid)",
+  );
+  expect(container.querySelector("code")).toBeNull();
+  expect(container.querySelector("a")).toBeNull();
+});
+
+it("keeps links, emphasis and entity-looking names literal", () => {
+  const message =
+    "Allow [Example](https://example.invalid) **name** &amp; Co.?";
+  const container = document.createElement("div");
+  container.innerHTML = renderToStaticMarkup(
+    <PromptHeader request={{ message }} />,
+  );
+  expect(container.textContent).toBe(message);
+  expect(container.querySelector("a")).toBeNull();
+  expect(container.querySelector("strong")).toBeNull();
 });

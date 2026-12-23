@@ -69,10 +69,17 @@ function swatches(): NonNullable<PromptCommand["images"]> {
 
 /** A real Whistle host holding one fixture decision, as the composer receives it. */
 /** An App's write card, worded by the real approval copy from the method's own label. */
-function appWriteApproval(): Pick<
-  (typeof awaitingFixtures)[number],
-  "kind" | "prompt"
-> {
+function appWriteApproval(
+  longPath = false,
+): Pick<(typeof awaitingFixtures)[number], "kind" | "prompt"> {
+  const path = longPath
+    ? "/workspace/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/../../.ssh/authorized_keys"
+    : "/workspace/notes/garden.md";
+  const inputJson = JSON.stringify({
+    path,
+    content: "# Garden\nMoss notes.",
+    expectedContent: "# Garden\nOlder notes.",
+  });
   const card = approvalCardCopy(
     {
       record: {
@@ -92,13 +99,29 @@ function appWriteApproval(): Pick<
             displayName: "Inkcap",
             operationLabel: "Save a file on your Computer",
           },
-          inputBytes: 412,
-          inputSha256: "0".repeat(64),
+          fields: [
+            {
+              label: "Content",
+              value: JSON.stringify("# Garden\nMoss notes."),
+            },
+            {
+              label: "Expected content",
+              value: JSON.stringify("# Garden\nOlder notes."),
+            },
+            {
+              label: "Path",
+              value: JSON.stringify(path),
+            },
+          ],
+          inputBytes: new TextEncoder().encode(inputJson).length,
+          inputSha256: longPath
+            ? "1c8cf860cba67290ece831604383282fa97350abf8a5ea9e3737c376ac9a82db"
+            : "c1696cf7ea9e7351892bea5f7c3f950bd7bf7a12d19d6c5713351cc1577ac74b",
         },
         reversibility: "reversible",
         expiresAt: start + 600_000,
       },
-      inputJson: "{}",
+      inputJson,
       canAnswer: true,
     },
     undefined,
@@ -111,6 +134,7 @@ function appWriteApproval(): Pick<
       message: card.content.title,
       summary: card.content.summary ?? "",
       facts: [...(card.content.facts ?? [])],
+      details: [...(card.content.details ?? [])],
       options: [
         { value: "approve", label: "Approve once" },
         { value: "deny", label: "Deny" },
@@ -125,11 +149,73 @@ function appWriteApproval(): Pick<
   };
 }
 
+/** Literal shell punctuation is data, never executed by this fixture. */
+function shellApproval(
+  long = false,
+): Pick<(typeof awaitingFixtures)[number], "kind" | "prompt"> {
+  const base = appWriteApproval();
+  const command = long
+    ? "printf " + "reviewed-argument ".repeat(45) + "/important/end.txt"
+    : "echo `rm -rf ~/w` \\\\server";
+  const card = approvalCardCopy(
+    {
+      inputJson: "{}",
+      canAnswer: true,
+      record: {
+        recordId: "shell-review",
+        revision: 1,
+        requester: {
+          displayName: "Shiitake",
+          agentId: "agent-1",
+          sessionId: "session-1",
+          principalId: "agent-1",
+        },
+        module: "exec",
+        operation: "run",
+        access: "external",
+        description: {
+          inputBytes: 2,
+          inputSha256:
+            "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+        },
+        reversibility: "irreversible-external",
+        expiresAt: start + 600000,
+      },
+    },
+    {
+      command,
+      cwd: "/workspace",
+      justification: "Review the exact command before allowing it",
+      form: "shell",
+      kind: "exec",
+    },
+    { width: 60, home: "/home/you", now: start },
+  );
+  return {
+    kind: "approval",
+    prompt: {
+      ...base.prompt,
+      message: card.content.title,
+      summary: card.content.summary,
+      body: card.content.body,
+      bodyLabel: card.content.bodyLabel,
+      facts: [...(card.content.facts ?? [])],
+      details: [...(card.content.details ?? [])],
+    },
+  };
+}
+
 function waitingDecision(name: string): AwaitingItem {
   const fixture =
-    name === "approval app write"
-      ? appWriteApproval()
-      : awaitingFixtures.find((entry) => entry.name === name);
+    name === "approval shell characters"
+      ? shellApproval()
+      : name === "approval long command"
+        ? shellApproval(true)
+        : name === "approval long path"
+          ? appWriteApproval(true)
+          : name === "approval app write"
+            ? appWriteApproval()
+            : awaitingFixtures.find((entry) => entry.name === name);
   if (fixture === undefined) throw new Error(`No awaiting fixture ${name}`);
   const host = createWhistleInteractionHost({ title: fixture.prompt.message });
   void host.begin().interaction.prompt(fixture.prompt);
@@ -307,3 +393,9 @@ export const ApprovalAppWrite = page({ decision: "approval app write" });
 export const AttachPhonePhoto = page({
   draft: "What is growing in this photo?",
 });
+
+export const ApprovalShellCharacters = page({
+  decision: "approval shell characters",
+});
+export const ApprovalLongPath = page({ decision: "approval long path" });
+export const ApprovalLongCommand = page({ decision: "approval long command" });

@@ -113,12 +113,7 @@ export function useDecision(
       prompt.prompt,
     );
     const effect = outcome.effect;
-    // Backing out of a second question returns to nothing selected.
-    remember(
-      effect?.type === "back"
-        ? { ...outcome.state, highlight: -1 }
-        : outcome.state,
-    );
+    remember(outcome.state);
     if (effect?.type === "later") context.later();
     else if (effect?.type === "answer") {
       const answer: WhistleDecisionAnswer = { selected: effect.selected };
