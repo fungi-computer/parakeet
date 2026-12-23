@@ -17,6 +17,10 @@ export type SessionViewState =
       kind: "idle" | "waiting_for_you" | "thinking" | "responding";
     }>
   | Readonly<{
+      /** A later host is in a state this client does not know: not at rest. */
+      kind: "unknown";
+    }>
+  | Readonly<{
       /** Cancellation is waiting for current work to settle. */
       kind: "cancelling";
     }>
@@ -72,7 +76,13 @@ export type SessionViewFacts = Pick<
 
 /** Coarse activity of a Session, for composer gating. */
 export type SessionActivityStatus =
-  "cancelling" | "idle" | "queued" | "retrying" | "streaming" | "thinking";
+  | "cancelling"
+  | "idle"
+  | "queued"
+  | "retrying"
+  | "streaming"
+  | "thinking"
+  | "unknown";
 
 const retryCauseLimit = 160;
 const unnamedRetryCause = "The model request failed.";
@@ -132,6 +142,7 @@ export function sessionViewState(facts: SessionViewFacts): SessionViewState {
   const { queue } = activity;
   if (queue.state === "idle") return idleViewState(facts);
   if (activity.cancellationRequested) return { kind: "cancelling" };
+  if (queue.state === "unknown") return { kind: "unknown" };
   if (queue.state === "queued")
     return {
       kind: "queued",
@@ -182,7 +193,8 @@ export function sessionStateLabel(
   | "idle"
   | "waiting on you"
   | "cancelling"
-  | "failed" {
+  | "failed"
+  | "status not known" {
   switch (state.kind) {
     case "queued":
       return state.runningWork === null
@@ -200,6 +212,8 @@ export function sessionStateLabel(
       return "running a tool";
     case "error":
       return "failed";
+    case "unknown":
+      return "status not known";
     case "idle":
     case "waiting_for_you":
       // A completed turn is idle; an actual attention/approval request is
@@ -243,6 +257,7 @@ export function sessionActivityStatus(
     case "cancelling":
     case "queued":
     case "retrying":
+    case "unknown":
       return view.kind;
     case "responding":
       return "streaming";

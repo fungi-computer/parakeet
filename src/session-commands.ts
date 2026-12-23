@@ -46,7 +46,7 @@ export type SessionCommandSession = Readonly<{
         prompts: readonly Readonly<{
           commandId: string;
           text: string;
-          delivery: "steer" | "followUp";
+          delivery: "steer" | "followUp" | "unknown";
         }>[];
       }>;
     }> &

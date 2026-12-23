@@ -97,6 +97,11 @@ const presentations = {
     busy: true,
     tone: "warning",
   },
+  // Not at rest as far as this version can tell, so Stop stays there.
+  unknown: {
+    busy: true,
+    tone: "neutral",
+  },
   disconnected: {
     busy: false,
     tone: "neutral",
@@ -403,6 +408,8 @@ export function sessionReadout(
       return "compacting";
     case "thinking":
       return "thinking";
+    case "unknown":
+      return "status not known";
     case "idle":
       return "idle";
   }
@@ -751,9 +758,13 @@ export const ChatComposer = memo(function ChatComposer({
       });
   };
   // Esc stops only a turn already running; queued work or a send still being
-  // admitted is stopped by the explicit Stop key.
+  // admitted is stopped by the explicit Stop key. A state this version does not
+  // know may be a running turn.
   const escapeStops =
-    status === "thinking" || status === "streaming" || status === "retrying";
+    status === "thinking" ||
+    status === "streaming" ||
+    status === "retrying" ||
+    status === "unknown";
   const sendLabel = busy ? "Queue follow-up" : "Send message";
   const sendAction = (
     <SendAction

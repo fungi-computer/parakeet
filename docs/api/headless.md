@@ -1032,6 +1032,9 @@ type ParakeetOwnerViewState =
       kind: "idle" | "waiting_for_you" | "thinking" | "responding";
     }>
   | Readonly<{
+      kind: "unknown";
+    }>
+  | Readonly<{
       kind: "cancelling";
     }>
   | Readonly<{
@@ -1082,7 +1085,13 @@ The facts a view state is decided from.
 
 ```ts
 type SessionActivityStatus =
-  "cancelling" | "idle" | "queued" | "retrying" | "streaming" | "thinking";
+  | "cancelling"
+  | "idle"
+  | "queued"
+  | "retrying"
+  | "streaming"
+  | "thinking"
+  | "unknown";
 ```
 
 Coarse activity of a Session, for composer gating.
@@ -2688,7 +2697,8 @@ function sessionStateLabel(
   | "streaming"
   | "cancelling"
   | "running a tool"
-  | "waiting on you";
+  | "waiting on you"
+  | "status not known";
 ```
 
 Activity only: queued messages belong in the transcript, never in this label.
@@ -2703,7 +2713,7 @@ Activity only: queued messages belong in the transcript, never in this label.
 #### Returns
 
 \| `"idle"` \| `"thinking"` \| `"failed"` \| `"streaming"` \| `"cancelling"` \|
-`"running a tool"` \| `"waiting on you"`
+`"running a tool"` \| `"waiting on you"` \| `"status not known"`
 
 ---
 

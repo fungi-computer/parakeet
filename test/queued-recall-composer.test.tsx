@@ -45,9 +45,10 @@ const prompt: SessionPendingPrompt = {
 async function mount(
   address = "test://recall-composer",
   onPrompt: Parameters<typeof commandHandler>[0] = commandResult,
+  waiting: SessionPendingPrompt = prompt,
 ) {
   const commands: SessionCommand[] = [];
-  const latestPending = vi.fn(() => Promise.resolve(prompt));
+  const latestPending = vi.fn(() => Promise.resolve(waiting));
   const withdraw = vi.fn<ParakeetSession["withdraw"]>(() =>
     Promise.resolve({ status: "unknown" }),
   );
@@ -166,6 +167,28 @@ it("routes real empty-composer Up through owner cancellation, restores images, a
   });
   if (submitted?.type !== "prompt") throw new Error("Missing resend");
   expect(submitted.requestId).not.toBe(prompt.requestId);
+});
+
+it("sends a recalled message whose delivery it does not know as one that waits its turn", async () => {
+  const f = await mount("test://recall-later", commandResult, {
+    ...prompt,
+    delivery: "unknown",
+  });
+  await act(async () => {
+    await f.composer().recall();
+  });
+  expect(f.input.value).toBe(prompt.text);
+  expect(f.composer().checkpointDraft()).toEqual({ status: "saved" });
+  await act(async () => {
+    await Promise.resolve();
+    f.composer().send("steer");
+  });
+  expect(f.commands.find((command) => command.type === "prompt")).toMatchObject(
+    {
+      text: prompt.text,
+      delivery: "followUp",
+    },
+  );
 });
 
 it("keeps image-only cargo ineligible for recall and resends it with Enter and a fresh request", async () => {

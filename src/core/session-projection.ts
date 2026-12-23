@@ -146,8 +146,8 @@ function sameActivity(
   return (
     left === right ||
     (left.queue.state === right.queue.state &&
-      (left.queue.state === "idle" ||
-        right.queue.state === "idle" ||
+      (!("commandId" in left.queue) ||
+        !("commandId" in right.queue) ||
         (left.queue.commandId === right.queue.commandId &&
           (left.queue.state !== "queued" ||
             right.queue.state !== "queued" ||

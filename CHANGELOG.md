@@ -1,5 +1,40 @@
 # @fungi.computer/parakeet
 
+## 0.26.1
+
+### Patch Changes
+
+- Changes since 0.26.0:
+
+  - fix(hub): remove hosted ai call-count admission
+  - fix(parakeet): count any scroll without input as the reader's
+  - fix(parakeet): tell the reader's move from the list's and the browser's
+  - fix(parakeet): keep the chat at its newest message and let readers leave
+  - fix(parakeet): stop with Esc in a state of the chat it does not know
+  - fix(session-wire): do not read an unknown state of a chat's work as idle
+  - fix(session-wire): show a waiting message whose delivery is not known here
+  - fix(session-wire): keep a chat open when a frame of an unknown kind arrives
+
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar@0.49.4
+  - @fungi.computer/approvals@0.6.12
+  - @fungi.computer/caps@0.27.7
+  - @fungi.computer/knapsack@0.6.4
+  - @fungi.computer/mule@0.4.14
+  - @fungi.computer/puffball@0.26.14
+  - @fungi.computer/session-wire@0.0.83
+  - @fungi.computer/shiitake@0.28.1
+  - @fungi.computer/sprite@0.2.6
+  - @fungi.computer/sprite-zdog@0.3.6
+
 ## 0.26.0
 
 ### Minor Changes

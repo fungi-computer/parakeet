@@ -48,6 +48,7 @@ afterEach(async () => {
   clients.clear();
   document.body.replaceChildren();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 function mount() {
@@ -1160,14 +1161,13 @@ it("labels each compaction notice result, stale and insufficient as skipped", ()
   ]);
 });
 
-const viewportHeight = 400;
-
 /**
  * A scroller with real clamping: scrollTop can never pass the sizer the
  * component has rendered so far, as in a browser. Rows are 100px tall unless
  * `heights` overrides their id.
  */
 function mockScrollGeometry(heights: Map<string, number>) {
+  let viewportHeight = 400;
   const offsets = new WeakMap<Element, number>();
   const isScroller = (element: Element) =>
     element.hasAttribute("data-chat-scroller");
@@ -1217,11 +1217,18 @@ function mockScrollGeometry(heights: Map<string, number>) {
   Object.defineProperty(HTMLElement.prototype, "scrollTo", {
     configurable: true,
     value(this: HTMLElement, options: ScrollToOptions) {
+      const before = this.scrollTop;
       this.scrollTop = options.top ?? 0;
-      this.dispatchEvent(new Event("scroll"));
+      // A browser reports a scroll after the script that caused it, and only
+      // when the position changed.
+      if (this.scrollTop !== before)
+        queueMicrotask(() => this.dispatchEvent(new Event("scroll")));
     },
   });
   return {
+    setViewportHeight: (height: number) => {
+      viewportHeight = height;
+    },
     distanceFromEnd: (scroller: HTMLElement) =>
       sizerHeight(scroller) - viewportHeight - scroller.scrollTop,
     scrollerTo: (scroller: HTMLElement, top: number) => {
@@ -1413,4 +1420,187 @@ it("keeps a reader away when output arrives before the initial end scroll settle
   await frame();
   await frame();
   expect(scroller.scrollTop).toBe(0);
+});
+
+/** A settled timeline at its end, whose rows and viewport can change size. */
+async function resizableTimeline() {
+  const observers = new Set<Observer>();
+  class Observer implements ResizeObserver {
+    readonly elements = new Set<Element>();
+    constructor(readonly callback: ResizeObserverCallback) {
+      observers.add(this);
+    }
+    observe(element: Element) {
+      this.elements.add(element);
+    }
+    unobserve(element: Element) {
+      this.elements.delete(element);
+    }
+    disconnect() {
+      this.elements.clear();
+    }
+  }
+  vi.stubGlobal("ResizeObserver", Observer);
+  const heights = new Map<string, number>();
+  const geometry = mockScrollGeometry(heights);
+  const timeline = await mountTimeline(20);
+  const { container, scroller } = timeline;
+  const nextFrame = () =>
+    act(async () => {
+      await new Promise<void>((resolve) => {
+        requestAnimationFrame(() => {
+          resolve();
+        });
+      });
+    });
+  const report = (element: Element, height: number) => {
+    const size = { blockSize: height, inlineSize: 800 };
+    const entry = {
+      borderBoxSize: [size],
+      contentBoxSize: [size],
+      contentRect: new DOMRect(0, 0, 800, height),
+      devicePixelContentBoxSize: [size],
+      target: element,
+    };
+    for (const observer of observers)
+      if (observer.elements.has(element)) observer.callback([entry], observer);
+  };
+  const resizeRows = (height: number, ids?: readonly string[]) => {
+    for (const element of container.querySelectorAll("[data-parakeet-id]")) {
+      if (!(element instanceof HTMLElement)) continue;
+      const id = element.dataset.parakeetId;
+      if (id === undefined || ids?.includes(id) === false) continue;
+      heights.set(id, height);
+      report(element, height);
+    }
+  };
+
+  await act(async () => {
+    report(scroller, 400);
+    resizeRows(100);
+    await Promise.resolve();
+  });
+  await nextFrame();
+  await nextFrame();
+  expect(geometry.distanceFromEnd(scroller)).toBeLessThanOrEqual(1);
+  return { ...timeline, geometry, nextFrame, report, resizeRows };
+}
+
+it("keeps following when the list corrects its own position, and when the window then narrows", async () => {
+  const { container, geometry, nextFrame, report, resizeRows, scroller } =
+    await resizableTimeline();
+
+  // Two rows turn out shorter than estimated, so the list moves itself up,
+  // and the composer takes a line from it. Nobody scrolled.
+  await act(async () => {
+    resizeRows(73, ["row-17", "row-18"]);
+    await Promise.resolve();
+    geometry.setViewportHeight(350);
+    report(scroller, 350);
+    await Promise.resolve();
+  });
+  await settle();
+  expect(geometry.distanceFromEnd(scroller)).toBeLessThanOrEqual(1);
+  // Then a narrower window wraps every row.
+  await act(async () => {
+    resizeRows(160);
+    await Promise.resolve();
+  });
+  await nextFrame();
+  await nextFrame();
+  await settle();
+  expect(renderedIds(container)).toContain("row-19");
+  expect(geometry.distanceFromEnd(scroller)).toBeLessThanOrEqual(1);
+});
+
+it("leaves the list with a reader whose wheel lands on the list's own correction", async () => {
+  const { append, container, geometry, nextFrame, resizeRows, scroller } =
+    await resizableTimeline();
+  await act(async () => {
+    scroller.dispatchEvent(
+      new WheelEvent("wheel", { bubbles: true, deltaY: -120 }),
+    );
+    resizeRows(73, ["row-17", "row-18"]);
+    scroller.scrollTop -= 100;
+    await Promise.resolve();
+  });
+  await nextFrame();
+  await append(20, 30);
+  await nextFrame();
+  expect(geometry.distanceFromEnd(scroller)).toBeGreaterThan(32);
+  expect(renderedIds(container)).not.toContain("row-29");
+});
+
+it("counts a position the list wrote once, so a reader can go there", async () => {
+  const { append, container, geometry, nextFrame, resizeRows, scroller } =
+    await resizableTimeline();
+  await act(async () => {
+    resizeRows(73, ["row-17", "row-18"]);
+    await Promise.resolve();
+  });
+  const written = scroller.scrollTop;
+  await append(20, 25);
+  await nextFrame();
+  await nextFrame();
+  expect(geometry.distanceFromEnd(scroller)).toBeLessThanOrEqual(1);
+  expect(scroller.scrollTop).toBeGreaterThan(written);
+
+  await settle(() => {
+    geometry.scrollerTo(scroller, written);
+  });
+  await nextFrame();
+  await append(25, 35);
+  await nextFrame();
+  expect(scroller.scrollTop).toBe(written);
+  expect(renderedIds(container)).not.toContain("row-34");
+});
+
+it("keeps following after an upward key that moved nothing", async () => {
+  const { append, geometry, nextFrame, scroller } = await resizableTimeline();
+  await settle(() => {
+    scroller.dispatchEvent(
+      new KeyboardEvent("keydown", { bubbles: true, key: "ArrowUp" }),
+    );
+  });
+  await append(20, 30);
+  await vi.waitFor(async () => {
+    await nextFrame();
+    expect(geometry.distanceFromEnd(scroller)).toBeLessThanOrEqual(1);
+  });
+});
+
+it("keeps following when a rotated window makes the browser move the scroller", async () => {
+  const { append, container, geometry, nextFrame, report, scroller } =
+    await resizableTimeline();
+  await act(async () => {
+    // The browser moves first and reports it with the new height.
+    geometry.setViewportHeight(200);
+    geometry.scrollerTo(scroller, scroller.scrollTop - 40);
+    report(scroller, 200);
+    await Promise.resolve();
+  });
+  await append(20, 30);
+  await vi.waitFor(async () => {
+    await nextFrame();
+    expect(geometry.distanceFromEnd(scroller)).toBeLessThanOrEqual(1);
+  });
+  expect(renderedIds(container)).toContain("row-29");
+});
+
+it("leaves the list with a reader whose browser scrolled before it reported the wheel", async () => {
+  const { append, container, geometry, nextFrame, scroller } =
+    await resizableTimeline();
+  await settle(() => {
+    scroller.scrollTop -= 100;
+    scroller.dispatchEvent(
+      new WheelEvent("wheel", { bubbles: true, deltaY: -100 }),
+    );
+    scroller.dispatchEvent(new Event("scroll", { bubbles: true }));
+  });
+  // Longer than an upward input is waited for.
+  await new Promise((resolve) => setTimeout(resolve, 400));
+  await append(20, 30);
+  await nextFrame();
+  expect(geometry.distanceFromEnd(scroller)).toBeGreaterThan(32);
+  expect(renderedIds(container)).not.toContain("row-29");
 });

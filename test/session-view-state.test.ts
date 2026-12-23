@@ -55,6 +55,14 @@ const retry = {
   scheduledAt: 10_000,
 };
 
+it("never says that an unknown state is at rest or running", () => {
+  const activity = { ...idleFacts, queue: { state: "unknown" as const } };
+  const view = sessionViewState(facts(activity, [terminal("completed", 1)]));
+  expect(view).toEqual({ kind: "unknown" });
+  expect(sessionActivityStatus(view)).toBe("unknown");
+  expect(sessionStateLabel(view, true)).toBe("status not known");
+});
+
 it("labels activity without turning executor identity into a queued-behind label", () => {
   expect(sessionStateLabel({ kind: "thinking" })).toBe("thinking");
   expect(sessionStateLabel({ kind: "cancelling" })).toBe("cancelling");

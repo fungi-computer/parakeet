@@ -335,7 +335,11 @@ export function subscribeSessionActivity(
       );
     } else
       listener({
-        state: snapshot.activity.queue.state === "idle" ? "idle" : "working",
+        state:
+          snapshot.activity.queue.state === "idle" ||
+          snapshot.activity.queue.state === "unknown"
+            ? snapshot.activity.queue.state
+            : "working",
       });
   };
   const unsubscribe = observer.subscribe(report);

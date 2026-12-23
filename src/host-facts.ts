@@ -4,8 +4,8 @@ import type { ModelPreference } from "@fungi.computer/session-wire/model-prefere
 import { createContext } from "react";
 import {
   providerDisplayNames,
-  modelCallCause,
-  modelCallCauseSentence,
+  supplierCause,
+  supplierCauseSentence,
   type ModelFailure,
 } from "@fungi.computer/mule/model-failure";
 
@@ -94,7 +94,7 @@ export function plainModelFailure(
       // One line for every such refusal: a smaller model may not fit either.
       message: "Not enough credit for this.",
     };
-  const cause = modelCallCause(failure.cause);
+  const cause = supplierCause(failure.cause);
   return {
     ...base,
     unreachable: code === "provider_unavailable",
@@ -103,7 +103,7 @@ export function plainModelFailure(
     message:
       cause.kind === "unknown"
         ? (failureMessages.get(code) ?? "The model request failed")
-        : modelCallCauseSentence(cause, "failed"),
+        : supplierCauseSentence(cause),
   };
 }
 

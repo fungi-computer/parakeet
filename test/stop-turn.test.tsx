@@ -19,6 +19,7 @@ import {
   accepted,
   commandHandler,
   commandResult,
+  idleFacts,
   noExtension,
   sessionSnapshot,
 } from "./fixtures/session.fixture.js";
@@ -240,6 +241,91 @@ it("says why Stop could not stop the turn", async () => {
       message: "Couldn't stop the turn: Agent is unreachable",
     },
   ]);
+});
+
+it("keeps Stop in a state it does not know, and says when there is nothing to stop", async () => {
+  const later = (terminals: readonly { commandId: string }[]) =>
+    sessionSnapshot({
+      activity: { ...idleFacts, queue: { state: "unknown" } },
+      messages: [
+        {
+          id: "prompt",
+          commandId: "newest",
+          sequence: 1,
+          value: { role: "user", content: "Tidy up", timestamp: 1 },
+        },
+      ],
+      terminals: terminals.map((run) => ({
+        ...run,
+        outcome: "completed" as const,
+        sequence: 2,
+      })),
+    });
+  const press = async (
+    snapshot: SessionSnapshot,
+    status: "accepted" | "too_late",
+  ) => {
+    const commands: SessionCommand[] = [];
+    const { container, toasts } = render(
+      session(snapshot, commands, {
+        cancel: ({ commandId }) => Promise.resolve({ status, commandId }),
+      }),
+    );
+    await observed(container);
+    await settle(() => {
+      stop(container);
+    });
+    return [cancels(commands).length, ...toasts.map(({ message }) => message)];
+  };
+  expect(await press(later([]), "accepted")).toEqual([1]);
+  expect(await press(later([]), "too_late")).toEqual([
+    1,
+    "Couldn't stop the turn: it has already ended",
+  ]);
+  expect(await press(later([{ commandId: "newest" }]), "accepted")).toEqual([
+    0,
+    "Couldn't stop the turn: this version sees no running turn in this chat",
+  ]);
+});
+
+it("treats a state it does not know as busy: Esc stops, and a prompt waits its turn", async () => {
+  const commands: SessionCommand[] = [];
+  const { container } = render(
+    session(
+      sessionSnapshot({
+        activity: { ...idleFacts, queue: { state: "unknown" } },
+        messages: [
+          {
+            id: "prompt",
+            commandId: "newest",
+            sequence: 1,
+            value: { role: "user", content: "Tidy up", timestamp: 1 },
+          },
+        ],
+      }),
+      commands,
+    ),
+  );
+  await observed(container);
+  await settle(() => {
+    container.querySelector("textarea")?.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        bubbles: true,
+        cancelable: true,
+        key: "Escape",
+      }),
+    );
+  });
+  expect(cancels(commands)).toEqual([{ type: "cancel", commandId: "newest" }]);
+  await settle(() => {
+    send(container, "Then the shed");
+  });
+  await vi.waitFor(async () => {
+    await settle();
+    expect(commands.find(({ type }) => type === "prompt")).toMatchObject({
+      delivery: "followUp",
+    });
+  });
 });
 
 it("says why a stop deferred until admission could not stop the turn", async () => {

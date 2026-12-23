@@ -1,8 +1,25 @@
 import type {
   CancelResult,
+  PromptDelivery,
   SessionPendingPrompt,
   Session,
 } from "@fungi.computer/session-wire";
+
+/** A waiting prompt taken back into the composer, to be sent again from there. */
+export type RecalledPrompt = Omit<SessionPendingPrompt, "delivery"> &
+  Readonly<{ delivery: PromptDelivery }>;
+
+/**
+ * A delivery of a later host cannot be sent from here. The prompt is then sent
+ * as a follow-up, which never interrupts the work that is running.
+ */
+export function recalledPrompt(prompt: SessionPendingPrompt): RecalledPrompt {
+  const { delivery } = prompt;
+  return {
+    ...prompt,
+    delivery: delivery === "unknown" ? "followUp" : delivery,
+  };
+}
 
 /** Ephemeral composer reservation, never an admission journal or queue. */
 export type QueuedRecallState =
@@ -23,22 +40,23 @@ export type QueuedRecallOutcome =
 
 /** Composer boundary consumed by the queued-recall owner. */
 export type RecallComposer = Readonly<{
-  session: Pick<Session, "latestPending" | "cancel">;
-  recovery: SessionPendingPrompt | undefined;
+  session: Pick<Session, "cancel"> &
+    Readonly<{ latestPending: () => Promise<RecalledPrompt | null> }>;
+  recovery: RecalledPrompt | undefined;
   /** Commit in the existing Session draft journal before cancellation can start. */
-  reserve: (prompt: SessionPendingPrompt) => void;
+  reserve: (prompt: RecalledPrompt) => void;
   /** Clear that journal's reservation after a definitive TooLate. */
   forget: () => void;
   /** Undefined when text, attachments or a pending paste make recall unsafe. */
   emptyDraftRevision: () => number | undefined;
   /** Atomically restore the full payload iff this empty revision still owns input. */
-  restore: (prompt: SessionPendingPrompt, revision: number) => boolean;
+  restore: (prompt: RecalledPrompt, revision: number) => boolean;
   /** Hosts use their existing toast seam and derive read-only from `recalling`. */
   onState: (state: QueuedRecallState) => void;
 }>;
 
 type Target = {
-  readonly prompt: SessionPendingPrompt;
+  readonly prompt: RecalledPrompt;
   result?: CancelResult;
 };
 

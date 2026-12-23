@@ -21,6 +21,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -374,6 +375,13 @@ export function ParakeetView({
 
 // Distance from the end that still counts as the end of the timeline.
 const SCROLL_END_THRESHOLD = 32;
+/** How long an upward input may take to move the scroller off the end. */
+const LEAVE_END_MS = 250;
+/** Keys that scroll a focused timeline up; Space does with Shift. */
+const upwardKeys = new Set(["ArrowUp", "PageUp", "Home"]);
+
+const boxOf = (element: HTMLElement | null) =>
+  `${String(element?.clientWidth)}x${String(element?.clientHeight)}`;
 
 const noHostFacts: ParakeetHostFacts = {};
 
@@ -384,6 +392,7 @@ const busyStatuses = new Set([
   "sending",
   "streaming",
   "thinking",
+  "unknown",
 ]);
 
 function useBusy() {
@@ -509,7 +518,26 @@ function ConversationTimeline({
     [timelineController, liveTurnRunning],
   );
   const scrollerRef = useRef<HTMLDivElement>(null);
+  // Where the scroller last was, by a report of the browser or a write of the
+  // list itself, so that such a write never looks like the reader's move.
   const previousScrollTop = useRef<number | undefined>(undefined);
+  // The viewport's shape, and whether it changed since the last frame: the
+  // browser then moves the scroller by itself to keep it within its content.
+  const viewport = useRef<{ box?: string; resized: boolean }>({
+    resized: false,
+  });
+  // Set while the reader's upward input is still inside the end: browsers
+  // animate it, and a write of the list would cancel that animation.
+  const leavingEnd = useRef<
+    | {
+        from: number;
+        jumped: boolean;
+        timer: ReturnType<typeof setTimeout>;
+      }
+    | undefined
+  >(undefined);
+  const [leavingSettled, setLeavingSettled] = useState(0);
+  const touchedY = useRef<number | undefined>(undefined);
   const count =
     timelineController.settled.length + timelineController.tail.length;
   const itemAt = useCallback(
@@ -533,16 +561,26 @@ function ConversationTimeline({
     scrollToFn: (offset, options, instance) => {
       // Replacing a pending end target with the reader's current offset must
       // not write that offset again: a DOM write interrupts iOS momentum.
-      if (
-        offset + (options.adjustments ?? 0) !==
-        instance.scrollElement?.scrollTop
-      )
-        elementScroll(offset, options, instance);
+      const scroller = instance.scrollElement;
+      if (offset + (options.adjustments ?? 0) === scroller?.scrollTop) return;
+      if (leavingEnd.current !== undefined) return;
+      elementScroll(offset, options, instance);
+      previousScrollTop.current = scroller?.scrollTop;
     },
     // A hidden tab keeps its loaded rows and its last visible viewport.
     observeElementRect: (instance, onRect) =>
       observeElementRect(instance, (rect) => {
-        if (rect.height > 0) onRect(rect);
+        if (rect.height === 0) return;
+        const { box: before } = viewport.current;
+        const box = boxOf(instance.scrollElement);
+        viewport.current.box = box;
+        if (before !== undefined && before !== box) {
+          viewport.current.resized = true;
+          requestAnimationFrame(() => {
+            viewport.current.resized = false;
+          });
+        }
+        onRect(rect);
       }),
     initialRect: { height: 800, width: 800 },
     overscan: 6,
@@ -552,7 +590,21 @@ function ConversationTimeline({
     useFlushSync: false,
   });
   const virtualItems = timeline.getVirtualItems();
-  const atBottom = timeline.isAtEnd();
+  // The library keeps a scroller near its end there while rows grow, by sizes
+  // that are a line or two late, so it would take a reader who just left along.
+  const endThreshold = useRef(SCROLL_END_THRESHOLD);
+  const holdToEnd = useCallback(
+    (held: boolean) => {
+      endThreshold.current = held ? SCROLL_END_THRESHOLD : -1;
+      timeline.options.scrollEndThreshold = endThreshold.current;
+    },
+    [timeline],
+  );
+  // Every render hands the library its options again.
+  useLayoutEffect(() => {
+    timeline.options.scrollEndThreshold = endThreshold.current;
+  });
+  const atBottom = timeline.isAtEnd(SCROLL_END_THRESHOLD);
   const [unread, setUnread] = useState(0);
   const lastItem = count > 0 ? itemAt(count - 1)?.id : undefined;
   const observedTail = useRef({ count, lastItem });
@@ -590,27 +642,106 @@ function ConversationTimeline({
   // key other than End), never a measurement or a clamped scroll correction.
   const followingToLatest = useRef(false);
   const totalSize = timeline.getTotalSize();
+  // A new row reaches past the list until it is measured. The end then comes
+  // back, and the browser takes the scroller along before it reports that.
+  useLayoutEffect(() => {
+    const scroller = scrollerRef.current;
+    if (scroller === null || previousScrollTop.current === undefined) return;
+    previousScrollTop.current = Math.min(
+      previousScrollTop.current,
+      scroller.scrollHeight - scroller.clientHeight,
+    );
+  }, [totalSize]);
   useEffect(() => {
-    if (loadingOlderHistory) return;
-    if (atBottom) followingToLatest.current = true;
-    if (atBottom && hasNewerHistory) loadNewerHistory();
+    if (loadingOlderHistory || leavingEnd.current !== undefined) return;
+    // The reader may have left since the render that saw them at the end.
+    const atEnd = atBottom && timeline.isAtEnd(SCROLL_END_THRESHOLD);
+    if (atEnd) {
+      followingToLatest.current = true;
+      holdToEnd(true);
+    }
+    if (atEnd && hasNewerHistory) loadNewerHistory();
     else if (followingToLatest.current) timeline.scrollToEnd();
   }, [
     atBottom,
     count,
     hasNewerHistory,
+    holdToEnd,
+    leavingSettled,
     loadNewerHistory,
     loadingOlderHistory,
     timeline,
     totalSize,
   ]);
 
+  const stopLeaving = useCallback(() => {
+    clearTimeout(leavingEnd.current?.timer);
+    leavingEnd.current = undefined;
+  }, []);
+  useEffect(() => stopLeaving, [stopLeaving]);
+  // The browser runs Jump to bottom to its end, also under a reader who
+  // scrolls up again; a write of where they are now stops it there.
+  const jumping = useRef(false);
+  const stopJump = useCallback(() => {
+    const scroller = scrollerRef.current;
+    if (!jumping.current || scroller === null) return false;
+    jumping.current = false;
+    followingToLatest.current = false;
+    holdToEnd(false);
+    const top = scroller.scrollTop;
+    timeline.scrollToOffset(top);
+    scroller.scrollTo({ behavior: "instant", top });
+    return true;
+  }, [holdToEnd, timeline]);
+  // A held scrollbar moves the scroller by itself until it is let go.
+  const scrollbarHeld = useRef(false);
+  const readerScrollsUp = useCallback(() => {
+    const jumped = stopJump() || leavingEnd.current?.jumped === true;
+    // A growing answer leaves a following reader off the end for a moment.
+    const atEnd =
+      jumped ||
+      followingToLatest.current ||
+      leavingEnd.current !== undefined ||
+      timeline.isAtEnd(SCROLL_END_THRESHOLD);
+    followingToLatest.current = false;
+    const scroller = scrollerRef.current;
+    if (scroller === null || !atEnd) return;
+    // Many small steps are one way up, measured from where it began: a
+    // browser may already have scrolled when it reports the wheel.
+    const from =
+      leavingEnd.current?.from ??
+      Math.max(scroller.scrollTop, previousScrollTop.current ?? 0);
+    stopLeaving();
+    const settle = () => {
+      if (scrollbarHeld.current && leavingEnd.current !== undefined) {
+        leavingEnd.current.timer = setTimeout(settle, LEAVE_END_MS);
+        return;
+      }
+      stopLeaving();
+      // The input moved nothing, so the reader is still at the end.
+      if (!jumped && scroller.scrollTop >= from)
+        followingToLatest.current = true;
+      setLeavingSettled((count) => count + 1);
+    };
+    leavingEnd.current = {
+      from,
+      jumped,
+      timer: setTimeout(settle, LEAVE_END_MS),
+    };
+  }, [stopJump, stopLeaving, timeline]);
+
   const jumpToBottom = useCallback(() => {
+    stopLeaving();
     setUnread(0);
     previousScrollTop.current = undefined;
+    // Each line of a running answer moves the end and restarts a smooth
+    // scroll, which then never gets there; following takes over instead.
+    if (liveTurnRunning) followingToLatest.current = true;
+    jumping.current = true;
+    holdToEnd(true);
     timelineController.jumpToLatest();
     timeline.scrollToEnd({ behavior: "smooth" });
-  }, [timeline, timelineController]);
+  }, [holdToEnd, liveTurnRunning, stopLeaving, timeline, timelineController]);
 
   return (
     <RetriedCallsContext.Provider value={retriedCalls}>
@@ -648,10 +779,29 @@ function ConversationTimeline({
           onScroll={(event) => {
             const scroller = event.currentTarget;
             const top = scroller.scrollTop;
+            const resized =
+              viewport.current.resized ||
+              (viewport.current.box ?? boxOf(scroller)) !== boxOf(scroller);
+            const previous = previousScrollTop.current ?? top;
+            // The browser moves the scroller back when a row turns out shorter
+            // or the window changes shape; that is not the reader leaving.
+            // Wheel, touch, keys and scrollbar end following first, so with
+            // them the reader always wins.
+            const byItself =
+              followingToLatest.current &&
+              (resized ||
+                // Where they were no longer exists.
+                previous > scroller.scrollHeight - scroller.clientHeight);
             const movedUp =
+              !byItself &&
               previousScrollTop.current !== undefined &&
               top < previousScrollTop.current;
             previousScrollTop.current = top;
+            if (
+              scroller.scrollHeight - scroller.clientHeight - top <=
+              SCROLL_END_THRESHOLD
+            )
+              jumping.current = false;
             // A clamped correction lands at the end; a scroll up that leaves
             // the end is the reader leaving, whatever input moved it (wheel,
             // scrollbar, keyboard, programmatic), so following must not pull
@@ -662,6 +812,12 @@ function ConversationTimeline({
                 SCROLL_END_THRESHOLD
             ) {
               followingToLatest.current = false;
+              holdToEnd(false);
+              // The answer may have grown under a first small step; the list
+              // still sees that reader at its end, so wait for the next one.
+              const { from } = leavingEnd.current ?? { from: Infinity };
+              if (from - top > SCROLL_END_THRESHOLD) stopLeaving();
+              else readerScrollsUp();
               // Supersede an indexed end scroll that is still reconciling.
               // Otherwise appending a row changes its old target and replays
               // that scroll after the reader has already left the end.
@@ -673,16 +829,45 @@ function ConversationTimeline({
               timelineController.pinVisibleHistory();
           }}
           onKeyDown={(event) => {
-            if (event.key !== "End") followingToLatest.current = false;
+            if (
+              upwardKeys.has(event.key) ||
+              (event.key === " " && event.shiftKey)
+            )
+              readerScrollsUp();
+            else if (event.key !== "End") followingToLatest.current = false;
           }}
-          onPointerDown={() => {
+          onPointerCancel={() => {
+            scrollbarHeld.current = false;
+          }}
+          onPointerDown={(event) => {
+            // Only its scrollbar is the scroller's own.
+            scrollbarHeld.current = event.target === event.currentTarget;
+            if (scrollbarHeld.current) readerScrollsUp();
+            stopJump();
             followingToLatest.current = false;
+          }}
+          onPointerUp={() => {
+            scrollbarHeld.current = false;
+          }}
+          onTouchStart={(event) => {
+            touchedY.current = event.touches[0]?.clientY;
+          }}
+          onTouchMove={(event) => {
+            const y = event.touches[0]?.clientY;
+            // A finger going down pulls older messages into view.
+            if (
+              y !== undefined &&
+              touchedY.current !== undefined &&
+              y > touchedY.current
+            )
+              readerScrollsUp();
+            touchedY.current = y;
           }}
           onWheel={(event) => {
             const scroller = scrollerRef.current;
             if (scroller === null || loadingOlderHistory) return;
             if (event.deltaY < 0) {
-              followingToLatest.current = false;
+              readerScrollsUp();
               timelineController.pinVisibleHistory();
             }
             if (event.deltaY < 0 && scroller.scrollTop <= 1 && hasMoreHistory)
@@ -866,6 +1051,7 @@ function turnIsRunning(kind: ParakeetSessionViewState["kind"]): boolean {
       return true;
     case "idle":
     case "waiting_for_you":
+    case "unknown":
     case "error":
     case "connecting":
     case "disconnected":

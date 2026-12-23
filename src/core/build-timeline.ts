@@ -581,16 +581,20 @@ export function buildTimelineTail(
   const queuedCommandIds = new Set(queued.map(({ commandId }) => commandId));
   for (const prompt of queued) {
     if (durable.commandIds.has(prompt.commandId)) continue;
-    const waiting: UserMessageItem = {
+    const queuedItem: UserMessageItem = {
       id: prompt.commandId,
       kind: "user_message",
       commandId: prompt.commandId,
       status: "queued",
-      delivery: prompt.delivery,
       text: prompt.text,
       origin: prompt.origin,
       author: authorOf(prompt.meta),
     };
+    // A delivery of a later host is not named; the message still waits.
+    const waiting: UserMessageItem =
+      prompt.delivery === "unknown"
+        ? queuedItem
+        : { ...queuedItem, delivery: prompt.delivery };
     items.push(withRequestId(waiting, prompt.requestId));
   }
   for (const admission of admissions) {
@@ -640,7 +644,7 @@ export function buildTimelineTail(
       (item) => item.status !== "failed" && item.delivery === "steer",
     ),
     ...items.filter(
-      (item) => item.status !== "failed" && item.delivery === "followUp",
+      (item) => item.status !== "failed" && item.delivery !== "steer",
     ),
     ...items.filter((item) => item.status === "failed"),
   ];

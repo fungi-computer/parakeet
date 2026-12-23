@@ -1,11 +1,9 @@
 import { afterEach, expect, it, vi } from "vitest";
-import type {
-  CancelResult,
-  SessionPendingPrompt,
-} from "@fungi.computer/session-wire";
+import type { CancelResult } from "@fungi.computer/session-wire";
 import {
   createQueuedRecall,
   type QueuedRecallState,
+  type RecalledPrompt,
 } from "../src/core/queued-recall.js";
 
 function deferred<T>() {
@@ -23,7 +21,7 @@ function deferred<T>() {
   };
 }
 
-const newest: SessionPendingPrompt = {
+const newest: RecalledPrompt = {
   commandId: "B",
   requestId: "request-B",
   text: "exact text\n",
@@ -34,7 +32,7 @@ const newest: SessionPendingPrompt = {
 function fixture() {
   let revision: number | undefined = 0;
   const session = {
-    latestPending: vi.fn((): Promise<SessionPendingPrompt | null> =>
+    latestPending: vi.fn((): Promise<RecalledPrompt | null> =>
       Promise.resolve(newest),
     ),
     cancel: vi.fn((): Promise<CancelResult> =>
@@ -44,13 +42,11 @@ function fixture() {
       }),
     ),
   };
-  const restore = vi.fn(
-    (_prompt: SessionPendingPrompt, expectedRevision: number) => {
-      if (revision !== expectedRevision) return false;
-      revision = undefined;
-      return true;
-    },
-  );
+  const restore = vi.fn((_prompt: RecalledPrompt, expectedRevision: number) => {
+    if (revision !== expectedRevision) return false;
+    revision = undefined;
+    return true;
+  });
   const onState = vi.fn<(state: QueuedRecallState) => void>();
   const recall = createQueuedRecall({
     session,
@@ -107,7 +103,7 @@ it("lets the host preserve native/history handling when no own pending prompt ex
 
 it("ignores repeated Up while one lookup/cancellation is in flight", async () => {
   const f = fixture();
-  const pending = deferred<SessionPendingPrompt | null>();
+  const pending = deferred<RecalledPrompt | null>();
   f.session.latestPending.mockReturnValue(pending.promise);
   const first = f.recall.recall();
   expect(await f.recall.recall()).toBe("ignored");
@@ -119,7 +115,7 @@ it("ignores repeated Up while one lookup/cancellation is in flight", async () =>
 
 it("does not withdraw a prompt when the draft changed during lookup", async () => {
   const f = fixture();
-  const pending = deferred<SessionPendingPrompt | null>();
+  const pending = deferred<RecalledPrompt | null>();
   f.session.latestPending.mockReturnValue(pending.promise);
   const first = f.recall.recall();
   f.setRevision(1);
@@ -185,7 +181,7 @@ it("unlocks on timeout, retains the target, and never applies a late accepted re
 it("never cancels after a timed-out lookup completes late", async () => {
   vi.useFakeTimers();
   const f = fixture();
-  const lookup = deferred<SessionPendingPrompt | null>();
+  const lookup = deferred<RecalledPrompt | null>();
   f.session.latestPending.mockReturnValue(lookup.promise);
   const first = f.recall.recall();
   await vi.advanceTimersByTimeAsync(5_001);

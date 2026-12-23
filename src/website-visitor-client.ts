@@ -9,7 +9,7 @@ import {
   parseWithdrawResult,
   parseLatestPendingPrompt,
   parseSessionSnapshot,
-  parseSessionFrame,
+  readSessionFrame,
   type SessionFrame,
   type SessionSnapshot,
   type ReadOptions,
@@ -274,7 +274,10 @@ export function createVisitorClient(
       source.addEventListener("frame", (event) => {
         if (closed) return;
         try {
-          const frame = parseSessionFrame(z.string().parse(event.data));
+          const frame = readSessionFrame(z.string().parse(event.data));
+          // Of a later host. What is saved arrives as a "session" event, so
+          // nothing of the conversation is missed by leaving this out.
+          if (frame.kind === "unknown") return;
           if (
             frame.kind !== "heartbeat" &&
             frame.kind !== "progress" &&

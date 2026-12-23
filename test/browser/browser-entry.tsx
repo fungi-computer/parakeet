@@ -17,6 +17,7 @@ import {
   useStatus,
   useTimeline,
 } from "../../src/index.js";
+import { sessionHeartbeatIntervalMs } from "@fungi.computer/session-wire/session-liveness";
 import type { ParakeetToast } from "../../src/headless.js";
 import {
   commandHandler,
@@ -62,6 +63,11 @@ function frameQueue(): FrameQueue {
 }
 
 const changes = frameQueue();
+// As a real service does: after a silence the watch reopens, and this fixture
+// would answer with the rows it started with.
+setInterval(() => {
+  changes.push({ kind: "heartbeat" });
+}, sessionHeartbeatIntervalMs);
 let liveBaseline: SessionSnapshot | undefined;
 const commands: PromptCommand[] = [];
 let attempts = 0;

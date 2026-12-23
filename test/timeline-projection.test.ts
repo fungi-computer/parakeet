@@ -229,6 +229,26 @@ it("projects exact Pi messages, tool results, and optimistic identity", () => {
   expect(projection.usage).toEqual({ cost: 0.03, tokens: 5 });
 });
 
+it("shows a message whose delivery it does not know as waiting, without naming one", () => {
+  const waiting = (commandId: string, delivery: "steer" | "unknown") => ({
+    requestId: `request-${commandId}`,
+    commandId,
+    delivery,
+    text: commandId,
+  });
+  const tail = buildTimelineTail(
+    buildDurableTimeline([]),
+    null,
+    [waiting("later", "unknown"), waiting("steered", "steer")],
+    [],
+  );
+  expect(tail).toMatchObject([
+    { id: "steered", status: "queued", delivery: "steer" },
+    { id: "later", status: "queued", text: "later" },
+  ]);
+  expect(tail[1]).not.toHaveProperty("delivery");
+});
+
 it("keeps owner queue order ahead of later local admissions within one delivery group", () => {
   const tail = buildTimelineTail(
     buildDurableTimeline([]),

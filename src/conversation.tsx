@@ -11,7 +11,6 @@ import { ShiitakeError } from "@fungi.computer/session-wire";
 import {
   type PromptDelivery,
   type PromptCommand,
-  type SessionPendingPrompt,
   type SessionActivity,
   type SessionCompactionMarker,
   type SessionCompactionNotice,
@@ -74,9 +73,11 @@ import type { LocalPromptAdmission, TimelineItem } from "./store/types.js";
 import { reportFailure, stopFailureMessage } from "./lib/failure.js";
 import {
   createQueuedRecall,
+  recalledPrompt,
   type QueuedRecall,
   type QueuedRecallState,
   type QueuedRecallOutcome,
+  type RecalledPrompt,
 } from "./core/queued-recall.js";
 import {
   draftJournal,
@@ -132,6 +133,7 @@ export type ParakeetStatus =
   | "queued"
   | "retrying"
   | "sending"
+  | "unknown"
   | "streaming"
   | "thinking"
   | "disconnected";
@@ -666,9 +668,7 @@ function createConversationAtoms(
   const draftAtom = atom(saved.draft);
   const draftImagesAtom = atom<PromptCommand["images"]>(saved.images);
   const draftDeliveryAtom = atom<PromptDelivery | undefined>(saved.delivery);
-  const recallReservationAtom = atom<SessionPendingPrompt | undefined>(
-    saved.recall,
-  );
+  const recallReservationAtom = atom<RecalledPrompt | undefined>(saved.recall);
   const recallStateAtom = atom<QueuedRecallState>({ kind: "idle" });
   let recallOwner: QueuedRecall | undefined;
   const draftRevisionAtom = atom(0);
@@ -686,7 +686,7 @@ function createConversationAtoms(
           images?: PromptCommand["images"];
           delivery?: PromptDelivery | undefined;
         }>;
-        recall?: SessionPendingPrompt | null;
+        recall?: RecalledPrompt | null;
         admissions?: readonly SubmittedPromptAdmission[];
       }>,
     ) => {
@@ -739,7 +739,10 @@ function createConversationAtoms(
       return Promise.resolve("ignored");
     recallOwner ??= createQueuedRecall({
       session: {
-        latestPending: () => session.latestPending(),
+        latestPending: async () => {
+          const prompt = await session.latestPending();
+          return prompt === null ? null : recalledPrompt(prompt);
+        },
         cancel: (input) => session.command({ type: "cancel", ...input }),
       },
       recovery: get(recallReservationAtom),
@@ -931,6 +934,12 @@ function createConversationAtoms(
       .then((result) => {
         if (result.status === "unknown")
           throw new Error("the Agent has no record of that turn");
+        // With the state not known, only this answer tells that it had ended.
+        if (
+          result.status === "too_late" &&
+          get(snapshotAtom)?.activity.queue.state === "unknown"
+        )
+          throw new Error("it has already ended");
       });
 
   // One unresolved queued gesture per mounted conversation, like Recall.
@@ -1137,7 +1146,9 @@ function createConversationAtoms(
   );
   const commandIdAtom = atom((get) => {
     const queue = get(snapshotAtom)?.activity.queue;
-    return queue?.state === "idle" ? undefined : queue?.commandId;
+    return queue !== undefined && "commandId" in queue
+      ? queue.commandId
+      : undefined;
   });
   let ownerView: SessionViewState | undefined;
   const viewStateAtom = atom((get): ParakeetSessionViewState => {
@@ -1690,15 +1701,26 @@ function createConversationAtoms(
   // still being admitted.
   const cancelAtom = atom(null, (get): Promise<void> => {
     if (cancellation !== undefined) return cancellation;
-    const queue = get(snapshotAtom)?.activity.queue;
+    const snapshot = get(snapshotAtom);
+    const queue = snapshot?.activity.queue;
     const admissions = get(admissionsAtom);
-    const commandId =
-      queue !== undefined && queue.state !== "idle"
+    let commandId =
+      queue !== undefined && "commandId" in queue
         ? queue.commandId
         : admissions.find(({ status }) => status === "accepted")?.commandId;
+    // The state names no work, so the newest prompt without an ending is it.
+    if (commandId === undefined && queue?.state === "unknown") {
+      const newest = get(newestCommandAtom);
+      if (!snapshot?.terminals.some((run) => run.commandId === newest))
+        commandId = newest;
+    }
     if (commandId === undefined) {
       const admitting = admissions.find(({ status }) => status === "admitting");
       if (admitting !== undefined) stopOnAdmission = admitting.requestId;
+      else if (queue?.state === "unknown")
+        return Promise.reject(
+          new Error("this version sees no running turn in this chat"),
+        );
       return Promise.resolve();
     }
     const operation = stopWork(get, commandId);

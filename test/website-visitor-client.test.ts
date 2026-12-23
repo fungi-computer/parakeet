@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { createVisitorClient } from "../src/website-visitor-client.js";
+import { sessionSnapshot } from "./fixtures/session.fixture.js";
 
 const siteKey = "site_pk_123456789012345678901";
 const credentials = {
@@ -52,4 +53,39 @@ it("does not mint when the check cannot be completed", async () => {
   });
   await expect(session.read()).rejects.toThrow("turnstile_failed");
   expect(bodies).toEqual([]);
+});
+
+it("keeps the chat open when a later Fungi sends a frame of an unknown kind", async () => {
+  const snapshot = sessionSnapshot({ sessionId: "visit" });
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((input: string | URL) => {
+      const url = input.toString();
+      if (url.endsWith("/visitors"))
+        return Promise.resolve(Response.json(credentials, { status: 201 }));
+      if (!url.endsWith("/events"))
+        return Promise.resolve(Response.json(snapshot));
+      const stream = new Response(
+        [
+          { event: "frame", data: { kind: "applause", loudness: 11 } },
+          { event: "session", data: snapshot },
+        ]
+          .map(
+            ({ event, data }) =>
+              `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`,
+          )
+          .join(""),
+        { headers: { "content-type": "text/event-stream" } },
+      );
+      Object.defineProperty(stream, "url", { value: url });
+      return Promise.resolve(stream);
+    }),
+  );
+  const watch = await createVisitorClient(siteKey).watch();
+  const changes = watch.changes[Symbol.asyncIterator]();
+  await expect(changes.next()).resolves.toMatchObject({
+    done: false,
+    value: { kind: "reset", baseline: { sessionId: "visit" } },
+  });
+  await watch.close();
 });

@@ -140,6 +140,7 @@ type ParakeetStatus =
   | "queued"
   | "retrying"
   | "sending"
+  | "unknown"
   | "streaming"
   | "thinking"
   | "disconnected";
