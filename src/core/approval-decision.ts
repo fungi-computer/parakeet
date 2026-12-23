@@ -551,6 +551,15 @@ export type ApprovalSource = Readonly<{
     | Readonly<{
         /** The choice's name. */
         label: string;
+        /** Explicit permission name and action for the separate confirmation. */
+        confirmation?:
+          | Readonly<{
+              /** Names the full permission the person is about to grant. */
+              title: string;
+              /** The explicit action that grants that permission. */
+              label: string;
+            }>
+          | undefined;
         /** Scope of the standing permission, shown in its separate confirmation. */
         summary?: string | undefined;
         /** Status after the standing permission is enabled, before answering this request. */
@@ -598,7 +607,7 @@ const failureMessage =
  * Ask the person about one approval through a conversation's decision
  * prompts, then send the answer. Nothing is sent until Enter answers, Always
  * allow and the family rule each need a second, separate confirmation whose
- * default is Back, and an
+ * Escape action is Back, and an
  * answer is only sent while the record is still the one that was shown.
  */
 export async function askApproval(
@@ -720,13 +729,19 @@ export async function askApproval(
         try {
           confirmed = await interaction.prompt({
             type: "decision",
-            message: lead(`${source.family.label}?`, interactionTitleLimit),
+            message: lead(
+              source.family.confirmation?.title ?? `${source.family.label}?`,
+              interactionTitleLimit,
+            ),
             summary:
               source.family.summary ??
               `All ${record.description.subject?.displayName ?? "this tool"} requests that ${record.access === "write" ? "make changes" : "reach outside Fungi"} will run without asking, not just this action.`,
             options: [
               { value: "back", label: "Back" },
-              { value: "family", label: source.family.label },
+              {
+                value: "family",
+                label: source.family.confirmation?.label ?? source.family.label,
+              },
             ],
             escape: "back",
           });

@@ -360,3 +360,34 @@ it("shows retirement and opens model settings instead of retrying the retired mo
   expect(chooseModel).toHaveBeenCalledOnce();
   expect(retry).not.toHaveBeenCalled();
 });
+
+it.each([
+  [
+    "ai_rate_limited",
+    "Your Team made more AI calls than allowed per minute. Send a message to go on.",
+  ],
+  [
+    "ai_limit_unavailable",
+    "Fungi can't start AI calls right now. Try again in a minute.",
+  ],
+] as const)(
+  "shows the host's %s cause instead of blaming a provider",
+  (code, message) => {
+    const container = render(
+      {},
+      <TimelineItem
+        item={{
+          ...failedRun,
+          text: "Neutral request refusal; no provider was called.",
+          modelFailure: { provider: "Fungi", cause: { code } },
+          repeatCount: 1,
+        }}
+        onRetry={() => undefined}
+      />,
+    );
+    expect(container.textContent).toContain(message);
+    expect(container.textContent).not.toContain("model provider");
+    expect(container.textContent).not.toContain("model request failed");
+    expect(container.textContent).not.toContain("Add credit");
+  },
+);

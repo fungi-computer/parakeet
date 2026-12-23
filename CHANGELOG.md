@@ -1,5 +1,31 @@
 # @fungi.computer/parakeet
 
+## 0.26.0
+
+### Minor Changes
+
+- Changes since 0.25.20:
+
+  - fix(grove): keep standing permission confirmation explicit
+  - fix(grove): name the full standing permission
+  - fix: distinguish team ai capacity from supplier failures
+  - fix(shiitake): keep a long prompt's price out of the Agent model list
+  - feat(billing): charge a very long prompt at its supplier's long price
+
+### Patch Changes
+
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar@0.49.3
+  - @fungi.computer/caps@0.27.6
+  - @fungi.computer/mule@0.4.13
+  - @fungi.computer/session-wire@0.0.82
+  - @fungi.computer/shiitake@0.28.0
+  - @fungi.computer/knapsack@0.6.3
+
 ## 0.25.20
 
 ### Patch Changes

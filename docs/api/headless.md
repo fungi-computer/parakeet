@@ -701,6 +701,10 @@ type ApprovalSource = Readonly<{
   answer: (input) => Promise<ApprovalAnswerResult>;
   family?: Readonly<{
     label: string;
+    confirmation?: Readonly<{
+      title: string;
+      label: string;
+    }>;
     summary?: string;
     activeSummary?: string;
     enable: () => Promise<boolean>;
@@ -1989,8 +1993,9 @@ function askApproval(interaction, input): Promise<ApprovalOutcome>;
 
 Ask the person about one approval through a conversation's decision prompts,
 then send the answer. Nothing is sent until Enter answers, Always allow and the
-family rule each need a second, separate confirmation whose default is Back, and
-an answer is only sent while the record is still the one that was shown.
+family rule each need a second, separate confirmation whose Escape action is
+Back, and an answer is only sent while the record is still the one that was
+shown.
 
 #### Parameters
 

@@ -830,7 +830,11 @@ it("confirms the scope of a native permission and names it after enabling", asyn
     "Publish Apps is on for Sol. Approve this action to continue.";
   const owner = source({
     family: {
-      label: "Always allow Sol to publish Apps",
+      label: "Always allow (gives the Publish Apps permission)",
+      confirmation: {
+        title: "Give Sol the Publish Apps permission?",
+        label: "Give permission",
+      },
       summary,
       activeSummary,
       enable,
@@ -843,8 +847,12 @@ it("confirms the scope of a native permission and names it after enabling", asyn
   ]);
   await askApproval(interaction, { ...options, view, source: owner });
   expect(asked[1]).toMatchObject({
+    message: "Give Sol the Publish Apps permission?",
     summary,
-    options: [{ value: "back" }, { value: "family" }],
+    options: [
+      { value: "back", label: "Back" },
+      { value: "family", label: "Give permission" },
+    ],
     escape: "back",
   });
   expect(asked[2]).toMatchObject({

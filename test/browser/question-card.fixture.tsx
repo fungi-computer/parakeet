@@ -28,12 +28,13 @@ const notices: string[] = [];
 Reflect.set(globalThis, "questionNotices", notices);
 const chosenLabel = approval
   ? "Tourtois: Add a widget to your dashboard · M"
-  : "Explore together";
+  : (search.get("choice") ?? "Explore together");
 const questionTitle = approval
   ? "Approve this change?"
-  : search.has("long")
-    ? "What should I help you with, and how do you like updates? ".repeat(12)
-    : "What brings you here?";
+  : (search.get("question") ??
+    (search.has("long")
+      ? "What should I help you with, and how do you like updates? ".repeat(12)
+      : "What brings you here?"));
 // "?several" asks three questions at once: the dock shows the first of three.
 const asks = search.has("several")
   ? [questionTitle, "How do you like updates?", "Is there a project?"]
