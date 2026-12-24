@@ -84,8 +84,8 @@ function latestPrompt(
   return previous;
 }
 
-/** Backoff between reopen attempts: 1 s doubling to 30 s, with jitter. */
-function reopenDelayMs(failures: number): number {
+/** Backoff between attempts to reach the service: 1 s doubling to 30 s, with jitter. */
+export function reopenDelayMs(failures: number): number {
   const base = Math.min(1_000 * 2 ** failures, 30_000);
   return Math.min(30_000, base * (0.8 + 0.4 * Math.random()));
 }
@@ -94,7 +94,10 @@ function reopenDelayMs(failures: number): number {
  * Wait out a backoff, but never past the moment the browser comes back online
  * or the window regains focus: those are the person's cue to try now.
  */
-function waitToReopen(delay: number, signal: AbortSignal): Promise<boolean> {
+export function waitToReopen(
+  delay: number,
+  signal: AbortSignal,
+): Promise<boolean> {
   return new Promise((resolve) => {
     // A terminal has no window to come back online or regain focus.
     const target: EventTarget | undefined = Reflect.has(

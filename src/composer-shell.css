@@ -83,6 +83,11 @@
   .parakeet-composer-shell .caps-composer-toolbar > .caps-status-tray {
     --caps-status-tray-key-height: 2.75rem;
   }
+  .parakeet-composer-row
+    :is(.caps-status-tray-row, .caps-status-tray-chips)
+    > .caps-keycap-button {
+    min-width: 2.75rem;
+  }
 }
 
 /* Composer keys already disclose through their face and chevron. Keep native

@@ -58,8 +58,10 @@ import {
   mergeMessages,
 } from "./core/session-projection.js";
 import {
+  reopenDelayMs,
   sessionHistoryQueryOptions,
   sessionQueryOptions,
+  waitToReopen,
 } from "./core/session-query.js";
 import {
   sameSessionViewState,
@@ -325,12 +327,41 @@ function errorMessage(cause: unknown): string {
     : "Prompt admission failed";
 }
 
+type PromptImages = PromptCommand["images"];
+
+/** No pictures is `undefined`: the service refuses a prompt with an empty list. */
+function joinImages(draft: PromptImages, returned: PromptImages): PromptImages {
+  const images = [...(draft ?? []), ...(returned ?? [])];
+  return images.length === 0 ? undefined : images;
+}
+
+/** The service never answered: the request failed on the way or nothing came back. */
+class UnansweredRecovery extends Error {}
+
+function serviceUnreachable(cause: unknown): boolean {
+  return (
+    cause instanceof UnansweredRecovery ||
+    (cause instanceof ShiitakeError &&
+      cause.boundary === "runtime" &&
+      cause.cause === "unavailable" &&
+      // Only a request that broke on the way holds the thrown original; an
+      // answer from the service never carries one.
+      cause.underlying !== undefined)
+  );
+}
+
+function admissionFailure(cause: unknown): string {
+  return serviceUnreachable(cause)
+    ? "The connection was lost"
+    : errorMessage(cause);
+}
+
 /** A lost withdrawal response must not block a later reconnect from retrying it. */
 function boundWithdrawal<T>(operation: Promise<T>): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const deadline = new Promise<never>((_resolve, reject) => {
     timer = setTimeout(() => {
-      reject(new Error("Request recovery timed out"));
+      reject(new UnansweredRecovery("Request recovery timed out"));
     }, 10_000);
   });
   return Promise.race([operation, deadline]).finally(() => {
@@ -465,6 +496,9 @@ function createConversationAtoms(
     if (pending.status === "admitting")
       recoveryReasons.set(pending.requestId, "Closed before confirmation");
   const recovering = new Set<string>();
+  // Set while a prompt waits to be sent again to a service nobody could reach.
+  let resend: AbortController | undefined;
+  let resendFailures = 0;
   const queryAtom = atomWithQuery(
     () => sessionQueryOptions(session),
     () => queryClient,
@@ -666,7 +700,9 @@ function createConversationAtoms(
     );
   });
   const draftAtom = atom(saved.draft);
-  const draftImagesAtom = atom<PromptCommand["images"]>(saved.images);
+  const draftImagesAtom = atom<PromptImages>(
+    joinImages(saved.images, undefined),
+  );
   const draftDeliveryAtom = atom<PromptDelivery | undefined>(saved.delivery);
   const recallReservationAtom = atom<RecalledPrompt | undefined>(saved.recall);
   const recallStateAtom = atom<QueuedRecallState>({ kind: "idle" });
@@ -1237,6 +1273,7 @@ function createConversationAtoms(
             return;
           const stopRequested = stopOnAdmission === admission.requestId;
           if (stopRequested) stopOnAdmission = undefined;
+          resendFailures = 0;
           if (accepted.status === "recorded") {
             set(rawAdmissionsAtom, (current) =>
               current.filter(
@@ -1289,7 +1326,7 @@ function createConversationAtoms(
             set(refuseSecretAtom, admission);
             return;
           }
-          recoveryReasons.set(admission.requestId, errorMessage(cause));
+          recoveryReasons.set(admission.requestId, admissionFailure(cause));
           set(recoverAdmissionsAtom);
         });
     },
@@ -1321,7 +1358,7 @@ function createConversationAtoms(
           ? admission.submittedDraft
           : `${currentDraft}\n\n${admission.submittedDraft}`;
       const restoredImages = admission.restoreDraft
-        ? [...(get(draftImagesAtom) ?? []), ...(admission.images ?? [])]
+        ? joinImages(get(draftImagesAtom), admission.images)
         : get(draftImagesAtom);
       try {
         set(persistAtom, {
@@ -1347,6 +1384,38 @@ function createConversationAtoms(
       interactions.toast(action === undefined ? toast : { ...toast, action });
     },
   );
+  /** Back to the head of the queue, to be sent again under the same request id. */
+  const requeueAdmissionAtom = atom(null, (get, set, id: string) => {
+    recoveryReasons.delete(id);
+    const requeued = get(rawAdmissionsAtom).map(
+      (candidate): SubmittedPromptAdmission =>
+        candidate.requestId === id && candidate.status === "admitting"
+          ? { ...candidate, status: "queued-local" }
+          : candidate,
+    );
+    set(rawAdmissionsAtom, requeued);
+    set(persistAtom);
+  });
+  /**
+   * Neither the send nor its withdrawal got through, though the feed has not
+   * noticed yet. The prompt keeps waiting and is sent again after a backoff,
+   * or as soon as the browser is back online.
+   */
+  const resendLaterAtom = atom(null, (_get, set, id: string) => {
+    if (resend === undefined) {
+      const waiting = new AbortController();
+      resend = waiting;
+      void waitToReopen(reopenDelayMs(resendFailures), waiting.signal).then(
+        (aborted) => {
+          if (aborted) return;
+          resend = undefined;
+          set(maintainRecoveryAtom);
+        },
+      );
+      resendFailures += 1;
+    }
+    set(requeueAdmissionAtom, id);
+  });
   const recoverAdmissionsAtom = atom(null, (get, set) => {
     if (!mounted) return;
     for (const admission of get(rawAdmissionsAtom)) {
@@ -1359,16 +1428,7 @@ function createConversationAtoms(
         continue;
       // Only a lost feed puts it back; a refusal from the owner is a failure.
       if (reason === "Disconnected") {
-        // Back to the head of the queue; it is sent again once the feed is live.
-        recoveryReasons.delete(admission.requestId);
-        const requeued = get(rawAdmissionsAtom).map(
-          (candidate): SubmittedPromptAdmission =>
-            candidate.requestId === admission.requestId
-              ? { ...candidate, status: "queued-local" }
-              : candidate,
-        );
-        set(rawAdmissionsAtom, requeued);
-        set(persistAtom);
+        set(requeueAdmissionAtom, admission.requestId);
         continue;
       }
       recovering.add(admission.requestId);
@@ -1415,7 +1475,7 @@ function createConversationAtoms(
           );
           // Commit restoration and removal of the pending record in ONE replacement.
           const restoredImages = admission.restoreDraft
-            ? [...(get(draftImagesAtom) ?? []), ...(admission.images ?? [])]
+            ? joinImages(get(draftImagesAtom), admission.images)
             : get(draftImagesAtom);
           set(persistAtom, {
             draft: restored,
@@ -1434,7 +1494,10 @@ function createConversationAtoms(
           });
         })
         .catch((cause: unknown) => {
-          if (mounted)
+          if (!mounted) return;
+          if (session.reopensOnLoss !== false && serviceUnreachable(cause))
+            set(resendLaterAtom, admission.requestId);
+          else
             interactions.toast({
               variant: "error",
               message: `Send outcome unconfirmed; draft saved: ${errorMessage(cause)}`,
@@ -1454,12 +1517,16 @@ function createConversationAtoms(
   const maintainRecoveryAtom = atom(null, (get, set) => {
     const observation = get(observationAtom).status;
     const admissions = get(rawAdmissionsAtom);
-    if (observation === "live") {
+    if (observation !== "live") {
+      // The feed noticed too: its own reopening decides when to send again.
+      resend?.abort();
+      resend = undefined;
+    } else {
       // Offline prompts leave one at a time, oldest first, so the owner
       // receives them in the order they were sent.
       const queued = admissions.find(({ status }) => status === "queued-local");
       const inFlight = admissions.some(({ status }) => status === "admitting");
-      if (queued !== undefined && !inFlight) {
+      if (queued !== undefined && !inFlight && resend === undefined) {
         const sending: SubmittedPromptAdmission = {
           ...queued,
           status: "admitting",
@@ -1515,6 +1582,8 @@ function createConversationAtoms(
       recallOwner = undefined;
       for (const timer of timers.values()) clearTimeout(timer);
       timers.clear();
+      resend?.abort();
+      resend = undefined;
     };
   });
   const sendAtom = atom(

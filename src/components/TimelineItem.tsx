@@ -136,7 +136,7 @@ export const TimelineItem = memo(function TimelineItem({
               <PendingMessageStatus pending={pending} offline={offline} />
               <button
                 aria-expanded={open}
-                className="text-dim flex w-full min-w-0 items-center gap-sm text-left"
+                className="text-dim flex w-full min-w-0 items-center gap-sm text-left pointer-coarse:min-h-(--caps-touch-target)"
                 onClick={() => {
                   onToggleTool(item.id, false);
                 }}

@@ -10,8 +10,9 @@ import {
   useStatus,
   useTimeline,
 } from "../src/headless.js";
+import type { ParakeetToast } from "../src/headless.js";
 import type { ParakeetSession } from "../src/session.js";
-import type { SessionFrame } from "@fungi.computer/session-wire";
+import { ShiitakeError, type SessionFrame } from "@fungi.computer/session-wire";
 import {
   accepted,
   commandHandler,
@@ -260,7 +261,7 @@ it("reopens a dropped watch by itself and sends the queued prompt exactly once",
     client.clear();
     localStorage.clear();
   }
-}, 15_000);
+});
 
 /** A Session whose every watch can be dropped by the test, and whose prompts can be held. */
 function droppable(address: string) {
@@ -331,7 +332,10 @@ function droppable(address: string) {
   };
 }
 
-function mountProbe(session: ParakeetSession) {
+function mountProbe(
+  session: ParakeetSession,
+  onToast?: (toast: ParakeetToast) => void,
+) {
   let composer: ReturnType<typeof useComposer> | undefined;
   let status: ReturnType<typeof useStatus> | undefined;
   const probe = {
@@ -355,7 +359,7 @@ function mountProbe(session: ParakeetSession) {
       act(async () => {
         root.render(
           <QueryClientProvider client={client}>
-            <ParakeetProvider session={session}>
+            <ParakeetProvider session={session} onToast={onToast}>
               <Probe />
             </ParakeetProvider>
           </QueryClientProvider>,
@@ -442,7 +446,7 @@ it("keeps the owner's order when the watch drops while the first queued prompt i
   } finally {
     view.close();
   }
-}, 30_000);
+});
 
 it("queues a message typed after the feed returns behind the older queued ones", async () => {
   const fake = droppable("test://live-send-behind-queue");
@@ -485,7 +489,7 @@ it("queues a message typed after the feed returns behind the older queued ones",
   } finally {
     view.close();
   }
-}, 30_000);
+});
 
 it("reopens at once when the browser comes back online, instead of waiting out the backoff", async () => {
   const fake = droppable("test://online-wakes-backoff");
@@ -546,4 +550,131 @@ it("starts the backoff over after each successful reopen", async () => {
   } finally {
     view.close();
   }
-}, 20_000);
+});
+
+/** What the browser client reports when a request never reaches the service. */
+function lostRequest(what: string) {
+  const cause = new TypeError("Failed to fetch");
+  return new ShiitakeError(
+    "runtime",
+    "unavailable",
+    `${what} request failed: ${cause.message}`,
+    undefined,
+    cause,
+  );
+}
+
+it("keeps a prompt sent while the network is down and sends it once when the browser is back online", async () => {
+  const fake = droppable("test://network-down-live-feed");
+  const attempts: string[] = [];
+  let online = false;
+  const toasts: ParakeetToast[] = [];
+  const view = mountProbe(
+    {
+      ...fake.session,
+      command: commandHandler((input) => {
+        attempts.push(input.requestId);
+        return online
+          ? Promise.resolve(accepted("network-command"))
+          : Promise.reject(lostRequest("Prompt admission"));
+      }),
+      withdraw: () =>
+        online
+          ? Promise.resolve({ status: "unknown" })
+          : Promise.reject(lostRequest("Request withdrawal")),
+    },
+    (toast) => toasts.push(toast),
+  );
+  try {
+    await view.render();
+    await vi.waitFor(() => {
+      expect(view.probe.status?.observation.status).toBe("live");
+    });
+    await view.send("Sent in a tunnel");
+    await vi.waitFor(() => {
+      expect(view.probe.status?.status).toBe("queued");
+    });
+    // It waits in the thread: no toast, nothing handed back to the draft.
+    expect(toasts).toEqual([]);
+    expect(view.probe.composer?.draft).toBe("");
+    // The feed never noticed, and nobody hammers a service that is not there.
+    expect(view.probe.status?.observation.status).toBe("live");
+    expect(attempts).toHaveLength(1);
+    online = true;
+    await act(async () => {
+      globalThis.dispatchEvent(new Event("online"));
+      await Promise.resolve();
+    });
+    await vi.waitFor(
+      () => {
+        expect(attempts).toHaveLength(2);
+      },
+      { timeout: 600 },
+    );
+    expect(new Set(attempts).size).toBe(1);
+    expect(toasts).toEqual([]);
+  } finally {
+    view.close();
+  }
+});
+
+it("hands the text back in plain words when only the send itself was lost", async () => {
+  const fake = droppable("test://one-lost-request");
+  const toasts: ParakeetToast[] = [];
+  const view = mountProbe(
+    {
+      ...fake.session,
+      command: commandHandler(() =>
+        Promise.reject(lostRequest("Prompt admission")),
+      ),
+    },
+    (toast) => toasts.push(toast),
+  );
+  try {
+    await view.render();
+    await vi.waitFor(() => {
+      expect(view.probe.status?.observation.status).toBe("live");
+    });
+    await view.send("Too heavy to arrive");
+    await vi.waitFor(() => {
+      expect(view.probe.composer?.draft).toBe("Too heavy to arrive");
+    });
+    expect(toasts).toEqual([
+      { variant: "error", message: "Not sent: The connection was lost" },
+    ]);
+  } finally {
+    view.close();
+  }
+});
+
+it("sends the next message after one was handed back, without an empty picture list", async () => {
+  const fake = droppable("test://send-after-handed-back");
+  const sent: { text: string; hasImages: boolean }[] = [];
+  const view = mountProbe({
+    ...fake.session,
+    command: commandHandler((input) => {
+      sent.push({ text: input.text, hasImages: "images" in input });
+      return sent.length === 1
+        ? Promise.reject(lostRequest("Prompt admission"))
+        : Promise.resolve(accepted("second-command"));
+    }),
+  });
+  try {
+    await view.render();
+    await vi.waitFor(() => {
+      expect(view.probe.status?.observation.status).toBe("live");
+    });
+    await view.send("First");
+    await vi.waitFor(() => {
+      expect(view.probe.composer?.draft).toBe("First");
+    });
+    await view.send("First, again");
+    // The service refuses `images: []`, so every later message would fail.
+    expect(sent).toEqual([
+      { text: "First", hasImages: false },
+      { text: "First, again", hasImages: false },
+    ]);
+  } finally {
+    view.close();
+  }
+});

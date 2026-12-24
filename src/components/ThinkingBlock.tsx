@@ -14,7 +14,7 @@ export const ThinkingBlock = memo(function ThinkingBlock({
     <div>
       <button
         aria-expanded={expanded}
-        className="flex h-8 w-full items-center gap-2 px-3 text-left text-[10px] uppercase tracking-wider transition-colors"
+        className="flex h-8 pointer-coarse:h-(--caps-touch-target) w-full items-center gap-2 px-3 text-left text-[10px] uppercase tracking-wider transition-colors"
         onClick={() => {
           setExpanded((previous) => !previous);
         }}

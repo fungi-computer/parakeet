@@ -2729,7 +2729,7 @@ it.each([false, true])(
       container.querySelector<HTMLButtonElement>("button")?.click();
     });
     expect(input.value).toBe("Retry this draft");
-    expect(composer?.images).toEqual(withImages ? images : []);
+    expect(composer?.images).toEqual(withImages ? images : undefined);
     await settle(() => {
       container.querySelectorAll<HTMLButtonElement>("button").item(1).click();
     });

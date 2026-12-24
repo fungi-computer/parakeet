@@ -1,5 +1,27 @@
 # @fungi.computer/parakeet
 
+## 0.26.2
+
+### Patch Changes
+
+- Changes since 0.26.1:
+
+  - fix(parakeet): give chat rows a full touch target
+  - fix(parakeet): reach a full touch width on the settings key too
+  - fix(parakeet): give composer keys a full touch width
+  - fix(parakeet): let the next message through after one was handed back
+  - fix(parakeet): keep a message sent while the network is down
+
+- Updated dependencies
+  - @fungi.computer/caps@0.27.8
+  - @fungi.computer/shiitake@0.28.2
+  - @fungi.computer/agar@0.49.5
+  - @fungi.computer/approvals@0.6.13
+  - @fungi.computer/bird-dog@0.3.28
+  - @fungi.computer/puffball@0.26.15
+  - @fungi.computer/knapsack@0.6.5
+  - @fungi.computer/session-wire@0.0.84
+
 ## 0.26.1
 
 ### Patch Changes
