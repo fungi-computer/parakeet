@@ -110,6 +110,11 @@ export type ParakeetProps = Readonly<{
   clients?: readonly ClientEntryV1[] | undefined;
   /** Optional Caps action style for a host-specific quieter composer. */
   composerActionVariant?: "primary" | "outline" | undefined;
+  /**
+   * Offer Retry on a run that stopped. A host turns it off where what the
+   * person sends is their own reply, because Retry sends the prompt again.
+   */
+  retryRuns?: boolean | undefined;
   /** Optional caller-owned actions for a completed tool result. */
   renderToolActions?: ((item: ToolItem) => ReactNode) | undefined;
   /** Optional host claim: true hides this item's image parts from the tool body because the host shows them. */
@@ -144,6 +149,11 @@ export type ParakeetViewProps = Readonly<{
   visitor?: ParakeetVisitor | undefined;
   /** Optional Caps action style for a host-specific quieter composer. */
   composerActionVariant?: "primary" | "outline" | undefined;
+  /**
+   * Offer Retry on a run that stopped. A host turns it off where what the
+   * person sends is their own reply, because Retry sends the prompt again.
+   */
+  retryRuns?: boolean | undefined;
   /**
    * What the empty composer says, such as "Message Moss…". Absent, the composer
    * says "Message agent…"; a visitor conversation always names its Agent.
@@ -185,6 +195,7 @@ export function ParakeetView({
   disambiguateAuthors,
   visitor,
   composerActionVariant,
+  retryRuns,
   placeholder,
   empty,
   hostFacts,
@@ -288,6 +299,7 @@ export function ParakeetView({
               onOpen={onOpen}
               focusAfterJump={textareaRef}
               empty={empty}
+              retryRuns={retryRuns}
               renderToolActions={renderToolActions}
               claimsToolMedia={claimsToolMedia}
               renderAssistantAttachment={renderAssistantAttachment}
@@ -435,6 +447,7 @@ function ConversationTimeline({
   onOpen,
   focusAfterJump,
   empty,
+  retryRuns = true,
   renderToolActions,
   claimsToolMedia,
   renderAssistantAttachment,
@@ -442,6 +455,7 @@ function ConversationTimeline({
 }: Pick<
   ParakeetViewProps,
   | "empty"
+  | "retryRuns"
   | "renderToolActions"
   | "claimsToolMedia"
   | "renderAssistantAttachment"
@@ -491,6 +505,11 @@ function ConversationTimeline({
         humans.add(item.author.id);
     return humans.size <= 1;
   }, [hideSoleAuthor, timelineController.settled, timelineController.tail]);
+  const lastRunItem = useMemo(
+    () =>
+      timelineController.settled.filter((item) => !isRunFreeLine(item)).at(-1),
+    [timelineController.settled],
+  );
   const contributions = useClientContributions();
   const placed = placeClientTimeline(
     contributions,
@@ -951,7 +970,7 @@ function ConversationTimeline({
                       onDismissFailed={dismissFailed}
                       onRetry={
                         virtualItem.index === count - 1 &&
-                        (composer.failure === "failed" ||
+                        ((composer.failure === "failed" && retryRuns) ||
                           composer.failure === "admission")
                           ? composer.retry
                           : undefined
@@ -973,8 +992,8 @@ function ConversationTimeline({
                             ? sessionStatus.viewState.cause
                             : undefined
                         }
-                        lastItem={item}
-                        onRetry={composer.retry}
+                        lastItem={lastRunItem ?? item}
+                        onRetry={retryRuns ? composer.retry : undefined}
                       />
                     ) : null}
                     {placed.after.get(item.id)?.map(({ entryId, cell }) => (
@@ -1079,6 +1098,18 @@ const stoppedMessages = {
   cancelled: "The run was cancelled. Send a new prompt when you’re ready.",
 } as const;
 
+type TimelineRow = ReturnType<typeof useTimeline>["settled"][number];
+
+/** Whether a person said this in the conversation without starting a run. */
+function isRunFreeLine(item: TimelineRow): boolean {
+  if (item.kind === "assistant_message") return item.commandId === undefined;
+  return (
+    item.kind === "user_message" &&
+    item.status === "confirmed" &&
+    item.commandId === item.id
+  );
+}
+
 /**
  * A run that ended with no failed row of its own to show it, said once, in the
  * thread where it stopped. A failed row or prompt already carries its own line.
@@ -1092,8 +1123,9 @@ function RunStopped({
   failure: ReturnType<typeof useComposer>["failure"];
   /** The Session's own diagnostic for the stop, when it names one. */
   cause: string | undefined;
-  lastItem: ReturnType<typeof useTimeline>["settled"][number];
-  onRetry: () => void;
+  /** The last item that belongs to a run; a person's line after it says nothing about the run. */
+  lastItem: TimelineRow;
+  onRetry: (() => void) | undefined;
 }>) {
   if (failure === undefined || failure === "admission") return null;
   if (
@@ -1131,7 +1163,7 @@ function RunStopped({
         size="xs"
         message={message}
         role="alert"
-        {...(failure === "cancelled"
+        {...(failure === "cancelled" || onRetry === undefined
           ? {}
           : { onRetry, retryAriaLabel: "Retry prompt" })}
       />
@@ -1297,6 +1329,7 @@ export function Parakeet({
   visitor,
   markdownPolicy = "session",
   composerActionVariant,
+  retryRuns,
   empty,
   hostFacts,
   session,
@@ -1324,6 +1357,7 @@ export function Parakeet({
           disambiguateAuthors={disambiguateAuthors}
           visitor={visitor}
           composerActionVariant={composerActionVariant}
+          retryRuns={retryRuns}
           empty={empty}
           hostFacts={hostFacts}
           renderToolActions={renderToolActions}

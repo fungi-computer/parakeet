@@ -598,6 +598,7 @@ type ParakeetProps = Readonly<{
   session: ParakeetSession;
   clients?: readonly ClientEntryV1[];
   composerActionVariant?: "primary" | "outline";
+  retryRuns?: boolean;
   renderToolActions?: (item) => ReactNode;
   claimsToolMedia?: (item) => boolean;
   renderAssistantAttachment?: (text) => ReactNode;
@@ -624,6 +625,7 @@ type ParakeetViewProps = Readonly<{
   disambiguateAuthors?: boolean;
   visitor?: ParakeetVisitor;
   composerActionVariant?: "primary" | "outline";
+  retryRuns?: boolean;
   placeholder?: string;
   renderToolActions?: (item) => ReactNode;
   claimsToolMedia?: (item) => boolean;

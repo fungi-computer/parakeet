@@ -177,7 +177,7 @@ export function sameRunningWork(
 const occupancyLabels = {
   thinking: "thinking",
   streaming: "streaming",
-  running_tool: "running a tool",
+  running_tool: "executing",
   waiting_on_you: "waiting on you",
   cancelling: "cancelling",
 } as const satisfies Record<AgentRunningWork["phase"], string>;
@@ -189,12 +189,12 @@ export function sessionStateLabel(
 ):
   | "thinking"
   | "streaming"
-  | "running a tool"
+  | "executing"
   | "idle"
   | "waiting on you"
   | "cancelling"
   | "failed"
-  | "status not known" {
+  | "unknown" {
   switch (state.kind) {
     case "queued":
       return state.runningWork === null
@@ -209,11 +209,11 @@ export function sessionStateLabel(
     case "responding":
       return "streaming";
     case "running_tool":
-      return "running a tool";
+      return "executing";
     case "error":
       return "failed";
     case "unknown":
-      return "status not known";
+      return "unknown";
     case "idle":
     case "waiting_for_you":
       // A completed turn is idle; an actual attention/approval request is

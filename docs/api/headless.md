@@ -481,6 +481,21 @@ Everything a renderer needs to draw and drive slash commands.
 
 ---
 
+### UnsentPrompt
+
+```ts
+type UnsentPrompt = Readonly<{
+  requestId: string;
+  text: string;
+  delivery: PromptDelivery;
+  images: number;
+}>;
+```
+
+A message the person sent that no Agent has confirmed yet.
+
+---
+
 ### ParakeetSessionViewState
 
 ```ts
@@ -1108,6 +1123,19 @@ The TUI and Grove render the same secret-free host projection.
 
 ---
 
+### SessionModelFailure
+
+```ts
+type SessionModelFailure = Readonly<{
+  providerId: string;
+  message: string;
+}>;
+```
+
+A provider whose model list did not load, with the reason to show.
+
+---
+
 ### SessionModelCommandOptions
 
 ```ts
@@ -1116,7 +1144,11 @@ type SessionModelCommandOptions = Readonly<{
   sourceId: string;
   namespace: string;
   models: readonly SessionModelChoice[];
-  refreshModels: (signal) => Promise<readonly SessionModelChoice[]>;
+  failures?: readonly SessionModelFailure[];
+  refreshModels: (
+    signal,
+    providerId?,
+  ) => Promise<readonly SessionModelChoice[]>;
   effectiveModel: (signal) => Promise<ModelPreference | null>;
   onModelChanged?: () => void;
   availability?: () => WhistleAvailability;
@@ -1166,6 +1198,20 @@ Where one `/reload` contribution comes from and what it can report.
 
 ---
 
+### SubscribedProvider
+
+```ts
+type SubscribedProvider = Readonly<{
+  providerId: string;
+  name: string;
+  usageUrl?: string;
+}>;
+```
+
+A provider this person pays by subscription, so its turns have no price.
+
+---
+
 ### ParakeetSessionCommandOptions
 
 ```ts
@@ -1177,6 +1223,7 @@ type ParakeetSessionCommandOptions = Readonly<{
   onForked?: (sessionId) => void | Promise<void>;
   forkAvailable: boolean;
   onTitled?: (title) => void | Promise<void>;
+  subscriptions?: (signal) => Promise<readonly SubscribedProvider[]>;
 }>;
 ```
 
@@ -1822,6 +1869,43 @@ its state and forward keys.
 #### Returns
 
 [`SlashCommandController`](#slashcommandcontroller)
+
+---
+
+### useUnsentPrompts()
+
+```ts
+function useUnsentPrompts(): readonly Readonly<{
+  requestId: string;
+  text: string;
+  delivery: PromptDelivery;
+  images: number;
+}>[];
+```
+
+Messages the person sent that no Agent has confirmed yet, oldest first.
+
+#### Returns
+
+readonly `Readonly`\<\{ `requestId`: `string`; `text`: `string`; `delivery`:
+`PromptDelivery`; `images`: `number`; \}\>[]
+
+---
+
+### useRestoreUnsentPrompts()
+
+```ts
+function useRestoreUnsentPrompts(): (prompts) => Promise<void>;
+```
+
+Give back messages a host kept through a reload. Text goes out by itself under
+its own request id; a message whose images are gone returns to the composer, and
+the person is told. Prompts already known here are ignored. Settles once every
+message is back in the queue or the composer.
+
+#### Returns
+
+(`prompts`) => `Promise`\<`void`\>
 
 ---
 
@@ -2691,14 +2775,14 @@ function sessionStateLabel(
   state,
   waitingOnYou?,
 ):
+  | "unknown"
   | "idle"
   | "thinking"
   | "failed"
   | "streaming"
   | "cancelling"
-  | "running a tool"
-  | "waiting on you"
-  | "status not known";
+  | "executing"
+  | "waiting on you";
 ```
 
 Activity only: queued messages belong in the transcript, never in this label.
@@ -2712,8 +2796,8 @@ Activity only: queued messages belong in the transcript, never in this label.
 
 #### Returns
 
-\| `"idle"` \| `"thinking"` \| `"failed"` \| `"streaming"` \| `"cancelling"` \|
-`"running a tool"` \| `"waiting on you"` \| `"status not known"`
+\| `"unknown"` \| `"idle"` \| `"thinking"` \| `"failed"` \| `"streaming"` \|
+`"cancelling"` \| `"executing"` \| `"waiting on you"`
 
 ---
 

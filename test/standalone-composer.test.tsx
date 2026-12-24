@@ -681,6 +681,107 @@ it("puts a live prompt held in flight back at the head of the queue when the wat
   expect(withdraw).not.toHaveBeenCalled();
 });
 
+it("resends a prompt whose request failed with the dropped watch instead of calling it failed", async () => {
+  vi.useFakeTimers();
+  const changes = frameQueue();
+  const commands: PromptCommand[] = [];
+  let lose!: (cause: Error) => void;
+  const lost = new Promise<Accepted>((_resolve, reject) => {
+    lose = reject;
+  });
+  const held = new Promise<Accepted>(() => undefined);
+  const withdraw = vi.fn<ParakeetSession["withdraw"]>(() =>
+    Promise.resolve({ status: "unknown" }),
+  );
+  const open = vi
+    .fn<ParakeetSession["watch"]>()
+    .mockImplementationOnce(() => watch(changes))
+    .mockImplementation(() => watch(frameQueue()));
+  const session: ParakeetSession = {
+    address: "test://watch-loss-rejected-requeue",
+    latestPending: () => Promise.resolve(null),
+    withdraw,
+    command: commandHandler((input) => {
+      commands.push(input);
+      return commands.length === 1 ? lost : held;
+    }),
+    extension: noExtension,
+    read: () => Promise.resolve(sessionSnapshot()),
+    watch: open,
+  };
+  let current: ComposerController | undefined;
+  const composer = () => {
+    if (current === undefined) throw new Error("Missing composer");
+    return current;
+  };
+  const view = mount(
+    session,
+    new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+    undefined,
+    undefined,
+    {
+      onComposer: (value) => {
+        current = value;
+      },
+    },
+  );
+  const tick = (ms = 0) =>
+    act(async () => {
+      await vi.advanceTimersByTimeAsync(ms);
+    });
+  await tick();
+  await untilLive(view.container);
+  const input = view.container.querySelector("input");
+  const send = view.container.querySelector("button");
+  if (!input || !send) throw new Error("Composer unavailable");
+  const original = "  Exact held text\nwith whitespace  ";
+  act(() => {
+    composer().setDraft(original);
+  });
+  act(() => {
+    send.click();
+  });
+  act(() => {
+    change(input, "Newer draft");
+  });
+  await tick();
+  const submitted = commands[0];
+  if (submitted === undefined) throw new Error("Missing held command");
+  expect(submitted.text).toBe(original);
+  act(() => {
+    changes.fail(new Error("Watch failed while reply is held"));
+  });
+  await tick();
+  await tick();
+  expect(
+    view.container.firstElementChild?.getAttribute("data-observation"),
+  ).toBe("unavailable");
+  // The same lost connection ends the request a moment later.
+  await act(async () => {
+    lose(new Error("Failed to fetch"));
+    await Promise.resolve();
+  });
+  expect(withdraw).not.toHaveBeenCalled();
+  expect(input.value).toBe("Newer draft");
+  expect(view.container.querySelector('[data-state="failed"]')).toBeNull();
+  const journal = draftJournal(session.address, localStorage).read();
+  expect(journal.pending).toHaveLength(1);
+  expect(journal.pending[0]).toMatchObject({
+    requestId: submitted.requestId,
+    content: original,
+    status: "queued-local",
+  });
+  // The feed returns by itself and the same prompt goes out again, once.
+  await tick(2_000);
+  await tick();
+  await tick();
+  expect(commands.map(({ requestId }) => requestId)).toEqual([
+    submitted.requestId,
+    submitted.requestId,
+  ]);
+  expect(withdraw).not.toHaveBeenCalled();
+});
+
 it("keeps an admitted send on reopen and preserves the newer durable draft", async () => {
   let requestId: string | undefined;
   const withdraw = vi.fn<ParakeetSession["withdraw"]>(() =>

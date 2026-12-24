@@ -624,6 +624,42 @@ describe("shared Parakeet Session commands", () => {
   });
 });
 
+function usageReply(
+  id: string,
+  tokens: number,
+  cost: number,
+  provider = "faux",
+): SessionMessage {
+  return {
+    id,
+    commandId: null,
+    sequence: id === "new" ? 2 : 1,
+    value: {
+      role: "assistant",
+      api: "faux",
+      provider,
+      model: "faux",
+      content: [{ type: "text", text: "Reply" }],
+      stopReason: "stop",
+      timestamp: 1,
+      usage: {
+        input: tokens,
+        output: 0,
+        cacheRead: 0,
+        cacheWrite: 0,
+        totalTokens: tokens,
+        cost: {
+          input: cost,
+          output: 0,
+          cacheRead: 0,
+          cacheWrite: 0,
+          total: cost,
+        },
+      },
+    },
+  };
+}
+
 describe("context and usage commands", () => {
   it("reports the real context window through the shared command", async () => {
     const runtime = createWhistle();
@@ -664,44 +700,12 @@ describe("context and usage commands", () => {
     const runtime = createWhistle();
     const notices: string[] = [];
     const detach = noticing(runtime, notices);
-    const reply = (
-      id: string,
-      tokens: number,
-      cost: number,
-    ): SessionMessage => ({
-      id,
-      commandId: null,
-      sequence: id === "new" ? 2 : 1,
-      value: {
-        role: "assistant",
-        api: "faux",
-        provider: "faux",
-        model: "faux",
-        content: [{ type: "text", text: "Reply" }],
-        stopReason: "stop",
-        timestamp: 1,
-        usage: {
-          input: tokens,
-          output: 0,
-          cacheRead: 0,
-          cacheWrite: 0,
-          totalTokens: tokens,
-          cost: {
-            input: cost,
-            output: 0,
-            cacheRead: 0,
-            cacheWrite: 0,
-            total: cost,
-          },
-        },
-      },
-    });
     const read = vi.fn(async (input?: { before?: string }) => ({
       ...(await session.read()),
       messages:
         input?.before === undefined
-          ? [reply("new", 25_300, 0.02)]
-          : [reply("old", 10_000, 0.01)],
+          ? [usageReply("new", 25_300, 0.02)]
+          : [usageReply("old", 10_000, 0.01)],
       hasMore: input?.before === undefined,
       oldestCursor: input?.before === undefined ? "older" : null,
     }));
@@ -731,6 +735,59 @@ describe("context and usage commands", () => {
       runtime.close();
     }
   });
+});
+
+it.each([
+  {
+    name: "a subscription chat has no price",
+    messages: [usageReply("new", 10_000, 14.2, "openai")],
+    expected:
+      "Usage: 10.0K this chat, covered by your OpenAI subscription. Fungi cannot see how much is left; check https://chatgpt.com/settings/usage.",
+  },
+  {
+    name: "a mixed chat prices only the rest",
+    messages: [
+      usageReply("old", 10_000, 14.2, "openai"),
+      usageReply("new", 5_000, 0.03, "fungi"),
+    ],
+    expected:
+      "Usage: 15.0K this chat, partly covered by your OpenAI subscription. The rest: $0.03. Fungi cannot see how much is left; check https://chatgpt.com/settings/usage.",
+  },
+])("usage: $name", async ({ messages, expected }) => {
+  const runtime = createWhistle();
+  const notices: string[] = [];
+  const detach = noticing(runtime, notices);
+  contributeSessionCommands(
+    runtime,
+    {
+      ...session,
+      read: async () => ({ ...(await session.read()), messages }),
+    },
+    {
+      sourceId: "subscription-usage",
+      namespace: "session",
+      sessionResumeAvailable: false,
+      forkAvailable: false,
+      subscriptions: () =>
+        Promise.resolve([
+          {
+            providerId: "openai",
+            name: "OpenAI",
+            usageUrl: "https://chatgpt.com/settings/usage",
+          },
+        ]),
+    },
+  );
+  try {
+    await runtime.execute(
+      { namespace: "session", id: "usage" },
+      { origin: "slash" },
+    );
+    expect(notices).toEqual([expected]);
+  } finally {
+    detach();
+    runtime.close();
+  }
 });
 
 it.each([

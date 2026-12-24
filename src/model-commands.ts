@@ -45,6 +45,14 @@ export type ModelPreferenceOwner = Readonly<{
   }>;
 }>;
 
+/** A provider whose model list did not load, with the reason to show. */
+export type SessionModelFailure = Readonly<{
+  /** Provider the list belongs to. */
+  providerId: string;
+  /** Plain sentence shown when that provider is chosen. */
+  message: string;
+}>;
+
 /** Contribution identity, catalog and optional local model-picker presentation. */
 export type SessionModelCommandOptions = Readonly<{
   /** Local credential owner; hosted Agents offer only their admitted catalog. */
@@ -55,9 +63,15 @@ export type SessionModelCommandOptions = Readonly<{
   namespace: string;
   /** Catalog used to describe and validate explicit selections. */
   models: readonly SessionModelChoice[];
-  /** Read the live catalog after interactive provider sign-in. */
+  /** Providers whose models are missing from `models` because loading failed. */
+  failures?: readonly SessionModelFailure[];
+  /**
+   * Read the live catalog, after a provider sign-in or for a provider that has
+   * no models yet. Reject with its reason when that provider's list failed.
+   */
   refreshModels: (
     signal: AbortSignal,
+    providerId?: string,
   ) => Promise<readonly SessionModelChoice[]>;
   /** Resolve the active selection through the host runtime, including inheritance. */
   effectiveModel: (signal: AbortSignal) => Promise<ModelPreference | null>;
@@ -166,6 +180,7 @@ async function chooseProviderModels(
   account: ModelAccountContext | undefined,
   refreshModels: SessionModelCommandOptions["refreshModels"],
   currentProviderId: string | undefined,
+  failures: readonly SessionModelFailure[],
 ) {
   if (account === undefined) {
     const providers = [
@@ -186,7 +201,7 @@ async function chooseProviderModels(
     });
     if (providerId === defaultChoice) return null;
     const offered = (
-      await interaction.run(() => refreshModels(interaction.signal))
+      await interaction.run(() => refreshModels(interaction.signal, providerId))
     ).filter((model) => model.providerId === providerId);
     if (offered.length === 0)
       throw new WhistleActionError(
@@ -206,20 +221,18 @@ async function chooseProviderModels(
   const providers: LoginProvider[] = registry.filter(
     (provider) => provider.id === "fungi",
   );
-  // A refused sign-in stays selectable even when its catalog could not load.
+  // Every signed-in provider is selectable while its models still load, and a
+  // refused sign-in even when they cannot.
   for (const credential of access) {
-    if (
-      credential.reauthenticate !== true ||
-      providers.some((one) => one.id === credential.providerId)
-    )
-      continue;
-    providers.push(
-      registry.find((one) => one.id === credential.providerId) ?? {
+    if (providers.some((one) => one.id === credential.providerId)) continue;
+    const provider = registry.find((one) => one.id === credential.providerId);
+    if (provider !== undefined) providers.push(provider);
+    else if (credential.reauthenticate === true)
+      providers.push({
         id: credential.providerId,
         name: credential.providerName,
         methods: [],
-      },
-    );
+      });
   }
   for (const model of new Map(
     models.map((model) => [model.providerId, model]),
@@ -257,10 +270,18 @@ async function chooseProviderModels(
     collapsedGroup: "More providers",
     options: [
       { value: defaultChoice, label: "Use agent model" },
-      ...providerChoices(providers, access, owner.popularProviderIds).slice(
-        0,
-        maximumModelOptions,
-      ),
+      ...providerChoices(providers, access, owner.popularProviderIds)
+        .slice(0, maximumModelOptions)
+        .map((choice) =>
+          failures.some((one) => one.providerId === choice.value)
+            ? {
+                ...choice,
+                description: [choice.description, "Models did not load"]
+                  .filter((part) => part !== undefined)
+                  .join(" · "),
+              }
+            : choice,
+        ),
     ],
   });
   if (providerId === defaultChoice) return null;
@@ -274,7 +295,8 @@ async function chooseProviderModels(
   const credential = access.find(
     (candidate) => candidate.providerId === providerId,
   );
-  if (credential === undefined || credential.reauthenticate === true) {
+  const signIn = credential === undefined || credential.reauthenticate === true;
+  if (signIn)
     await signInProvider(
       owner,
       provider,
@@ -283,8 +305,11 @@ async function chooseProviderModels(
         ? { method: "subscription" }
         : undefined,
     );
-    catalog = await interaction.run(() => refreshModels(interaction.signal));
-  }
+  // A provider signed in after this chat opened has no models in its first list.
+  if (signIn || !catalog.some((model) => model.providerId === providerId))
+    catalog = await interaction.run(() =>
+      refreshModels(interaction.signal, providerId),
+    );
   const selectedModels = catalog.filter(
     (model) => model.providerId === providerId,
   );
@@ -366,6 +391,7 @@ export function sessionModelCommandDefinitions(
             options.account,
             options.refreshModels,
             saved?.providerId,
+            options.failures ?? [],
           );
           if (providerModels === null) {
             await interaction.run(() => save(null));

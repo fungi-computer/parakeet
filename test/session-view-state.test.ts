@@ -60,7 +60,7 @@ it("never says that an unknown state is at rest or running", () => {
   const view = sessionViewState(facts(activity, [terminal("completed", 1)]));
   expect(view).toEqual({ kind: "unknown" });
   expect(sessionActivityStatus(view)).toBe("unknown");
-  expect(sessionStateLabel(view, true)).toBe("status not known");
+  expect(sessionStateLabel(view, true)).toBe("unknown");
 });
 
 it("labels activity without turning executor identity into a queued-behind label", () => {
@@ -68,7 +68,7 @@ it("labels activity without turning executor identity into a queued-behind label
   expect(sessionStateLabel({ kind: "cancelling" })).toBe("cancelling");
   expect(sessionStateLabel({ kind: "responding" })).toBe("streaming");
   expect(sessionStateLabel({ kind: "running_tool", tool: "execute" })).toBe(
-    "running a tool",
+    "executing",
   );
   expect(sessionStateLabel({ kind: "idle" })).toBe("idle");
   expect(sessionStateLabel({ kind: "waiting_for_you" })).toBe("idle");
@@ -124,7 +124,7 @@ const table: readonly (readonly [
     { kind: "responding" },
   ],
   [
-    "running a tool",
+    "executing",
     facts(runningFacts({ activeTool: "execute" }), [], progress("Hello")),
     { kind: "running_tool", tool: "execute" },
   ],

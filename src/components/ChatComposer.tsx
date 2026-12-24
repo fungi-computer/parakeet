@@ -26,6 +26,8 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type ClipboardEvent,
+  type DragEvent,
   type KeyboardEvent,
   type ReactNode,
   type RefObject,
@@ -395,7 +397,7 @@ export function sessionReadout(
     case "responding":
       return "writing";
     case "running_tool":
-      return `running ${view.tool}`;
+      return "executing";
     case "retrying":
       return `retrying ${String(view.attempt)}/${String(view.maxAttempts)}`;
     case "error":
@@ -409,7 +411,7 @@ export function sessionReadout(
     case "thinking":
       return "thinking";
     case "unknown":
-      return "status not known";
+      return "unknown";
     case "idle":
       return "idle";
   }
@@ -594,6 +596,9 @@ function useComposerRow({
   };
 }
 
+/** The picture types the Agent reads. */
+const attachableImages = ["image/png", "image/jpeg", "image/gif", "image/webp"];
+
 /** Images riding with the draft, drawn as small tiles above the text. */
 function ComposerAttachments({
   images,
@@ -737,6 +742,31 @@ export const ChatComposer = memo(function ChatComposer({
       fitting.current = false;
     }
   };
+  // Pasted and dropped pictures take the Attach key's path, checks and limits.
+  // Anything else, such as text, keeps the browser's own behaviour.
+  const takeImages = (
+    event: ClipboardEvent | DragEvent,
+    transfer: DataTransfer,
+  ) => {
+    const picked = Array.from(transfer.files).filter(({ type }) =>
+      attachableImages.includes(type),
+    );
+    if (picked.length === 0) return;
+    event.preventDefault();
+    void prepareImages(picked);
+  };
+  const imageDrop = {
+    onPaste: (event: ClipboardEvent) => {
+      takeImages(event, event.clipboardData);
+    },
+    onDrop: (event: DragEvent) => {
+      takeImages(event, event.dataTransfer);
+    },
+    // A page must accept the drag, or the browser opens the file instead.
+    onDragOver: (event: DragEvent) => {
+      if (event.dataTransfer.types.includes("Files")) event.preventDefault();
+    },
+  };
   const recallBusy = queuedRecall?.recallState.kind === "recalling";
   // One key in one place: Send when idle, Stop while the Agent works.
   // Enter still queues a typed follow-up during a run.
@@ -796,7 +826,7 @@ export const ChatComposer = memo(function ChatComposer({
     onImagesChange === undefined ? null : (
       <>
         <input
-          accept="image/png,image/jpeg,image/gif,image/webp"
+          accept={attachableImages.join(",")}
           aria-label="Choose images to attach"
           hidden
           multiple
@@ -890,7 +920,7 @@ export const ChatComposer = memo(function ChatComposer({
           }
           input={
             <>
-              <div>
+              <div {...(onImagesChange === undefined ? {} : imageDrop)}>
                 <HostComposerTextarea
                   queuedRecall={queuedRecall}
                   placeholder={placeholder}

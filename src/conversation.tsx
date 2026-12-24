@@ -39,6 +39,7 @@ import {
   type QueryClient,
 } from "@tanstack/react-query";
 import { atom, createStore, type Atom, type Getter } from "jotai/vanilla";
+import { selectAtom } from "jotai/vanilla/utils";
 import {
   atomWithInfiniteQuery,
   atomWithMutation,
@@ -107,6 +108,17 @@ type SubmittedPromptAdmission = LocalPromptAdmission &
     submittedDraft: string;
     restoreDraft: boolean;
   }>;
+/** A message the person sent that no Agent has confirmed yet. */
+export type UnsentPrompt = Readonly<{
+  /** The Agent admits this id once, however often it is sent. */
+  requestId: string;
+  /** The message as typed. */
+  text: string;
+  /** Whether it steers the running turn or follows it. */
+  delivery: PromptDelivery;
+  /** How many images ride with it. */
+  images: number;
+}>;
 const connecting: ParakeetObservation = Object.freeze({ status: "connecting" });
 const live: ParakeetObservation = Object.freeze({ status: "live" });
 
@@ -456,6 +468,30 @@ function acquireDraftStorage(
   }
 }
 
+const pageJournals = new WeakMap<QueryClient, ParakeetDraftStorage>();
+
+/**
+ * Where a page without browser storage keeps its journals: in memory, for as
+ * long as the page lives. A conversation left with a message still waiting to
+ * go out, or with images attached, finds both again when it is shown next.
+ */
+function pageJournal(queryClient: QueryClient): ParakeetDraftStorage {
+  const known = pageJournals.get(queryClient);
+  if (known !== undefined) return known;
+  const journals = new Map<string, string>();
+  const storage: ParakeetDraftStorage = {
+    getItem: (key) => journals.get(key) ?? null,
+    setItem: (key, value) => {
+      journals.set(key, value);
+    },
+    removeItem: (key) => {
+      journals.delete(key);
+    },
+  };
+  pageJournals.set(queryClient, storage);
+  return storage;
+}
+
 function createConversationAtoms(
   session: ParakeetSession,
   queryClient: QueryClient,
@@ -486,9 +522,18 @@ function createConversationAtoms(
   };
   const journal = draftJournal(
     draftScope,
-    draftStorage.status === "available" ? draftStorage.storage : undefined,
+    draftStorage.status === "available"
+      ? draftStorage.storage
+      : pageJournal(queryClient),
   );
   const saved = journal.read();
+  // In the same page the first request may still be on its way. Its id admits
+  // one prompt, so the message goes out again instead of being withdrawn.
+  if (draftStorage.status === "unavailable")
+    saved.pending = saved.pending.map((pending) => ({
+      ...pending,
+      status: "queued-local",
+    }));
   let mounted = false;
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
   const recoveryReasons = new Map<string, string>();
@@ -726,9 +771,8 @@ function createConversationAtoms(
         admissions?: readonly SubmittedPromptAdmission[];
       }>,
     ) => {
-      // Unavailable storage is session-only, not a pretend durable journal.
-      // A supplied adapter's write failures still refuse durable operations.
-      if (draftStorage.status === "unavailable") return;
+      // A supplied adapter's write failures refuse durable operations. The
+      // page's own memory never fails, and is never reported as durable.
       journal.write({
         draft: state?.draft ?? get(draftAtom),
         images:
@@ -1326,6 +1370,15 @@ function createConversationAtoms(
             set(refuseSecretAtom, admission);
             return;
           }
+          // Back in the queue after the feed dropped: this late failure is the
+          // same lost connection, and the message goes out again by itself.
+          if (
+            !get(rawAdmissionsAtom).some(
+              ({ requestId, status }) =>
+                requestId === admission.requestId && status === "admitting",
+            )
+          )
+            return;
           recoveryReasons.set(admission.requestId, admissionFailure(cause));
           set(recoverAdmissionsAtom);
         });
@@ -1586,6 +1639,78 @@ function createConversationAtoms(
       resend = undefined;
     };
   });
+  const unsentPromptsAtom = selectAtom(
+    rawAdmissionsAtom,
+    (admissions): readonly UnsentPrompt[] =>
+      admissions.flatMap(({ status, requestId, content, delivery, images }) =>
+        status === "queued-local" || status === "admitting"
+          ? [
+              {
+                requestId,
+                text: content,
+                delivery,
+                images: images?.length ?? 0,
+              },
+            ]
+          : [],
+      ),
+    (left, right) =>
+      left.length === right.length &&
+      left.every(
+        ({ requestId }, index) => requestId === right[index]?.requestId,
+      ),
+  );
+  const restoreUnsentAtom = atom(
+    null,
+    async (get, set, prompts: readonly UnsentPrompt[]): Promise<void> => {
+      const known = new Set(
+        get(rawAdmissionsAtom).map(({ requestId }) => requestId),
+      );
+      const missing = prompts.filter(({ requestId }) => !known.has(requestId));
+      const waiting = missing
+        .filter(({ images }) => images === 0)
+        .map(({ requestId, text, delivery }): SubmittedPromptAdmission => ({
+          requestId,
+          content: text,
+          submittedDraft: text,
+          delivery,
+          restoreDraft: true,
+          status: "queued-local",
+        }));
+      if (waiting.length > 0) {
+        set(rawAdmissionsAtom, (current) =>
+          [...waiting, ...current].slice(0, MAX_UNRESOLVED_LOCAL_ADMISSIONS),
+        );
+        set(persistAtom);
+      }
+      // The images are gone with the page. Ask what became of the request
+      // first, so a message that did arrive is not offered a second time.
+      for (const { requestId, text } of missing.filter(
+        ({ images }) => images > 0,
+      )) {
+        const status = await boundWithdrawal(session.withdraw(requestId)).then(
+          (resolution) => resolution.status,
+          (cause: unknown) => {
+            reportFailure("withdraw unsent prompt", cause);
+            return "unreachable" as const;
+          },
+        );
+        if (!mounted) return;
+        if (status === "accepted") continue;
+        set(
+          setDraftAtom,
+          [text, get(draftAtom)].filter((part) => part !== "").join("\n\n"),
+        );
+        interactions.toast({
+          variant: "error",
+          message:
+            status === "unreachable"
+              ? "The page closed while your message with images was going out, and the Agent cannot be reached to ask if it arrived. Its text is back in the box."
+              : "Not sent: the page closed before your message with images went out. Its text is back in the box; attach the images again.",
+        });
+      }
+    },
+  );
   const sendAtom = atom(
     null,
     (get, set, delivery: PromptDelivery = "steer", requestId?: string) => {
@@ -1925,6 +2050,8 @@ function createConversationAtoms(
     setDraftAtom,
     setImagesAtom,
     sendAtom,
+    unsentPromptsAtom,
+    restoreUnsentAtom,
     sendPromptAtom,
     snapshotAtom,
     statusAtom,
@@ -2172,6 +2299,23 @@ export function useTimeline(): TimelineController {
       pinVisibleHistory,
     ],
   );
+}
+
+/** Messages the person sent that no Agent has confirmed yet, oldest first. */
+export function useUnsentPrompts(): readonly UnsentPrompt[] {
+  return useStoreAtom(useConversationScope().atoms.unsentPromptsAtom);
+}
+
+/**
+ * Give back messages a host kept through a reload. Text goes out by itself
+ * under its own request id; a message whose images are gone returns to the
+ * composer, and the person is told. Prompts already known here are ignored.
+ * Settles once every message is back in the queue or the composer.
+ */
+export function useRestoreUnsentPrompts(): (
+  prompts: readonly UnsentPrompt[],
+) => Promise<void> {
+  return useStoreSetter(useConversationScope().atoms.restoreUnsentAtom);
 }
 
 /** Dismiss a failed prompt without subscribing the timeline to composer edits. */

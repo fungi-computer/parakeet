@@ -1,5 +1,8 @@
 import { WhistleActionError } from "@fungi.computer/whistle";
-import type { SessionContext } from "@fungi.computer/session-wire";
+import type {
+  SessionContext,
+  SessionMessage,
+} from "@fungi.computer/session-wire";
 import { formatTokenCount } from "./core/format-context.js";
 import { formatTokens } from "./core/format-tokens.js";
 import { formatMoney } from "@fungi.computer/caps/lib/format-money";
@@ -56,6 +59,16 @@ export type SessionCommandSession = Readonly<{
   command: ParakeetSessionCommand;
 }>;
 
+/** A provider this person pays by subscription, so its turns have no price. */
+export type SubscribedProvider = Readonly<{
+  /** Provider id on the messages it answered. */
+  providerId: string;
+  /** Name shown to the person. */
+  name: string;
+  /** Where the provider shows how much is left. */
+  usageUrl?: string | undefined;
+}>;
+
 /** Shared Session actions with optional human presentation callbacks. */
 export type ParakeetSessionCommandOptions = Readonly<{
   /** Host source that owns the contribution lease. */
@@ -72,6 +85,10 @@ export type ParakeetSessionCommandOptions = Readonly<{
   forkAvailable: boolean;
   /** Show a title the owner just saved; null means the derived title is back. */
   onTitled?: ((title: string | null) => void | Promise<void>) | undefined;
+  /** Providers signed in by subscription; `/usage` shows no dollars for them. */
+  subscriptions?:
+    | ((signal: AbortSignal) => Promise<readonly SubscribedProvider[]>)
+    | undefined;
 }>;
 
 /** The owner's bound for one user-set Session title, in code points. */
@@ -94,6 +111,24 @@ const compactArguments = z
 function tell(interaction: WhistleInteraction | undefined, message: string) {
   interaction?.notify({ type: "info", message });
   return message;
+}
+
+/** One sentence: tokens, then dollars only for turns nobody's subscription covers. */
+function usageSummary(
+  tokens: number,
+  cost: number,
+  covered: readonly SubscribedProvider[],
+) {
+  if (covered.length === 0)
+    return `Usage: ${formatTokens(tokens)} · ${formatMoney(cost)} this chat.`;
+  const names = covered.map(({ name }) => name).join(" and ");
+  const links = covered.flatMap(({ usageUrl }) => usageUrl ?? []);
+  return [
+    cost === 0
+      ? `Usage: ${formatTokens(tokens)} this chat, covered by your ${names} subscription.`
+      : `Usage: ${formatTokens(tokens)} this chat, partly covered by your ${names} subscription. The rest: ${formatMoney(cost)}.`,
+    `Fungi cannot see how much is left${links.length === 0 ? "" : `; check ${links.join(" or ")}`}.`,
+  ].join(" ");
 }
 
 /** Shared Session definitions; a pane includes its model command in this namespace. */
@@ -157,16 +192,30 @@ export function sessionCommandDefinitions(
           let snapshot = await session.read();
           let tokens = 0;
           let cost = 0;
+          const subscriptions =
+            (await options.subscriptions?.(
+              interaction?.signal ?? new AbortController().signal,
+            )) ?? [];
+          const covered = new Set<SubscribedProvider>();
+          const payer = ({ value }: SessionMessage) =>
+            value.role === "assistant"
+              ? subscriptions.find((one) => one.providerId === value.provider)
+              : undefined;
           const cursors = new Set<string>();
           for (let page = 0; page < 100; page += 1) {
             interaction?.signal.throwIfAborted();
-            const usage = buildDurableTimeline(snapshot.messages ?? []).usage;
-            tokens += usage?.tokens ?? 0;
-            cost += usage?.cost ?? 0;
+            const messages = snapshot.messages ?? [];
+            tokens += buildDurableTimeline(messages).usage?.tokens ?? 0;
+            const priced = messages.filter((message) => {
+              const subscription = payer(message);
+              if (subscription !== undefined) covered.add(subscription);
+              return subscription === undefined;
+            });
+            cost += buildDurableTimeline(priced).usage?.cost ?? 0;
             if (snapshot.hasMore !== true)
               return tell(
                 interaction,
-                `Usage: ${formatTokens(tokens)} · ${formatMoney(cost)} this chat.`,
+                usageSummary(tokens, cost, [...covered]),
               );
             const before = snapshot.oldestCursor;
             if (before === undefined || before === null || cursors.has(before))

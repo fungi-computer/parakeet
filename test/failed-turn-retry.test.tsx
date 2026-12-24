@@ -11,6 +11,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
 import { ParakeetProvider, useComposer, useTimeline } from "../src/headless.js";
+import { Parakeet } from "../src/parakeet.js";
 import { draftJournal } from "../src/core/draft-storage.js";
 import type { ParakeetSession } from "../src/session.js";
 import {
@@ -38,6 +39,7 @@ afterEach(async () => {
   roots.clear();
   clients.clear();
   document.body.replaceChildren();
+  vi.restoreAllMocks();
   localStorage.clear();
 });
 
@@ -366,3 +368,129 @@ for (const outcome of ["failed", "interrupted"] satisfies (
     }
   }
 }
+
+/** A failed prompt, then what people said without starting a run. */
+function answeredAfterFailure(options: Readonly<{ errorRow: boolean }>) {
+  const said = (
+    id: string,
+    sequence: number,
+    text: string,
+    commandId: string | null,
+  ): SessionMessage => ({
+    id,
+    requestId: `request-${id}`,
+    commandId,
+    sequence,
+    value: {
+      role: "user",
+      content: [{ type: "text", text }],
+      timestamp: sequence,
+    },
+  });
+  const failed: SessionMessage = {
+    id: "failed-answer",
+    requestId: "request-failed-answer",
+    commandId: "failed-command",
+    sequence: 2,
+    value: {
+      role: "assistant",
+      content: [],
+      api: "test",
+      provider: "test",
+      model: "test",
+      usage: {
+        input: 0,
+        output: 0,
+        cacheRead: 0,
+        cacheWrite: 0,
+        totalTokens: 0,
+        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+      },
+      stopReason: "error",
+      errorMessage: "Provider stopped",
+      timestamp: 2,
+    },
+  };
+  const question = said("question", 1, "Are you open?", "failed-command");
+  return sessionSnapshot({
+    messages: [
+      question,
+      ...(options.errorRow ? [failed] : []),
+      said("later", 4, "Hello?", null),
+    ],
+    terminals: [
+      { commandId: "failed-command", outcome: "failed", sequence: 3 },
+    ],
+  });
+}
+
+async function shown(
+  snapshot: SessionSnapshot,
+  props: Readonly<{ retryRuns?: boolean }> = {},
+) {
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(600);
+  vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(600);
+  const changes = new PassThrough({ objectMode: true });
+  const session: ParakeetSession = {
+    address: `test://stopped/${String(Math.random())}`,
+    command: commandHandler(commandResult),
+    extension: noExtension,
+    read: () => Promise.resolve(snapshot),
+    latestPending: () => Promise.resolve(null),
+    withdraw: () => Promise.resolve({ status: "unknown" }),
+    watch: () =>
+      Promise.resolve({
+        snapshot,
+        changes,
+        close: () => {
+          changes.end();
+          return Promise.resolve();
+        },
+      }),
+  };
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  clients.add(client);
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  roots.add(root);
+  act(() => {
+    root.render(
+      <QueryClientProvider client={client}>
+        <Parakeet session={session} {...props} />
+      </QueryClientProvider>,
+    );
+  });
+  await vi.waitFor(() => {
+    expect(container.textContent).toContain("Are you open?");
+  });
+  return {
+    text: container.textContent,
+    retries: [...container.querySelectorAll("button")].filter((button) =>
+      /retry/iu.test(
+        `${button.getAttribute("aria-label") ?? ""} ${button.textContent}`,
+      ),
+    ).length,
+  };
+}
+
+it("does not repeat a failed run under a message that started none", async () => {
+  const view = await shown(answeredAfterFailure({ errorRow: true }));
+  expect(view.text).toContain("Hello?");
+  expect(view.text).not.toContain("The run stopped");
+});
+
+it("still says that a run stopped when no row of its own does", async () => {
+  const view = await shown(answeredAfterFailure({ errorRow: false }));
+  expect(view.text).toContain("The run stopped");
+  expect(view.retries).toBe(1);
+});
+
+it("offers no Retry where a prompt is the person's own reply", async () => {
+  const stopped = answeredAfterFailure({ errorRow: false });
+  const view = await shown(stopped, { retryRuns: false });
+  expect(view.text).toContain("The run stopped");
+  expect(view.retries).toBe(0);
+});

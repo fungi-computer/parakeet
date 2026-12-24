@@ -31,6 +31,9 @@ export {
   useLastSessionReplyAt,
   useStatus,
   useTimeline,
+  useRestoreUnsentPrompts,
+  useUnsentPrompts,
+  type UnsentPrompt,
   type ComposerController,
   type ParakeetDraftCheckpoint,
   type ParakeetModel,
@@ -79,6 +82,7 @@ export {
   contributeModelCommands,
   sessionModelCommandDefinitions,
   type SessionModelChoice,
+  type SessionModelFailure,
   type SessionModelCommandOptions,
 } from "./model-commands.js";
 export {
@@ -90,6 +94,7 @@ export {
 } from "./reload-command.js";
 export {
   contributeSessionCommands,
+  type SubscribedProvider,
   sessionCommandDefinitions,
   type ParakeetSessionCommandOptions,
 } from "./session-commands.js";

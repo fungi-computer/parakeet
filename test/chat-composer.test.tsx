@@ -7,7 +7,10 @@ import { PromptImageError } from "../src/core/prompt-image-fit.js";
 
 import { createParakeetInteractions } from "../src/commands/interactions.js";
 import type { SlashCommandController } from "../src/commands/use-slash-commands.js";
-import { ChatComposer } from "../src/components/ChatComposer.js";
+import {
+  ChatComposer,
+  sessionReadout,
+} from "../src/components/ChatComposer.js";
 
 Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", {
   configurable: true,
@@ -251,6 +254,12 @@ it("turns the one Send key into Stop while a run works, without an Agent avatar"
 
   const idle = renderComposer();
   expect(idle.container.querySelector("canvas, img")).toBeNull();
+});
+
+it("announces a running tool in one word, without the tool's name", () => {
+  expect(sessionReadout("idle", { kind: "running_tool", tool: "read" })).toBe(
+    "executing",
+  );
 });
 
 it.each([
@@ -622,6 +631,28 @@ it.each([
   },
 );
 
+/** Slash controls whose only live part is the toast. */
+function toastingSlash(toast: () => boolean): SlashCommandController {
+  const store = createParakeetInteractions();
+  return {
+    completion: { kind: "none" },
+    open: false,
+    selected: 0,
+    hints: [],
+    interactions: store.snapshot(),
+    store: { ...store, toast },
+    awaiting: { items: [], position: 0, total: 0 },
+    move: () => false,
+    highlight: () => undefined,
+    complete: () => false,
+    dismiss: () => false,
+    submit: () => undefined,
+    choose: () => undefined,
+    available: () => false,
+    runCommand: () => undefined,
+  };
+}
+
 it.each([
   {
     mimeType: "image/jpeg",
@@ -653,24 +684,7 @@ it.each([
       revokeObjectURL: vi.fn(),
     });
     const toast = vi.fn(() => true);
-    const store = createParakeetInteractions();
-    const slash: SlashCommandController = {
-      completion: { kind: "none" },
-      open: false,
-      selected: 0,
-      hints: [],
-      interactions: store.snapshot(),
-      store: { ...store, toast },
-      awaiting: { items: [], position: 0, total: 0 },
-      move: () => false,
-      highlight: () => undefined,
-      complete: () => false,
-      dismiss: () => false,
-      submit: () => undefined,
-      choose: () => undefined,
-      available: () => false,
-      runCommand: () => undefined,
-    };
+    const slash = toastingSlash(toast);
     const container = document.createElement("div");
     const root = createRoot(container);
     roots.add(root);
@@ -813,3 +827,77 @@ it("finishes fitting before submitting the draft and keeps repeat Send from raci
   });
   expect(onSend).toHaveBeenCalledExactlyOnceWith("steer");
 });
+
+it.each(["paste", "drop"] as const)(
+  "attaches a picture on %s through the Attach key's checks, and leaves text alone",
+  async (kind) => {
+    const logged = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+    const toast = vi.fn(() => true);
+    const slash = toastingSlash(toast);
+    vi.stubGlobal(
+      "Image",
+      class {
+        src = "";
+        decode = vi.fn().mockRejectedValue(new Error("invalid image"));
+      },
+    );
+    vi.stubGlobal("URL", {
+      createObjectURL: vi.fn().mockReturnValue("blob:prompt-image"),
+      revokeObjectURL: vi.fn(),
+    });
+    const container = document.createElement("div");
+    const root = createRoot(container);
+    roots.add(root);
+    act(() => {
+      root.render(
+        <ChatComposer
+          queuedRecall={undefined}
+          draft="Look"
+          onAbort={vi.fn()}
+          onChange={vi.fn()}
+          onSend={vi.fn()}
+          onImagesChange={vi.fn()}
+          status="idle"
+          viewState={{ kind: "idle" }}
+          textareaRef={createRef<HTMLTextAreaElement>()}
+          slash={slash}
+        />,
+      );
+    });
+    const field = container.querySelector("textarea");
+    if (field === null) throw new Error("Missing message field");
+    const send = async (files: File[]) => {
+      const event = new Event(kind, { bubbles: true, cancelable: true });
+      Object.defineProperty(
+        event,
+        kind === "paste" ? "clipboardData" : "dataTransfer",
+        {
+          value: {
+            files,
+            types: files.length > 0 ? ["Files"] : ["text/plain"],
+          },
+        },
+      );
+      await act(async () => {
+        field.dispatchEvent(event);
+        await Promise.resolve();
+      });
+      return event.defaultPrevented;
+    };
+    expect(await send([])).toBe(false);
+    expect(await send([new File(["a"], "a.txt", { type: "text/plain" })])).toBe(
+      false,
+    );
+    expect(toast).not.toHaveBeenCalled();
+    // A picture the browser cannot read is refused by the one existing check.
+    expect(await send([new File(["x"], "x.jpg", { type: "image/jpeg" })])).toBe(
+      true,
+    );
+    await vi.waitFor(() => {
+      expect(toast).toHaveBeenCalledTimes(1);
+    });
+    expect(logged.mock.calls[0]?.[0]).toContain("fit prompt images");
+  },
+);

@@ -1,5 +1,45 @@
 # @fungi.computer/parakeet
 
+## 0.27.0
+
+### Minor Changes
+
+- Changes since 0.26.2:
+
+  - fix(models): list claude opus 5.6 and sonnet 5.6
+  - fix(parakeet): find the last run item in every supported browser
+  - fix(parakeet): never offer to resend a visitor's question as your own reply
+  - fix(parakeet): say executing in the web readout too
+  - fix(parakeet): say each status in one word
+  - fix(parakeet): offer every signed-in provider in /model while its models
+    still load
+  - feat(parakeet): attach pasted and dropped pictures
+  - fix(parakeet): keep unconfirmed messages in a page without storage
+  - fix(parakeet): resend a message whose request died with the connection
+  - fix(spore): show no dollars in /usage for a chat a subscription pays
+  - fix(spore): keep the other providers in /model when one cannot load its
+    models
+  - fix(parakeet): list a provider's models when it was signed in after the chat
+    opened
+
+### Patch Changes
+
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar@0.49.6
+  - @fungi.computer/approvals@0.6.14
+  - @fungi.computer/knapsack@0.6.6
+  - @fungi.computer/mule@0.4.15
+  - @fungi.computer/session-wire@0.0.85
+  - @fungi.computer/shiitake@0.29.0
+  - @fungi.computer/sprite-zdog@0.3.7
+  - @fungi.computer/caps@0.27.8
+
 ## 0.26.2
 
 ### Patch Changes

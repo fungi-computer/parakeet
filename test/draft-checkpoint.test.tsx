@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act } from "react";
+import { act, useEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, expect, it, vi } from "vitest";
@@ -8,14 +8,17 @@ import {
   ParakeetProvider,
   createParakeetInteractions,
   useComposer,
+  useRestoreUnsentPrompts,
   useStatus,
   type ComposerController,
+  type UnsentPrompt,
   type ParakeetDraftStorage,
   type ParakeetDraftIdentity,
 } from "../src/headless.js";
 import type { ParakeetSession } from "../src/session.js";
 import type { SessionFrame } from "@fungi.computer/session-wire";
 import {
+  ShiitakeError,
   createSessionClient,
   type WithdrawResult,
 } from "@fungi.computer/session-wire";
@@ -40,30 +43,53 @@ afterEach(() => {
   localStorage.clear();
 });
 
+/** What the browser client reports when a request never reaches the service. */
+const lostRequest = () =>
+  new ShiitakeError(
+    "runtime",
+    "unavailable",
+    "Request failed: Failed to fetch",
+    undefined,
+    new TypeError("Failed to fetch"),
+  );
+
 function mount(
   storage?: ParakeetDraftStorage,
   options: Readonly<{
     address?: string;
     draftIdentity?: ParakeetDraftIdentity;
     outcome?: WithdrawResult;
+    queryClient?: QueryClient;
+    unsent?: readonly UnsentPrompt[];
+    /** Requests break on the way, while the feed has not noticed. */
+    networkDown?: boolean;
   }> = {},
 ) {
   let current: ComposerController | undefined;
   let live = false;
   let sends = 0;
   const requests: string[] = [];
+  const images: unknown[] = [];
   const withdrawals: string[] = [];
   const interactions = createParakeetInteractions();
+  const toasts: string[] = [];
+  interactions.subscribeToasts(({ message }) => {
+    toasts.push(message);
+  });
   const session: ParakeetSession = {
     address: options.address ?? "test://checkpoint",
     command: commandHandler((input) => {
       sends += 1;
       requests.push(input.requestId);
-      return new Promise(() => undefined);
+      images.push(input.images);
+      return options.networkDown === true
+        ? Promise.reject(lostRequest())
+        : new Promise(() => undefined);
     }),
     latestPending: () => Promise.resolve(null),
     withdraw: (requestId) => {
       withdrawals.push(requestId);
+      if (options.networkDown === true) return Promise.reject(lostRequest());
       return Promise.resolve(options.outcome ?? { status: "unknown" });
     },
     extension: noExtension,
@@ -82,6 +108,10 @@ function mount(
   };
   function Probe() {
     current = useComposer();
+    const restoreUnsent = useRestoreUnsentPrompts();
+    useEffect(() => {
+      if (options.unsent) void restoreUnsent(options.unsent);
+    }, [restoreUnsent]);
     live = useStatus().observation.status === "live";
     return null;
   }
@@ -91,7 +121,7 @@ function mount(
   roots.add(root);
   act(() => {
     root.render(
-      <QueryClientProvider client={new QueryClient()}>
+      <QueryClientProvider client={options.queryClient ?? new QueryClient()}>
         <ParakeetProvider
           session={session}
           draftStorage={storage}
@@ -119,6 +149,8 @@ function mount(
       return current;
     },
     sends: () => sends,
+    images: () => images,
+    toasts,
     interactions,
     requests,
     withdrawals,
@@ -604,4 +636,103 @@ it("checkpoints pending admission identities without resending or restoring them
   expect(view.composer().draft).toBe("Unsubmitted newer text");
   expect(view.sends()).toBe(1);
   expect(before).toContain(submitted);
+});
+
+it("keeps an unconfirmed message with its images when another chat is shown, in a page without storage", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => undefined);
+  vi.spyOn(globalThis, "localStorage", "get").mockImplementation(() => {
+    throw new DOMException("Storage denied for this origin", "SecurityError");
+  });
+  const queryClient = new QueryClient();
+  const first = mount(undefined, { queryClient });
+  await first.ready();
+  act(() => {
+    first.composer().setDraft("What is in this picture?");
+    first
+      .composer()
+      .setImages([{ type: "image", data: "aGk=", mimeType: "image/png" }]);
+  });
+  await act(async () => {
+    first.composer().send();
+    await Promise.resolve();
+  });
+  expect(first.sends()).toBe(1);
+  first.close();
+  const second = mount(undefined, { queryClient });
+  await second.ready();
+  await vi.waitFor(() => {
+    expect(second.requests).toEqual(first.requests);
+  });
+  expect(second.images()).toEqual([
+    [{ type: "image", data: "aGk=", mimeType: "image/png" }],
+  ]);
+  expect(second.withdrawals).toEqual([]);
+});
+
+it("sends a message kept while the network was down once after another chat was shown", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => undefined);
+  vi.spyOn(globalThis, "localStorage", "get").mockImplementation(() => {
+    throw new DOMException("Storage denied for this origin", "SecurityError");
+  });
+  const queryClient = new QueryClient();
+  const offline = mount(undefined, { queryClient, networkDown: true });
+  await offline.ready();
+  act(() => {
+    offline.composer().setDraft("Sent in a tunnel");
+    offline
+      .composer()
+      .setImages([{ type: "image", data: "aGk=", mimeType: "image/png" }]);
+  });
+  await act(async () => {
+    offline.composer().send();
+    await Promise.resolve();
+  });
+  await vi.waitFor(() => {
+    expect(offline.withdrawals).toEqual(offline.requests);
+  });
+  expect(offline.sends()).toBe(1);
+  expect(offline.composer().draft).toBe("");
+  offline.close();
+
+  const online = mount(undefined, { queryClient });
+  await online.ready();
+  await vi.waitFor(() => {
+    expect(online.requests).toEqual(offline.requests);
+  });
+  expect(online.images()).toEqual([
+    [{ type: "image", data: "aGk=", mimeType: "image/png" }],
+  ]);
+  expect(online.composer().draft).toBe("");
+  expect([...offline.toasts, ...online.toasts]).toEqual([]);
+});
+
+const picture = {
+  requestId: "with-picture",
+  text: "What is in this picture?",
+  delivery: "followUp",
+  images: 1,
+} as const;
+
+it("returns a message whose images are gone to the composer and says it was not sent", async () => {
+  const view = mount(undefined, { unsent: [picture] });
+  await view.ready();
+  await vi.waitFor(() => {
+    expect(view.composer().draft).toBe(picture.text);
+  });
+  expect(view.withdrawals).toEqual([picture.requestId]);
+  expect(view.sends()).toBe(0);
+  expect(view.toasts).toEqual([expect.stringMatching(/^Not sent: /u)]);
+});
+
+it("offers nothing again when the message with images had arrived", async () => {
+  const view = mount(undefined, {
+    unsent: [picture],
+    outcome: { status: "accepted", commandId: "done" },
+  });
+  await view.ready();
+  await vi.waitFor(() => {
+    expect(view.withdrawals).toEqual([picture.requestId]);
+  });
+  expect(view.composer().draft).toBe("");
+  expect(view.sends()).toBe(0);
 });

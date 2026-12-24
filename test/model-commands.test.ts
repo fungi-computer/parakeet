@@ -163,7 +163,10 @@ it("uses the host-admitted Agent list without a browser credential owner", async
       providerId: "@fungi",
       modelId: "luna",
     });
-    expect(refreshModels).toHaveBeenCalledExactlyOnceWith(interaction.signal);
+    expect(refreshModels).toHaveBeenCalledExactlyOnceWith(
+      interaction.signal,
+      "@fungi",
+    );
     live = [];
     const stale = await commands.execute(
       { namespace: "session", id: "model" },
@@ -737,7 +740,10 @@ it("offers Fungi without a catalog, signs in once and uses the newly authenticat
       { providerId: "fungi", method: "subscription" },
       interaction,
     );
-    expect(refreshModels).toHaveBeenCalledExactlyOnceWith(interaction.signal);
+    expect(refreshModels).toHaveBeenCalledExactlyOnceWith(
+      interaction.signal,
+      "fungi",
+    );
     expect(set).toHaveBeenCalledExactlyOnceWith({
       providerId: "fungi",
       modelId: "@fungi/luna",
@@ -1154,4 +1160,190 @@ it("a refused provider's failed sign-in cannot save a model preference", async (
     status: "failed",
     error: { message: "Sign-in refused by the fixture" },
   });
+});
+
+it("loads the models of a provider signed in after the chat opened", async () => {
+  const saved: (ModelPreference | null)[] = [];
+  const commands = createWhistle();
+  const store = createParakeetInteractions();
+  const detach = store.attach(commands.present);
+  contributeAdmittedModelCommands(
+    commands,
+    {
+      modelPreference: {
+        read: () => Promise.resolve(saved.at(-1) ?? null),
+        set: (next) => {
+          saved.push(next);
+          return Promise.resolve();
+        },
+      },
+    },
+    {
+      account: {
+        ...account,
+        owner: {
+          ...account.owner,
+          providers: () =>
+            Promise.resolve([
+              {
+                id: "openai",
+                name: "OpenAI",
+                methods: [{ kind: "subscription", label: "Sign in" }],
+              },
+            ]),
+          access: () =>
+            Promise.resolve([
+              { providerId: "openai", providerName: "OpenAI", type: "oauth" },
+            ]),
+        },
+      },
+      effectiveModel: () => Promise.resolve(null),
+      sourceId: "late-sign-in",
+      namespace: "session",
+      models: [],
+      refreshModels: () =>
+        Promise.resolve([
+          {
+            providerId: "openai",
+            providerName: "OpenAI",
+            id: "gpt-6.2-sol",
+            name: "Sol",
+            reasoning: [],
+          },
+        ]),
+    },
+  );
+  const running = commands.execute(
+    { namespace: "session", id: "model" },
+    { origin: "slash" },
+  );
+  try {
+    for (const [question, answer] of [
+      ["Choose a provider", "openai"],
+      ["Choose a model", "0"],
+    ] as const) {
+      await vi.waitFor(() => {
+        expect(
+          store.snapshot().open?.host.snapshot().prompt?.request.message,
+        ).toBe(question);
+      });
+      const host = store.snapshot().open?.host;
+      const prompt = host?.snapshot().prompt;
+      if (host === undefined || prompt === undefined)
+        throw new Error("The model question is missing.");
+      host.answer(prompt.sequence, answer);
+    }
+    expect((await running).status).toBe("handled");
+    expect(saved).toEqual([{ providerId: "openai", modelId: "gpt-6.2-sol" }]);
+  } finally {
+    store.close();
+    await running;
+    detach();
+    commands.close();
+  }
+});
+
+it("names a provider whose models did not load and keeps the others selectable", async () => {
+  const saved: (ModelPreference | null)[] = [];
+  const commands = createWhistle();
+  const store = createParakeetInteractions();
+  const detach = store.attach(commands.present);
+  const sol = {
+    providerId: "openai",
+    providerName: "OpenAI",
+    id: "gpt-6.2-sol",
+    name: "Sol",
+    reasoning: [],
+  };
+  contributeAdmittedModelCommands(
+    commands,
+    {
+      modelPreference: {
+        read: () => Promise.resolve(saved.at(-1) ?? null),
+        set: (next) => {
+          saved.push(next);
+          return Promise.resolve();
+        },
+      },
+    },
+    {
+      account: {
+        ...account,
+        owner: {
+          ...account.owner,
+          providers: () =>
+            Promise.resolve(
+              [
+                { id: "fungi", name: "Fungi" },
+                { id: "openai", name: "OpenAI" },
+              ].map((provider) => ({
+                ...provider,
+                methods: [{ kind: "subscription", label: "Sign in" }],
+              })),
+            ),
+          access: () =>
+            Promise.resolve([
+              { providerId: "fungi", providerName: "Fungi", type: "oauth" },
+              { providerId: "openai", providerName: "OpenAI", type: "oauth" },
+            ]),
+        },
+      },
+      effectiveModel: () => Promise.resolve(null),
+      sourceId: "unreachable-provider",
+      namespace: "session",
+      models: [sol],
+      failures: [{ providerId: "fungi", message: "Fungi is unreachable." }],
+      refreshModels: (_signal, providerId) =>
+        providerId === "fungi"
+          ? Promise.reject(new Error("Fungi is unreachable."))
+          : Promise.resolve([sol]),
+    },
+  );
+  const ask = async (message: string) => {
+    await vi.waitFor(() => {
+      expect(store.snapshot().open?.host.snapshot().prompt?.request).toEqual(
+        expect.objectContaining({ message }),
+      );
+    });
+    const host = store.snapshot().open?.host;
+    const prompt = host?.snapshot().prompt;
+    if (host === undefined || prompt === undefined)
+      throw new Error("The model question is missing.");
+    return {
+      request: prompt.request,
+      answer: (value: string) => {
+        host.answer(prompt.sequence, value);
+      },
+    };
+  };
+  const model = { namespace: "session", id: "model" };
+  const running = commands.execute(model, { origin: "slash" });
+  try {
+    const providers = await ask("Choose a provider");
+    const { request } = providers;
+    if (request.type !== "choice") throw new Error("Expected a choice");
+    const described = new Map(
+      request.options.map(({ value, description }) => [value, description]),
+    );
+    expect(described.get("fungi")).toBe("Fungi account · Models did not load");
+    expect(described.get("openai")).toBe("Subscription");
+    providers.answer("openai");
+    (await ask("Choose a model")).answer("0");
+    expect((await running).status).toBe("handled");
+    expect(saved).toEqual([{ providerId: "openai", modelId: "gpt-6.2-sol" }]);
+    // Choosing the broken one says why, not only that it has no models.
+    const refused = commands.execute(model, { origin: "slash" });
+    (await ask("Choose a provider")).answer("fungi");
+    await vi.waitFor(() => {
+      expect(JSON.stringify(store.snapshot().open?.host.snapshot())).toContain(
+        "Fungi is unreachable.",
+      );
+    });
+    store.close();
+    expect((await refused).status).toBe("failed");
+  } finally {
+    store.close();
+    detach();
+    commands.close();
+  }
 });
