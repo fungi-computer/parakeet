@@ -201,12 +201,12 @@ export {
 export { useClientActions } from "./client-contributions.js";
 export {
   awaitingQueue,
+  cardKeysDelay,
   decisionView,
   decisionViewText,
   initialDecisionState,
   reduceDecision,
   type AwaitingItem,
-  type AwaitingKind,
   type AwaitingQueue,
   type DecisionEffect,
   type DecisionIntent,
@@ -221,21 +221,26 @@ export {
 export { useDecision, type DecisionController } from "./use-decision.js";
 export { useApprovalAwaiting } from "./use-approval-awaiting.js";
 export {
+  createApprovalCard,
+  type ApprovalCardAction,
+  type ApprovalCardController,
+  type ApprovalCardOptions,
+  type ApprovalCardState,
+  type ApprovalCardStep,
+  type ApprovalCardView,
+  type ApprovalQueue,
+} from "./core/approval-card.js";
+export {
   approvalCardCopy,
   approvalRefusal,
-  askApproval,
-  type ApprovalAbandoned,
-  type ApprovalAnswered,
   type ApprovalAnswerInput,
   type ApprovalAnswerResult,
-  type ApprovalCard,
-  type ApprovalContent,
+  type ApprovalCardCopy,
   type ApprovalDecision,
   type ApprovalEntry,
   type ApprovalFacts,
-  type ApprovalOutcome,
-  type ApprovalRefused,
   type ApprovalReview,
+  type ApprovalRuleCopy,
   type ApprovalSource,
 } from "./core/approval-decision.js";
 export {

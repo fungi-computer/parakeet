@@ -266,9 +266,10 @@ it("a question replaces the field, numbers only move, and Enter answers the pick
     expect(group?.getAttribute("aria-label")).toBe("Agent question 1 of 1");
     expect(page.container.querySelector("textarea")).toBeNull();
     expect(group?.textContent).toContain("1. Blue (recommended)");
-    // Nothing is preselected: neither Send nor Enter answers until a pick.
+    // Nothing is preselected: Send only comes with something to send, and
+    // Enter answers nothing until a pick.
     expect(page.container.querySelector("[data-highlight]")).toBeNull();
-    expect(page.button("Send").disabled).toBe(true);
+    expect(group?.textContent).not.toContain("Send");
     await page.key("Enter");
     expect(page.call.mock.calls.some(([, args]) => answers(args))).toBe(false);
     await page.key("2");
@@ -404,14 +405,26 @@ it("a question takes focus from the empty field it replaces", async () => {
       await page.settle();
       expect(page.group()).not.toBeNull();
     });
+    // The first second belongs to the message: the field stays and keeps focus.
+    expect(document.activeElement).toBe(page.textarea());
+    await vi.waitFor(
+      async () => {
+        await page.settle();
+        expect(document.activeElement).toBe(listOf(page));
+      },
+      { timeout: 2_000 },
+    );
     expect(page.container.querySelector("textarea")).toBeNull();
-    expect(document.activeElement).toBe(listOf(page));
+    expect(page.container.querySelector("[data-highlight]")).toBeNull();
+    await page.key("2");
+    await page.key("Enter");
+    expect(page.call.mock.calls.some(([, args]) => answers(args))).toBe(true);
   } finally {
     await page.close();
   }
 });
 
-it("a question takes focus while keeping the hidden ordinary draft", async () => {
+it("a card that arrives while a message is being typed leaves the keys alone", async () => {
   const page = await mount(false);
   try {
     await page.type("half a thought");
@@ -423,8 +436,36 @@ it("a question takes focus while keeping the hidden ordinary draft", async () =>
       await page.settle();
       expect(page.group()).not.toBeNull();
     });
-    expect(page.container.querySelector("textarea")).toBeNull();
-    expect(document.activeElement).toBe(listOf(page));
+    expect(document.activeElement).toBe(page.textarea());
+    expect(page.container.querySelector("[data-highlight]")).toBeNull();
+  } finally {
+    await page.close();
+  }
+});
+
+it("1 and Enter right as a card arrives go to the message, which then keeps the keys", async () => {
+  const page = await mount(false);
+  try {
+    page.textarea().focus();
+    await page.settle(() => {
+      page.push(slots(true));
+    });
+    await vi.waitFor(async () => {
+      await page.settle();
+      expect(page.group()).not.toBeNull();
+    });
+    await page.type("1");
+    await page.settle(() => {
+      page
+        .textarea()
+        .dispatchEvent(
+          new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+        );
+    });
+    await act(() => new Promise((resolve) => setTimeout(resolve, 1_100)));
+    expect(document.activeElement).toBe(page.textarea());
+    expect(page.container.querySelector("[data-highlight]")).toBeNull();
+    expect(page.call.mock.calls.some(([, args]) => answers(args))).toBe(false);
   } finally {
     await page.close();
   }

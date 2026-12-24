@@ -215,10 +215,15 @@ export const TimelineItem = memo(function TimelineItem({
               variant="inline"
             />
           );
-        // The cause is the whole message: one line, one button, no details.
-        if (modelFailure.needsCredit)
+        // The cause is the whole message: one line and its fixes, no details.
+        if (modelFailure.needsCredit) {
+          const { chooseModel } = facts;
+          const { cheaper } = modelFailure;
           return (
-            <div className="px-3" data-failure={item.id}>
+            <div
+              className="flex flex-wrap items-center gap-2 px-3"
+              data-failure={item.id}
+            >
               <FailureLine
                 size="xs"
                 message={modelFailure.message}
@@ -230,8 +235,27 @@ export const TimelineItem = memo(function TimelineItem({
                       retryAriaLabel: "Add credit",
                     })}
               />
+              {cheaper === undefined ||
+              chooseModel === undefined ||
+              onRetry === undefined ? null : (
+                <Button
+                  size="xs"
+                  variant="outline"
+                  onClick={() => {
+                    const { providerId, modelId } = cheaper;
+                    // The host says when the choice failed; then nothing is sent.
+                    void chooseModel({ providerId, modelId }).then(
+                      onRetry,
+                      () => undefined,
+                    );
+                  }}
+                >
+                  Use {cheaper.name}
+                </Button>
+              )}
             </div>
           );
+        }
         const tries = item.repeatCount ?? 1;
         return (
           <div className="px-3" data-failure={item.id}>
@@ -290,7 +314,7 @@ export const TimelineItem = memo(function TimelineItem({
           >
             {formatAssistantText?.(item.text) ?? item.text}
           </ChatMessage>
-          {item.isError && item.errorDetail ? (
+          {item.errorDetail ? (
             <p className="px-3 text-dim">{item.errorDetail}</p>
           ) : null}
           {item.isError && item.providerError !== undefined ? (

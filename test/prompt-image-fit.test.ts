@@ -1,10 +1,14 @@
 import { Blob as BufferBlob } from "node:buffer";
 import { readFile } from "node:fs/promises";
+import { maximumPromptBytes, promptBytes } from "@fungi.computer/session-wire";
+import { PromptCommandSchema } from "@fungi.computer/session-wire/client-boundary";
+import * as Schema from "effect/Schema";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
   fitPromptImage,
   fitPromptImages,
   promptImageBudget,
+  promptImageNotice,
   PromptImageError,
 } from "../src/core/prompt-image-fit.js";
 
@@ -64,24 +68,24 @@ function codec(size: (width: number) => number, width = 4000, height = 3000) {
   return { release, frames };
 }
 
-it("scales a phone JPEG down without changing aspect ratio or MIME", async () => {
+it("scales a phone JPEG down to WebP without changing its aspect ratio", async () => {
   const { release, frames } = codec((width) => width * 100);
   const image = await fitPromptImage(
     new Blob([], { type: "image/jpeg" }),
     100_000,
   );
   expect(image.data.length).toBeLessThanOrEqual(100_000);
-  expect(image.mimeType).toBe("image/jpeg");
+  expect(image.mimeType).toBe("image/webp");
   expect(frames[0]).toEqual({
     width: 1568,
     height: 1176,
-    type: "image/jpeg",
+    type: "image/webp",
     quality: 0.8,
   });
   expect(frames[1]).toEqual({
     width: 1176,
     height: 882,
-    type: "image/jpeg",
+    type: "image/webp",
     quality: 0.7,
   });
   expect(release).toHaveBeenCalledExactlyOnceWith("blob:prompt-image");
@@ -105,24 +109,79 @@ it("fits a one-pixel PNG without losing its dimensions", async () => {
   expect(release).toHaveBeenCalledExactlyOnceWith("blob:prompt-image");
 });
 
-it("fits eight images together with UTF-8 text under Session admission", async () => {
-  codec((width) => width * 70);
+it("fits forty images together with UTF-8 text under Session admission", async () => {
+  codec((width) => width * 40);
   const text = "🍄".repeat(1000);
   const images = await fitPromptImages(
     text,
     [],
     Array.from(
-      { length: 8 },
+      { length: 40 },
       () => new File([], "photo.jpg", { type: "image/jpeg" }),
     ),
   );
-  expect(images).toHaveLength(8);
-  expect(
-    images.reduce(
-      (sum, image) => sum + image.data.length,
-      new TextEncoder().encode(text).length,
-    ),
-  ).toBeLessThanOrEqual(1024 * 1024);
+  expect(images).toHaveLength(40);
+  expect(promptBytes(text, images)).toBeLessThanOrEqual(maximumPromptBytes);
+  expect(promptImageNotice(images)).toBe(
+    "40 pictures were made smaller to fit. Send fewer at once for small text.",
+  );
+  // The notice stays while the same images wait, and goes with them.
+  expect(promptImageNotice(await fitPromptImages("short", images))).toContain(
+    "40 pictures",
+  );
+  expect(promptImageNotice([])).toBeUndefined();
+});
+
+it.each(["image/gif", "image/png"])(
+  "sends one large %s only in a size the message accepts",
+  async (mimeType) => {
+    // Over one image's room, though the whole message has more.
+    const large = new Uint8Array(1_000_000);
+    codec((width) => width * 600, 1500, 1000);
+    const images = await fitPromptImages(
+      "Look",
+      [],
+      [new File([large], "large", { type: mimeType })],
+    );
+    const sent = Schema.decodeUnknownSync(PromptCommandSchema)({
+      type: "prompt",
+      requestId: "large",
+      text: "Look",
+      delivery: "followUp",
+      images,
+    });
+    expect(sent.images).toEqual(images);
+    expect(images[0]?.data.length).toBeGreaterThan(700_000);
+  },
+);
+
+it("writes JPEG on white where the browser cannot write WebP", async () => {
+  const drawn: string[] = [];
+  codec(() => 3);
+  vi.stubGlobal(
+    "OffscreenCanvas",
+    class {
+      width = 1;
+      height = 1;
+      getContext() {
+        return {
+          fillStyle: "",
+          fillRect: () => drawn.push("ground"),
+          drawImage: () => drawn.push("image"),
+        };
+      }
+      convertToBlob({ type }: { type: string }) {
+        return Promise.resolve(
+          new BufferBlob([new Uint8Array(3)], {
+            type: type === "image/webp" ? "image/png" : type,
+          }),
+        );
+      }
+    },
+  );
+  const image = await fitPromptImage(new Blob([], { type: "image/png" }), 100);
+  expect(image.mimeType).toBe("image/jpeg");
+  expect(drawn).toEqual(["image", "ground", "image"]);
 });
 
 it("preserves PNG transparency by selecting WebP", async () => {
@@ -142,7 +201,7 @@ it("rejects floor overflow and releases the decoded image", async () => {
   expect(release).toHaveBeenCalledExactlyOnceWith("blob:prompt-image");
 });
 
-it("rejects decode failure, excess count and text without image room", async () => {
+it("rejects decode failure and text without image room", async () => {
   const decodeCause = new Error("bad image");
   vi.stubGlobal(
     "Image",
@@ -159,8 +218,7 @@ it("rejects decode failure, excess count and text without image room", async () 
     cause: decodeCause,
   });
   expect(releaseSourceUrl).toHaveBeenCalledExactlyOnceWith("blob:prompt-image");
-  expect(() => promptImageBudget("", 9)).toThrow("at most 8");
-  expect(() => promptImageBudget("x".repeat(1024 * 1024), 1)).toThrow(
+  expect(() => promptImageBudget("x".repeat(maximumPromptBytes), 1)).toThrow(
     "no room",
   );
 });
@@ -202,10 +260,10 @@ it("refits existing attachments when added text reduces their budget", async () 
   const image = {
     type: "image" as const,
     mimeType: "image/jpeg",
-    data: "AAAA".repeat(230_000),
+    data: "AAAA".repeat(400_000),
   };
   const images = await fitPromptImages("x".repeat(256 * 1024), [image]);
-  expect(images[0]?.data.length).toBeLessThanOrEqual(768 * 1024);
+  expect(images[0]?.data.length).toBeLessThan(maximumPromptBytes - 256 * 1024);
   expect(release).toHaveBeenCalledExactlyOnceWith("blob:prompt-image");
 });
 
@@ -241,30 +299,19 @@ it.each(["image/gif", "image/webp"])(
       data: bytes.toString("base64"),
     });
     expect(decode).not.toHaveBeenCalled();
-    if (mimeType === "image/webp") expect(close).toHaveBeenCalledOnce();
+    expect(close).toHaveBeenCalledOnce();
   },
 );
 
-it.each([
-  [
-    "image/gif",
-    "Animated GIFs can't be resized; remove it or attach a still image",
-  ],
-  [
-    "image/webp",
-    "Animated WebP images can't be resized; remove it or attach a still image",
-  ],
-])(
-  "refuses oversized animated %s before flattening it",
-  async (mimeType, message) => {
+it.each(["image/gif", "image/webp"])(
+  "sends the first frame of an animated %s that is too large, and says so",
+  async (mimeType) => {
     const bytes = await readFile(
       `test/fixtures/prompt-animated.${mimeType === "image/gif" ? "gif" : "webp"}`,
     );
     const source = new Blob([new Uint8Array(bytes)], { type: mimeType });
     codec(() => 3);
-    const decode = vi.fn();
     const close = vi.fn();
-    vi.stubGlobal("Image", decode);
     vi.stubGlobal(
       "ImageDecoder",
       class {
@@ -278,16 +325,20 @@ it.each([
         close = close;
       },
     );
-    await expect(
-      fitPromptImage(source, 4 * Math.ceil(bytes.length / 3) - 1),
-    ).rejects.toThrow(message);
-    expect(decode).not.toHaveBeenCalled();
-    if (mimeType === "image/webp") expect(close).toHaveBeenCalledOnce();
+    const still = await fitPromptImage(
+      source,
+      4 * Math.ceil(bytes.length / 3) - 1,
+    );
+    expect(still).toMatchObject({ mimeType: "image/webp", data: "AAAA" });
+    expect(promptImageNotice([still])).toBe(
+      "An animation was too large, so only its first frame is sent.",
+    );
+    expect(close).toHaveBeenCalledOnce();
   },
 );
 
 it.each([undefined, { isTypeSupported: () => Promise.resolve(false) }])(
-  "preserves WebP when animation detection is unavailable and refuses unsafe resizing",
+  "keeps a WebP that fits when animation detection is unavailable, and resizes a larger one",
   async (decoder) => {
     vi.stubGlobal("ImageDecoder", decoder);
     if (decoder === undefined)
@@ -300,9 +351,8 @@ it.each([undefined, { isTypeSupported: () => Promise.resolve(false) }])(
     expect((await fitPromptImage(source, budget)).data).toBe(
       bytes.toString("base64"),
     );
-    await expect(fitPromptImage(source, budget - 1)).rejects.toThrow(
-      "This browser cannot check WebP animation",
-    );
+    codec(() => 3);
+    expect((await fitPromptImage(source, budget - 1)).data).toBe("AAAA");
   },
 );
 

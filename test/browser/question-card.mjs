@@ -33,7 +33,7 @@ try {
   });
   files.set("/", {
     body: Buffer.from(
-      '<!doctype html><meta charset="utf-8"><style>html,body,#root{height:100%;margin:0}</style><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/fonts.css"><main id="root"></main><script type="module" src="/question-card-entry.js"></script>',
+      '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><style>html,body,#root{height:100%;margin:0}</style><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/fonts.css"><main id="root"></main><script type="module" src="/question-card-entry.js"></script>',
     ),
     type: "text/html",
   });
@@ -262,102 +262,85 @@ try {
       await card(page).waitFor();
       assert.equal(
         await focusedRole(page),
-        "listbox",
-        `${width}px: empty field hands over`,
+        "combobox",
+        `${width}px: keys stay with the message in the card's first second`,
+      );
+      await page.waitForFunction(
+        () =>
+          globalThis.document.activeElement?.getAttribute("role") === "listbox",
       );
       await page.close();
     }
 
-    // A pending question replaces even a nonempty composer without losing its draft.
+    // Someone in the middle of a message keeps the field and the keys.
     {
       const page = await open();
       await page.locator("textarea").fill("hel");
       await page.evaluate(() => globalThis.setAsking(true));
       await card(page).waitFor();
-      assert.equal(await page.locator("textarea").count(), 0);
+      await page.waitForTimeout(1_200);
+      await page.keyboard.type("lo 1");
+      assert.equal(await page.locator("textarea").inputValue(), "hello 1");
       await card(page)
         .getByRole("button", { name: "Later", exact: true })
         .click();
       await page.locator("textarea").waitFor();
-      assert.equal(await page.locator("textarea").inputValue(), "hel");
+      assert.equal(await page.locator("textarea").inputValue(), "hello 1");
       await page.close();
     }
   }
-  // The approval-backed question uses this same production decision surface.
-  // Focus and mounting grant nothing; one deliberate tap submits once.
+  // A finger gets 44 px rows and the whole description: a phone has no hover.
+  {
+    const description =
+      "I will share my goal in my own words, and the Agent reads all of it before it plans anything, asks about what is missing, and starts only with the part that I pick from its plan at the very end of this line.";
+    const context = await browser.newContext({
+      hasTouch: true,
+      isMobile: true,
+      viewport: { height: 844, width: 390 },
+    });
+    const phone = await context.newPage();
+    await phone.goto(
+      `http://127.0.0.1:${port}/?description=${encodeURIComponent(description)}`,
+      { waitUntil: "load" },
+    );
+    await phone.evaluate(() => globalThis.setAsking(true));
+    const options = phone.getByRole("option");
+    await options.first().waitFor();
+    for (const option of await options.all()) {
+      const box = await option.boundingBox();
+      assert.ok(box.height >= 44, `a touch row is ${String(box.height)}px`);
+      assert.ok(
+        await option.evaluate((row) =>
+          [row, ...row.querySelectorAll("*")].every(
+            (node) =>
+              node.scrollWidth <= node.clientWidth + 1 ||
+              globalThis.getComputedStyle(node).overflow === "visible",
+          ),
+        ),
+        "no text on a touch row is cut off",
+      );
+    }
+    if (shotsDirectory)
+      await phone.screenshot({
+        path: resolve(shotsDirectory, "question-touch-390.png"),
+      });
+    // One tap marks a choice; it leaves only with Send.
+    await options.first().tap();
+    assert.equal(
+      await phone.evaluate(() => globalThis.questionAnswers.length),
+      0,
+      "a tap on a row sends nothing",
+    );
+    await context.close();
+  }
+  // A refused answer is one toast, not a second message in the card.
   for (const width of [1440, 390])
     for (const theme of ["light", "dark"]) {
-      const page = await browser.newPage({
-        viewport: { height: 900, width },
-        colorScheme: theme,
-      });
-      await page.goto(`http://127.0.0.1:${port}/?approval`, {
-        waitUntil: "load",
-      });
-      await page.evaluate((theme) => {
-        globalThis.document.documentElement.dataset.theme = theme;
-        globalThis.setAsking(true);
-      }, theme);
-      const card = page.getByRole("group", { name: /Agent question/u });
-      await card.waitFor();
-      assert.equal(
-        await page.evaluate(() => globalThis.questionAnswers.length),
-        0,
-      );
-      await page.keyboard.press("Enter");
-      assert.equal(
-        await page.evaluate(() => globalThis.questionAnswers.length),
-        0,
-      );
-      if (shotsDirectory)
-        await page.screenshot({
-          path: resolve(shotsDirectory, `approval-card-${width}-${theme}.png`),
-        });
-      const cardBox = await card.boundingBox();
-      const inputBox = await card
-        .locator(".list-row .break-words")
-        .first()
-        .boundingBox();
-      assert.ok(
-        cardBox !== null &&
-          inputBox !== null &&
-          inputBox.width >= cardBox.width * 0.8,
-        "the complete approval input has room to wrap across the card",
-      );
-      for (const row of await card.getByRole("option").all()) {
-        const box = await row.boundingBox();
-        assert.ok(
-          box !== null && box.height <= 32,
-          `approval row is at most 32px: ${box?.height}`,
-        );
-      }
-      await card
-        .getByRole("option")
-        .filter({ hasText: "Tourtois: Add a widget to your dashboard · M" })
-        .click();
-      await card.waitFor({ state: "detached" });
-      assert.equal(
-        await page.evaluate(() => globalThis.questionAnswers.length),
-        1,
-      );
-      await page.keyboard.press("Enter");
-      assert.equal(
-        await page.evaluate(() => globalThis.questionAnswers.length),
-        1,
-      );
-      if (shotsDirectory)
-        await page.screenshot({
-          path: resolve(
-            shotsDirectory,
-            `approval-answered-${width}-${theme}.png`,
-          ),
-        });
-      await page.close();
       const refused = await browser.newPage({
         viewport: { height: 900, width },
         colorScheme: theme,
       });
-      await refused.goto(`http://127.0.0.1:${port}/?approval&refused`, {
+      await refused.goto(`http://127.0.0.1:${port}/?refused`, {
         waitUntil: "load",
       });
       await refused.evaluate((theme) => {
@@ -369,7 +352,10 @@ try {
       });
       await refusedCard
         .getByRole("option")
-        .filter({ hasText: "Tourtois: Add a widget to your dashboard · M" })
+        .filter({ hasText: "Explore together" })
+        .click();
+      await refusedCard
+        .getByRole("button", { name: "Send", exact: true })
         .click();
       const cause =
         "The App or its permissions changed since this card was shown. Ask for a new card.";
@@ -403,13 +389,13 @@ try {
         await refused.screenshot({
           path: resolve(
             shotsDirectory,
-            `approval-refused-${width}-${theme}.png`,
+            `question-refused-${width}-${theme}.png`,
           ),
         });
       await refused.close();
     }
   process.stdout.write(
-    "a setup question takes the keys at once over an empty or unfocused composer, preserving the ordinary draft, and its answer reads as the person's own message at 1440/390px.\n",
+    "a setup question leaves the keys to the message for its first second, preserving the ordinary draft, and its answer reads as the person's own message at 1440/390px.\n",
   );
 } finally {
   if (browser) await browser.close();

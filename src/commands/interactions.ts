@@ -8,6 +8,12 @@ import {
   type WhistleInteractionHost,
   type WhistleMessageNotice,
 } from "@fungi.computer/whistle/interaction";
+import {
+  approvalQueue,
+  emptyApprovalQueue,
+  type ApprovalCardController,
+  type ApprovalQueue,
+} from "../core/approval-card.js";
 import { DecisionDraft, type AwaitingItem } from "../core/awaiting-answer.js";
 
 /** One interaction a renderer should draw as a dialog or panel. */
@@ -64,6 +70,8 @@ export type ParakeetAwaiting = Readonly<{
 export type ParakeetInteractionState = Readonly<{
   /** Decisions that take over the composer instead of opening a dialog. */
   awaiting: ParakeetAwaiting;
+  /** The requests that wait for approval, and the one on the card. */
+  approvals: ApprovalQueue;
   /** The interaction that needs the human, when one does. */
   open?: ParakeetOpenInteraction | undefined;
   /** A manually opened, live panel row from an admitted client entry. */
@@ -110,18 +118,14 @@ export type ParakeetInteractions = Readonly<{
     /** Bring back the earliest postponed decision, even over a draft. */
     focus: () => void;
   }>;
-  /**
-   * Unfinished decision choices, in memory for this session only. They outlive
-   * the card that drew them, so a card that is hidden and drawn again resumes
-   * the person's choice instead of starting on the first row.
-   */
-  drafts: Readonly<{
-    /** The draft for one record revision, created on first use. */
-    claim: (key: string) => DecisionDraft;
-    /** Forget one draft: its record was answered or postponed for good. */
-    release: (key: string) => void;
-    /** Forget every draft whose key starts with the prefix but is not `keep`. */
-    supersede: (prefix: string, keep: string) => void;
+  /** The requests the approval card shows, one at a time. */
+  approvals: Readonly<{
+    /** Join the queue; the returned function leaves it. */
+    add: (card: ApprovalCardController) => () => void;
+    /** Put the next or the previous request on the card. */
+    move: (delta: 1 | -1) => void;
+    /** The reason started on this exact request, when its card is drawn again. */
+    note: (key: string) => string | undefined;
   }>;
 }>;
 
@@ -137,10 +141,13 @@ export function createParakeetInteractions(): ParakeetInteractions {
       later: new Set(),
       requests: 0,
     },
+    approvals: emptyApprovalQueue,
   };
   let sequence = 0;
   let lastEnd: WhistleInteractionEnd["status"] | undefined;
-  const drafts = new Map<string, DecisionDraft>();
+  // One unfinished denial reason per record: a card that leaves and comes back
+  // for the same revision keeps what the person wrote, another one starts anew.
+  const notes = new Map<string, Readonly<{ key: string; note: string }>>();
   const listeners = new Set<() => void>();
   const toastListeners = new Set<(toast: ParakeetToast) => void>();
   const toast = (next: ParakeetToast) => {
@@ -177,6 +184,15 @@ export function createParakeetInteractions(): ParakeetInteractions {
     return () => {
       removeAwaiting(item.key);
     };
+  };
+  const setApprovals = (
+    cards: readonly ApprovalCardController[],
+    selected?: string,
+  ) => {
+    publish({
+      ...state,
+      approvals: approvalQueue(cards, state.approvals, selected),
+    });
   };
   const closeKey = (key: number) => {
     if (state.open?.key === key) publish({ ...state, open: undefined });
@@ -235,7 +251,6 @@ export function createParakeetInteractions(): ParakeetInteractions {
         }
         leaveQueue = addAwaiting({
           key: `interaction:${String(key)}`,
-          kind: "question",
           arrivedAt: Date.now(),
           host,
         });
@@ -291,21 +306,28 @@ export function createParakeetInteractions(): ParakeetInteractions {
         toastListeners.delete(listener);
       };
     },
-    drafts: {
-      claim: (key) => {
-        const held = drafts.get(key);
-        if (held !== undefined) return held;
-        const created = new DecisionDraft();
-        drafts.set(key, created);
-        return created;
+    approvals: {
+      add: (card) => {
+        setApprovals([
+          ...state.approvals.cards.filter(
+            ({ recordId }) => recordId !== card.recordId,
+          ),
+          card,
+        ]);
+        return () => {
+          if (!state.approvals.cards.includes(card)) return;
+          const { note, step } = card.snapshot().state;
+          if (note === "" || step === "sending") notes.delete(card.recordId);
+          else notes.set(card.recordId, { key: card.key, note });
+          setApprovals(state.approvals.cards.filter((held) => held !== card));
+        };
       },
-      release: (key) => {
-        drafts.delete(key);
+      move: (delta) => {
+        const { cards, position } = state.approvals;
+        const next = cards[position - 1 + delta];
+        if (next !== undefined) setApprovals(cards, next.recordId);
       },
-      supersede: (prefix, keep) => {
-        for (const key of drafts.keys())
-          if (key !== keep && key.startsWith(prefix)) drafts.delete(key);
-      },
+      note: (key) => [...notes.values()].find((held) => held.key === key)?.note,
     },
     attach: (present) => present(presenter),
     lastEnd: () => lastEnd,

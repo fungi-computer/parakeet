@@ -113,7 +113,6 @@ export function useAwaitingDriver(
         if (leave === undefined && host.snapshot().prompt !== undefined) {
           const base = {
             key: row.key,
-            kind: "question" as const,
             arrivedAt: Date.now(),
             host,
           };

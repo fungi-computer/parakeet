@@ -330,6 +330,50 @@ it("offers Add credit, never Retry, for a refusal typed insufficient_credit", ()
   expect(bare.querySelector("button")).toBeNull();
 });
 
+it("says what a refused message needs and sends it again on the cheaper model", async () => {
+  const chooseModel = vi.fn(() => Promise.resolve());
+  const retry = vi.fn();
+  const container = render(
+    { addCredit: vi.fn(), chooseModel },
+    <TimelineItem
+      item={{
+        ...failedRun,
+        repeatCount: 1,
+        modelFailure: {
+          provider: "@fungi",
+          cause: {
+            code: "insufficient_credit",
+            needsUsd: "0.10",
+            cheaper: {
+              providerId: "@fungi",
+              modelId: "luna",
+              name: "GPT-6 Luna",
+            },
+          },
+        },
+      }}
+      onRetry={retry}
+    />,
+  );
+  expect(container.textContent).toContain(
+    "This model needs at least $0.10 free for this message.",
+  );
+  const buttons = [...container.querySelectorAll("button")];
+  expect(buttons.map((button) => button.textContent)).toEqual([
+    "Add credit",
+    "Use GPT-6 Luna",
+  ]);
+  await act(async () => {
+    buttons[1]?.click();
+    await Promise.resolve();
+  });
+  expect(chooseModel).toHaveBeenCalledWith({
+    providerId: "@fungi",
+    modelId: "luna",
+  });
+  expect(retry).toHaveBeenCalledOnce();
+});
+
 it("shows retirement and opens model settings instead of retrying the retired model", () => {
   const chooseModel = vi.fn();
   const retry = vi.fn();

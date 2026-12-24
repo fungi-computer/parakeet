@@ -20,6 +20,22 @@ What the head is doing: at rest, working something out, or talking.
 
 ---
 
+### ApprovalCardProps
+
+```ts
+type ApprovalCardProps = Readonly<{
+  card: ApprovalCardController;
+  position?: number;
+  total?: number;
+  onMove?: (delta) => void;
+  onLeave: () => void;
+}>;
+```
+
+Props for one request on the approval card.
+
+---
+
 ### ComposerModelKeyProps
 
 ```ts
@@ -563,9 +579,16 @@ Whether a model is connected, with the one fix the host offers.
 ```ts
 type ParakeetHostFacts = Readonly<{
   model?: ModelPreference | null;
+  models?: readonly Readonly<{
+    providerId: string;
+    id: string;
+    name: string;
+    upstream?: string;
+  }>[];
   modelSetup?: ParakeetModelSetup;
   billing?: boolean;
   addCredit?: () => void;
+  chooseModel?: (model) => Promise<void>;
   starters?: readonly string[];
 }>;
 ```
@@ -1116,6 +1139,28 @@ const initialToolDisclosure: ToolDisclosureState;
 Defaults only, with no reader choices.
 
 ## Functions
+
+### ApprovalCard()
+
+```ts
+function ApprovalCard(__namedParameters): Element;
+```
+
+One request to approve, above the message box. It never takes the keyboard,
+nothing on it is selected, and only its Approve button can approve. While the
+card has the keyboard, each button's number presses it.
+
+#### Parameters
+
+| Parameter           | Type                                      |
+| ------------------- | ----------------------------------------- |
+| `__namedParameters` | [`ApprovalCardProps`](#approvalcardprops) |
+
+#### Returns
+
+`Element`
+
+---
 
 ### BootCurtainMessage()
 

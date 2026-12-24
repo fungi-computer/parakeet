@@ -34,8 +34,6 @@ export type DecisionComposerProps = Readonly<{
   onRefusal?: ((message: string) => boolean) | undefined;
 }>;
 
-const kindNames = { question: "Question", approval: "Approval" } as const;
-
 /**
  * A decision the Agent waits on, in the composer dock: the decision's rows,
  * an Other line, and Send / Later. It binds one waiting decision to its
@@ -142,20 +140,13 @@ export function DecisionPanel({
     </span>
   );
   const words = (row: DecisionRowView) => (
-    <span
-      className="flex min-w-0 items-baseline gap-sm"
-      title={[row.caption, row.description].filter(Boolean).join(" · ")}
-    >
-      {/* The answer is never cut: only its description gives way. */}
-      <span
-        className={`max-w-full shrink-0 [overflow-wrap:anywhere] ${row.destructive ? "text-error" : ""}`}
-      >
+    <span className="parakeet-decision-words" title={row.description}>
+      {/* The answer and its explanation both stay readable. */}
+      <span className={row.destructive ? "text-error" : undefined}>
         {view.multiple ? row.caption : row.text}
       </span>
-      {row.description === undefined || view.submitOnSelect ? null : (
-        <span className="min-w-0 truncate text-sm opacity-70">
-          {row.description}
-        </span>
+      {row.description === undefined ? null : (
+        <span className="parakeet-decision-description">{row.description}</span>
       )}
     </span>
   );
@@ -173,9 +164,8 @@ export function DecisionPanel({
     <Card
       aria-label={view.label}
       className="parakeet-decision flex flex-col gap-xs p-sm"
-      data-kind={view.kind}
+      data-kind="question"
       data-phase={view.phase}
-      data-submit-on-select={view.submitOnSelect || undefined}
       role="group"
     >
       <div className="parakeet-decision-content">
@@ -183,23 +173,14 @@ export function DecisionPanel({
           request={{
             message: view.title,
             summary: view.summary,
-            facts: view.submitOnSelect
-              ? [
-                  ...view.facts,
-                  ...rows.flatMap((row) =>
-                    row.description === undefined
-                      ? []
-                      : [{ label: row.label, value: row.description }],
-                  ),
-                ]
-              : view.facts,
+            facts: view.facts,
             body: view.body,
             bodyLabel: view.bodyLabel,
             details: view.details.length === 0 ? undefined : view.details,
           }}
           trailing={
             <span className="shrink-0 text-sm opacity-70">
-              {view.counter ?? kindNames[view.kind]}
+              {view.counter ?? "Question"}
             </span>
           }
         />
@@ -243,10 +224,8 @@ export function DecisionPanel({
                   _value: string | null,
                   row: DecisionRowView | null,
                 ) => {
-                  if (row !== null) {
+                  if (row !== null)
                     dispatch({ type: "pick", number: row.index + 1 });
-                    if (view.submitOnSelect) dispatch({ type: "enter" });
-                  }
                 },
               })}
         />
@@ -292,15 +271,17 @@ export function DecisionPanel({
       </div>
       <div className="parakeet-decision-actions">
         <KeycapButton label="Later" tone="neutral" onClick={onLater} />
-        <KeycapButton
-          disabled={!view.canSend}
-          label="Send"
-          onClick={() => {
-            dispatch({ type: "enter" });
-          }}
-          // A disabled Send is a muted key, never a tinted one that reads as an error.
-          tone={view.canSend ? "primary" : "neutral"}
-        />
+        {/* Send is there once there is something to send. */}
+        {view.canSend || sending ? (
+          <KeycapButton
+            disabled={sending}
+            label="Send"
+            onClick={() => {
+              dispatch({ type: "enter" });
+            }}
+            tone={sending ? "neutral" : "primary"}
+          />
+        ) : null}
       </div>
     </Card>
   );

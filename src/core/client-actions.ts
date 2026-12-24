@@ -143,8 +143,12 @@ export function createClientActions(
         return;
       }
       if (retired()) return;
+      // Closing the command's question is an answer, not a failure to report.
+      const dismissed =
+        outcome.status === "failed" &&
+        options.interactions.lastEnd() === "cancelled";
       const error =
-        outcome.status === "handled"
+        outcome.status === "handled" || dismissed
           ? undefined
           : outcome.status === "failed"
             ? outcome.error.message

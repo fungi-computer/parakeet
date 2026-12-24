@@ -1547,13 +1547,15 @@ function createConversationAtoms(
           });
         })
         .catch((cause: unknown) => {
+          reportFailure("confirm a sent prompt", cause);
           if (!mounted) return;
           if (session.reopensOnLoss !== false && serviceUnreachable(cause))
             set(resendLaterAtom, admission.requestId);
           else
             interactions.toast({
               variant: "error",
-              message: `Send outcome unconfirmed; draft saved: ${errorMessage(cause)}`,
+              message:
+                "Couldn’t check whether your message arrived. It is kept here and checked again when the connection is back.",
             });
         })
         .finally(() => {

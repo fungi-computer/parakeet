@@ -17,7 +17,6 @@ const squash = (text: string) => text.replace(/\s+/gu, " ").trim();
 for (const fixture of awaitingFixtures)
   it(`the web composer draws exactly decisionView for ${fixture.name}`, async () => {
     const view = decisionView(fixture.state, fixture.prompt, {
-      kind: fixture.kind,
       position: fixture.position,
       total: fixture.total,
     });

@@ -2,10 +2,13 @@ import type { Story, StoryDefault } from "@ladle/react";
 import { awaitingFixtures } from "@fungi.computer/parakeet-testing";
 import { createWhistleInteractionHost } from "@fungi.computer/whistle/interaction";
 import type { PromptCommand } from "@fungi.computer/session-wire";
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import type { SlashCommandController } from "../src/commands/use-slash-commands.js";
-import { createParakeetInteractions } from "../src/commands/interactions.js";
+import {
+  createParakeetInteractions,
+  type ParakeetInteractions,
+} from "../src/commands/interactions.js";
 import {
   ChatComposer,
   type ChatComposerProps,
@@ -16,7 +19,13 @@ import {
   type AwaitingItem,
 } from "../src/core/awaiting-answer.js";
 import type { TimelineItem as TimelineRow } from "../src/store/types.js";
-import { approvalCardCopy } from "../src/core/approval-decision.js";
+import type {
+  ApprovalAnswerInput,
+  ApprovalFacts,
+  ApprovalReview,
+  ApprovalSource,
+} from "../src/core/approval-decision.js";
+import { useApprovalAwaiting } from "../src/use-approval-awaiting.js";
 import "@fungi.computer/caps/styles.css";
 import "@fungi.computer/parakeet/styles.css";
 
@@ -68,165 +77,170 @@ function swatches(): NonNullable<PromptCommand["images"]> {
 }
 
 /** A real Whistle host holding one fixture decision, as the composer receives it. */
-/** An App's write card, worded by the real approval copy from the method's own label. */
-function appWriteApproval(
-  longPath = false,
-): Pick<(typeof awaitingFixtures)[number], "kind" | "prompt"> {
-  const path = longPath
-    ? "/workspace/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/notes/../../.ssh/authorized_keys"
-    : "/workspace/notes/garden.md";
-  const inputJson = JSON.stringify({
-    path,
-    content: "# Garden\nMoss notes.",
-    expectedContent: "# Garden\nOlder notes.",
-  });
-  const card = approvalCardCopy(
+type Waiting = Readonly<{
+  id: string;
+  inputJson: string;
+  subject: NonNullable<ApprovalFacts["record"]["description"]["subject"]>;
+  reversibility?: string;
+  review?: ApprovalReview;
+}>;
+
+const notes = JSON.stringify({
+  path: "/workspace/notes/garden.md",
+  content: "# Garden\nMoss notes.",
+  expectedContent: "# Garden\nOlder notes.",
+});
+/** Literal shell punctuation is data, never executed by this fixture. */
+const shell = (command: string): Waiting => ({
+  id: "shell",
+  inputJson: "{}",
+  subject: {
+    origin: "host",
+    displayName: "Computer",
+    operationLabel: "Run a command",
+  },
+  reversibility: "irreversible-external",
+  review: {
+    form: "shell",
+    kind: "exec",
+    command,
+    cwd: "/home/you/garden",
+    justification: "Check the garden's own tests before the change",
+    prefix: ["pnpm", "test"],
+    alwaysAllowCoverage:
+      "Any Agent in this project can then run “pnpm test …” without asking.",
+  },
+});
+const appWrite: Waiting = {
+  id: "app-write",
+  inputJson: notes,
+  subject: {
+    origin: "app",
+    displayName: "Inkcap",
+    operationLabel: "Save a file on your Computer",
+  },
+};
+const awaitingApprovals = {
+  command: [shell("pnpm test --run garden")],
+  "app write": [appWrite],
+  "shell characters": [shell("echo `rm -rf ~/w` \\\\server")],
+  "long path": [
     {
+      ...appWrite,
+      id: "long-path",
+      inputJson: JSON.stringify({
+        path: `/workspace/${"notes/".repeat(60)}../../.ssh/authorized_keys`,
+        content: "# Garden",
+      }),
+    },
+  ],
+  "long command": [
+    shell(
+      Array.from(
+        { length: 12 },
+        (_, at) => `printf 'bed %s' ${String(at + 1)} >> garden.txt`,
+      ).join("\n"),
+    ),
+  ],
+  "too big": [{ ...appWrite, inputJson: JSON.stringify("x".repeat(200_001)) }],
+  several: [
+    shell("pnpm test --run garden"),
+    appWrite,
+    {
+      ...appWrite,
+      id: "third",
+      inputJson: JSON.stringify({ path: "/workspace/notes/pond.md" }),
+    },
+  ],
+} satisfies Record<string, readonly Waiting[]>;
+
+/** Every answer the page sent, for the browser proof. */
+const sent: ApprovalAnswerInput[] = [];
+Reflect.set(globalThis, "approvalAnswers", sent);
+
+/** The real owner of one waiting request; an answer removes it. */
+function WaitingApproval({
+  waiting,
+  order,
+  store,
+}: Readonly<{
+  waiting: Waiting;
+  order: number;
+  store: ParakeetInteractions;
+}>) {
+  const [source] = useState(() => {
+    const listeners = new Set<() => void>();
+    let view: ApprovalFacts | undefined = {
+      inputJson: waiting.inputJson,
+      canAnswer: true,
+      fingerprint: "f".repeat(64),
       record: {
-        recordId: "approval-1",
+        recordId: waiting.id,
         revision: 1,
         requester: {
-          displayName: "Shiitake",
+          displayName: "Gardener",
           agentId: "agent-1",
           sessionId: "session-1",
           principalId: "agent-1",
         },
         module: "attachment-1",
-        operation: "writeFile",
+        operation: "write",
         access: "write",
         description: {
-          subject: {
-            displayName: "Inkcap",
-            operationLabel: "Save a file on your Computer",
-          },
-          fields: [
-            {
-              label: "Content",
-              value: JSON.stringify("# Garden\nMoss notes."),
-            },
-            {
-              label: "Expected content",
-              value: JSON.stringify("# Garden\nOlder notes."),
-            },
-            {
-              label: "Path",
-              value: JSON.stringify(path),
-            },
-          ],
-          inputBytes: new TextEncoder().encode(inputJson).length,
-          inputSha256: longPath
-            ? "1c8cf860cba67290ece831604383282fa97350abf8a5ea9e3737c376ac9a82db"
-            : "c1696cf7ea9e7351892bea5f7c3f950bd7bf7a12d19d6c5713351cc1577ac74b",
+          subject: waiting.subject,
+          inputBytes: new TextEncoder().encode(waiting.inputJson).length,
+          inputSha256: "0123456789abcdef".repeat(4),
         },
-        reversibility: "reversible",
-        expiresAt: start + 600_000,
+        reversibility: waiting.reversibility ?? "reversible",
+        requestedAt: order,
+        expiresAt: Date.now() + 3_600_000,
       },
-      inputJson,
-      canAnswer: true,
-    },
-    undefined,
-    { width: 60, home: "/home/you", now: start },
-  );
-  return {
-    kind: "approval",
-    prompt: {
-      type: "decision",
-      message: card.content.title,
-      summary: card.content.summary ?? "",
-      facts: [...(card.content.facts ?? [])],
-      details: [...(card.content.details ?? [])],
-      options: [
-        { value: "approve", label: "Approve once" },
-        { value: "deny", label: "Deny" },
-      ],
-      other: {
-        label: "Deny and say why…",
-        placeholder: "A short reason for the Agent (optional)",
-        maxLength: 512,
-        blank: "deny",
+    };
+    const owner: ApprovalSource = {
+      snapshot: () => view,
+      subscribe: (listener) => {
+        listeners.add(listener);
+        return () => {
+          listeners.delete(listener);
+        };
       },
-    },
-  };
-}
-
-/** Literal shell punctuation is data, never executed by this fixture. */
-function shellApproval(
-  long = false,
-): Pick<(typeof awaitingFixtures)[number], "kind" | "prompt"> {
-  const base = appWriteApproval();
-  const command = long
-    ? "printf " + "reviewed-argument ".repeat(45) + "/important/end.txt"
-    : "echo `rm -rf ~/w` \\\\server";
-  const card = approvalCardCopy(
-    {
-      inputJson: "{}",
-      canAnswer: true,
-      record: {
-        recordId: "shell-review",
-        revision: 1,
-        requester: {
-          displayName: "Shiitake",
-          agentId: "agent-1",
-          sessionId: "session-1",
-          principalId: "agent-1",
-        },
-        module: "exec",
-        operation: "run",
-        access: "external",
-        description: {
-          inputBytes: 2,
-          inputSha256:
-            "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
-        },
-        reversibility: "irreversible-external",
-        expiresAt: start + 600000,
+      review: waiting.review,
+      family: undefined,
+      answer: (input) => {
+        sent.push(input);
+        view = undefined;
+        for (const listener of listeners) listener();
+        return Promise.resolve({ kind: "answered" });
       },
-    },
-    {
-      command,
-      cwd: "/workspace",
-      justification: "Review the exact command before allowing it",
-      form: "shell",
-      kind: "exec",
-    },
-    { width: 60, home: "/home/you", now: start },
-  );
-  return {
-    kind: "approval",
-    prompt: {
-      ...base.prompt,
-      message: card.content.title,
-      summary: card.content.summary,
-      body: card.content.body,
-      bodyLabel: card.content.bodyLabel,
-      facts: [...(card.content.facts ?? [])],
-      details: [...(card.content.details ?? [])],
-    },
-  };
+    };
+    return owner;
+  });
+  useApprovalAwaiting({
+    source,
+    store,
+    home: "/home/you",
+    width: 72,
+    noteLimit: 512,
+    onFailure: () => undefined,
+  });
+  return null;
 }
 
 function waitingDecision(name: string): AwaitingItem {
-  const fixture =
-    name === "approval shell characters"
-      ? shellApproval()
-      : name === "approval long command"
-        ? shellApproval(true)
-        : name === "approval long path"
-          ? appWriteApproval(true)
-          : name === "approval app write"
-            ? appWriteApproval()
-            : awaitingFixtures.find((entry) => entry.name === name);
+  const fixture = awaitingFixtures.find((entry) => entry.name === name);
   if (fixture === undefined) throw new Error(`No awaiting fixture ${name}`);
   const host = createWhistleInteractionHost({ title: fixture.prompt.message });
   void host.begin().interaction.prompt(fixture.prompt);
-  return { key: name, kind: fixture.kind, arrivedAt: start, host };
+  return { key: name, arrivedAt: start, host };
 }
 
 /** The Session's own commands behind the toolbar keys, as a host registers them. */
 const registered = new Set(["model", "thinking", "compact"]);
 
-function slashFor(item: AwaitingItem | undefined): SlashCommandController {
-  const store = createParakeetInteractions();
+function slashFor(
+  item: AwaitingItem | undefined,
+  store: ParakeetInteractions,
+): SlashCommandController {
   return {
     completion: { kind: "none" },
     open: false,
@@ -295,6 +309,7 @@ type Scene = Readonly<{
   draft?: string;
   images?: boolean;
   decision?: string;
+  approvals?: keyof typeof awaitingApprovals;
 }>;
 
 /** The chat page around the composer: the timeline above, the composer docked below. */
@@ -306,14 +321,21 @@ function page(scene: Scene): Story {
     const [images, setImages] = useState(() =>
       scene.images === true ? swatches() : undefined,
     );
-    const slash = useMemo(
+    const [store] = useState(createParakeetInteractions);
+    const base = useMemo(
       () =>
         slashFor(
           scene.decision === undefined
             ? undefined
             : waitingDecision(scene.decision),
+          store,
         ),
-      [],
+      [store],
+    );
+    const interactions = useSyncExternalStore(store.subscribe, store.snapshot);
+    const slash = useMemo(
+      () => ({ ...base, interactions }),
+      [base, interactions],
     );
     const busy = status !== "idle" && status !== "error";
     return (
@@ -321,6 +343,16 @@ function page(scene: Scene): Story {
         className="fixed inset-0 flex flex-col bg-base-100"
         data-composer-page=""
       >
+        {scene.approvals === undefined
+          ? null
+          : awaitingApprovals[scene.approvals].map((waiting, order) => (
+              <WaitingApproval
+                key={waiting.id}
+                order={order}
+                store={store}
+                waiting={waiting}
+              />
+            ))}
         <div
           className="parakeet prose min-h-0 w-full max-w-none flex-1 overflow-y-auto px-md py-md"
           style={
@@ -384,18 +416,18 @@ export const Attachments = page({
   draft: "These are the two bed layouts I sketched.",
 });
 export const QuestionTakeover = page({ decision: "single" });
-export const ApprovalTakeover = page({
-  decision: "approval",
+export const ApprovalCommand = page({
+  approvals: "command",
+  draft: "Also check the pond while you are there",
 });
-export const ApprovalAppWrite = page({ decision: "approval app write" });
+export const ApprovalAppWrite = page({ approvals: "app write" });
+export const ApprovalShellCharacters = page({ approvals: "shell characters" });
+export const ApprovalLongPath = page({ approvals: "long path" });
+export const ApprovalLongCommand = page({ approvals: "long command" });
+export const ApprovalTooBig = page({ approvals: "too big" });
+export const ApprovalSeveral = page({ approvals: "several" });
 
 /** Pick a phone photo with Attach; resizing finishes before the draft receives it. */
 export const AttachPhonePhoto = page({
   draft: "What is growing in this photo?",
 });
-
-export const ApprovalShellCharacters = page({
-  decision: "approval shell characters",
-});
-export const ApprovalLongPath = page({ decision: "approval long path" });
-export const ApprovalLongCommand = page({ decision: "approval long command" });

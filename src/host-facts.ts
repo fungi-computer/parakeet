@@ -3,6 +3,7 @@ import type { TimelineController } from "./conversation.js";
 import type { ModelPreference } from "@fungi.computer/session-wire/model-preference";
 import { createContext } from "react";
 import {
+  cutTwiceSentence,
   providerDisplayNames,
   supplierCause,
   supplierCauseSentence,
@@ -26,12 +27,27 @@ export type ParakeetModelSetup = Readonly<{
 export type ParakeetHostFacts = Readonly<{
   /** Effective next-turn model resolved by the host; undefined means unknown, null means none. */
   model?: ModelPreference | null | undefined;
+  /** The models the host offers, by the names it gives them in its picker. */
+  models?:
+    | readonly Readonly<{
+        /** The provider this host lists the model under. */
+        providerId: string;
+        /** The host's id for the model, as a choice carries it. */
+        id: string;
+        /** What the host's picker calls it. */
+        name: string;
+        /** The address a recorded reply names instead of the id, when it differs. */
+        upstream?: string | undefined;
+      }>[]
+    | undefined;
   /** Absent means unknown: failures show as failures, never as setup. */
   modelSetup?: ParakeetModelSetup | undefined;
   /** False when the host has no billing, so no sentence promises or denies credits. Default true. */
   billing?: boolean | undefined;
   /** Opens the host's billing so a Team out of credit can add some; absent, the failure offers no button. */
   addCredit?: (() => void) | undefined;
+  /** Chooses this conversation's model; absent, a refusal offers no other model. */
+  chooseModel?: ((model: ModelPreference) => Promise<void>) | undefined;
   /** One-click prompts the empty conversation offers; each sends as written. */
   starters?: readonly string[] | undefined;
 }>;
@@ -60,6 +76,8 @@ export type PlainModelFailure = Readonly<{
   usageLimit: boolean;
   /** The Team's credit cannot cover the request; the fix is adding credit, not a retry. */
   needsCredit: boolean;
+  /** A cheaper model that the free credit covers for the same request. */
+  cheaper?: Readonly<{ providerId: string; modelId: string; name: string }>;
   message: string;
   detail: string;
 }>;
@@ -78,7 +96,8 @@ export function plainModelFailure(
     needsCredit: false,
     detail: text,
   };
-  const code = failure.cause.code;
+  const { cause: failed } = failure;
+  const { code } = failed;
   if (code === "usage-limit-reached") {
     const name = providerDisplayNames.get(failure.provider) ?? failure.provider;
     return {
@@ -87,12 +106,19 @@ export function plainModelFailure(
       message: `${name} usage limit reached.`,
     };
   }
-  if (code === "insufficient_credit")
+  if (failed.code === "insufficient_credit")
     return {
       ...base,
       needsCredit: true,
-      // One line for every such refusal: a smaller model may not fit either.
-      message: "Not enough credit for this.",
+      message:
+        failed.cutTwice === true
+          ? cutTwiceSentence
+          : failed.needsUsd === undefined
+            ? "Not enough credit for this."
+            : "Not enough credit. This model needs at least $" +
+              failed.needsUsd +
+              " free for this message.",
+      ...(failed.cheaper !== undefined && { cheaper: failed.cheaper }),
     };
   const cause = supplierCause(failure.cause);
   return {
@@ -107,8 +133,24 @@ export function plainModelFailure(
   };
 }
 
-/** A recorded reply wins until a newer choice; before a reply, show the inherited selection. */
+/** The model the composer names, by the host's own name for it when it has one. */
 export function composerModel(
+  { model: host, models }: Pick<ParakeetHostFacts, "model" | "models">,
+  timeline: Pick<TimelineController, "model" | "modelAfterChoice">,
+): ChatComposerModel | undefined {
+  const model = nextTurnModel(host, timeline);
+  if (model === undefined) return undefined;
+  // A choice carries the host's id; a recorded reply, the gateway's address.
+  const name = models?.find(
+    (offered) =>
+      (offered.providerId === model.provider && offered.id === model.model) ||
+      offered.upstream === model.model,
+  )?.name;
+  return name === undefined ? model : { ...model, name };
+}
+
+/** A recorded reply wins until a newer choice; before a reply, show the inherited selection. */
+function nextTurnModel(
   host: ParakeetHostFacts["model"],
   timeline: Pick<TimelineController, "model" | "modelAfterChoice">,
 ): ChatComposerModel | undefined {

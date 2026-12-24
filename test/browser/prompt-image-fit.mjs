@@ -202,8 +202,8 @@ try {
     [257, 1],
   ]);
   assert.ok(result.sourceBytes > 1024 * 1024);
-  assert.ok(result.total <= 1024 * 1024);
-  assert.deepEqual(result.mimeTypes, Array(8).fill("image/jpeg"));
+  assert.ok(result.total <= 1_700_000);
+  assert.deepEqual(result.mimeTypes, Array(8).fill("image/webp"));
   for (const [width, height] of result.dimensions) {
     assert.ok(width <= 1568);
     assert.ok(Math.abs(width / height - 4 / 3) < 0.01);
@@ -241,17 +241,19 @@ try {
         blob,
         original.length,
       );
-      const refusal = await globalThis.promptImages
-        .fitPromptImage(blob, original.length - 1)
-        .then(
-          () => null,
-          (cause) => cause.message,
-        );
+      const still = await globalThis.promptImages.fitPromptImage(
+        // Decoders ignore what follows the image, so this one is only heavier.
+        new globalThis.Blob([bytes, new Uint8Array(20_000)], {
+          type: input.mimeType,
+        }),
+        10_000,
+      );
       results.push({
         mimeType: image.mimeType,
         exact: image.data === original,
         frames,
-        refusal,
+        still: still.mimeType,
+        notice: globalThis.promptImages.promptImageNotice([still]),
       });
     }
     return results;
@@ -261,15 +263,15 @@ try {
       mimeType: "image/gif",
       exact: true,
       frames: 2,
-      refusal:
-        "Animated GIFs can't be resized; remove it or attach a still image",
+      still: "image/webp",
+      notice: "An animation was too large, so only its first frame is sent.",
     },
     {
       mimeType: "image/webp",
       exact: true,
       frames: 2,
-      refusal:
-        "Animated WebP images can't be resized; remove it or attach a still image",
+      still: "image/webp",
+      notice: "An animation was too large, so only its first frame is sent.",
     },
   ]);
   process.stdout.write(

@@ -50,12 +50,11 @@ function run(
 
 const item = (key: string, arrivedAt: number): AwaitingItem => ({
   key,
-  kind: "question",
   arrivedAt,
   host: createWhistleInteractionHost({ title: key }),
 });
 
-describe("a pending approval's retained choice", () => {
+describe("a question's retained choice", () => {
   const approval: DecisionPrompt = {
     type: "decision",
     message: "Allow Tourtois to add a widget to your dashboard?",
@@ -70,33 +69,7 @@ describe("a pending approval's retained choice", () => {
     ...approval,
     options: approval.options.filter((option) => option.value !== "family"),
   };
-  const context = { kind: "approval" as const, position: 1, total: 1 };
-
-  it("never recommends or preselects an approval, while questions retain their recommendation", () => {
-    const state = new DecisionDraft().restore(approval);
-    const view = decisionView(state, approval, context);
-    expect(
-      view.rows.every(
-        (row) => !row.recommended && !row.highlighted && !row.toggled,
-      ),
-    ).toBe(true);
-    expect(view.rows.map((row) => row.text)).toEqual([
-      "1. Approve once",
-      "2. Always allow Tourtois to make changes",
-      "3. Deny",
-      "4. Deny and say why…",
-    ]);
-    expect(view.canSend).toBe(false);
-    expect(run([{ type: "enter" }], approval, state).effects).toEqual([]);
-    const question = decisionView(state, approval, {
-      ...context,
-      kind: "question",
-    });
-    expect(question.rows[0]).toMatchObject({
-      recommended: true,
-      caption: "Approve once (recommended)",
-    });
-  });
+  const context = { position: 1, total: 1 };
 
   it("keeps Deny by value when policy options move and does not replay a sending state", () => {
     const sent = run(
@@ -112,7 +85,7 @@ describe("a pending approval's retained choice", () => {
     ]);
   });
 
-  it("opens an approval with nothing selected and Enter inert when nothing is remembered", () => {
+  it("opens with nothing selected and Enter inert when nothing is remembered", () => {
     const draft = new DecisionDraft();
     for (let drawn = 0; drawn < 2; drawn += 1) {
       const state = draft.restore(approval);
@@ -251,7 +224,6 @@ describe("the decision reducer", () => {
     });
     expect(
       decisionView(refused.state, prompt(), {
-        kind: "question",
         position: 1,
         total: 1,
       }).status,
@@ -265,7 +237,6 @@ describe("the decision reducer", () => {
 describe("the decision view", () => {
   it("marks the first option recommended and counts a queue", () => {
     const view = decisionView(initialDecisionState(), prompt(), {
-      kind: "question",
       position: 2,
       total: 3,
     });
@@ -282,6 +253,27 @@ describe("the decision view", () => {
     expect(view.hints.at(-1)).toMatchObject({ keys: "Esc", label: "later" });
   });
 
+  it("names the numbers first, and after Enter without a choice points at them", () => {
+    const line = (state: DecisionState) =>
+      decisionView(state, prompt(), {
+        position: 1,
+        total: 1,
+      }).hints.map(({ keys, label }) => `${keys} ${label}`);
+    const fresh = unselectedDecisionState();
+    expect(line(fresh)[0]).toBe("1-4 or arrows choose");
+    expect(line(fresh)[1]).toBe("Enter confirm");
+    const pressed = reduceDecision(fresh, { type: "enter" }, prompt());
+    expect(pressed.effect).toBeUndefined();
+    expect(line(pressed.state)[0]).toBe("Choose first: 1-4 or arrows");
+    expect(line(pressed.state)).not.toContain("Enter confirm");
+    const chosen = reduceDecision(
+      pressed.state,
+      { type: "pick", number: 1 },
+      prompt(),
+    );
+    expect(line(chosen.state)[0]).toBe("1-4 or arrows choose");
+  });
+
   it("draws toggles for a multiple decision and names Esc as back on the Other line", () => {
     const decision = prompt(true);
     const { state } = run(
@@ -289,7 +281,6 @@ describe("the decision view", () => {
       decision,
     );
     const view = decisionView(state, decision, {
-      kind: "question",
       position: 1,
       total: 1,
     });
@@ -368,7 +359,6 @@ describe("approval decisions", () => {
   it("a blank Other line names what Enter will do", () => {
     const { state } = run([{ type: "pick", number: 3 }], approval());
     const view = decisionView(state, approval(), {
-      kind: "approval",
       position: 1,
       total: 1,
     });
@@ -383,7 +373,6 @@ describe("approval decisions", () => {
     expect(effects).toEqual([{ type: "answer", selected: ["back"] }]);
     expect(state.phase).toBe("sending");
     const view = decisionView(initialDecisionState(), confirm(), {
-      kind: "approval",
       position: 1,
       total: 1,
     });
@@ -416,7 +405,7 @@ describe("approval safety after backing out", () => {
     ],
     other: { label: "Deny and say why…", maxLength: 512, blank: "deny" },
   };
-  const context = { kind: "approval" as const, position: 1, total: 1 };
+  const context = { position: 1, total: 1 };
   it("Esc after a typed denial cannot turn Enter into approval", () => {
     const result = run(
       [
@@ -467,22 +456,5 @@ describe("approval safety after backing out", () => {
     expect(restored.other).toBe("Use the sandbox");
     expect(decisionView(restored, approval, context).canSend).toBe(false);
     expect(run([{ type: "enter" }], approval, restored).effects).toEqual([]);
-  });
-  it("an approval-backed Agent question never recommends its write", () => {
-    const view = decisionView(
-      unselectedDecisionState(),
-      { ...approval, submitOnSelect: true },
-      { ...context, kind: "question" },
-    );
-    expect(
-      view.rows.every(
-        (row) => !row.recommended && !row.caption.includes("(recommended)"),
-      ),
-    ).toBe(true);
-    const ordinary = decisionView(unselectedDecisionState(), prompt(), {
-      ...context,
-      kind: "question",
-    });
-    expect(ordinary.rows[0]?.caption).toBe("SQLite (recommended)");
   });
 });

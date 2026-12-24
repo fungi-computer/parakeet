@@ -368,6 +368,7 @@ The decisions waiting on the person; the current one shows above the composer.
 ```ts
 type ParakeetInteractionState = Readonly<{
   awaiting: ParakeetAwaiting;
+  approvals: ApprovalQueue;
   open?: ParakeetOpenInteraction;
   inspection?: Readonly<{
     entryId: string;
@@ -400,10 +401,10 @@ type ParakeetInteractions = Readonly<{
     later: (key) => void;
     focus: () => void;
   }>;
-  drafts: Readonly<{
-    claim: (key) => DecisionDraft;
-    release: (key) => void;
-    supersede: (prefix, keep) => void;
+  approvals: Readonly<{
+    add: (card) => () => void;
+    move: (delta) => void;
+    note: (key) => string | undefined;
   }>;
 }>;
 ```
@@ -555,6 +556,154 @@ Result of retrying the shared Session observation.
 
 ---
 
+### ApprovalCardStep
+
+```ts
+type ApprovalCardStep = "review" | "why-not" | "rule" | "sending" | "over";
+```
+
+Which question the card asks now.
+
+---
+
+### ApprovalCardState
+
+```ts
+type ApprovalCardState = Readonly<{
+  step: ApprovalCardStep;
+  armed: boolean;
+  whole: boolean;
+  details: boolean;
+  note: string;
+  ruleOn: boolean;
+}>;
+```
+
+Everything the card remembers about one request.
+
+---
+
+### ApprovalCardAction
+
+```ts
+type ApprovalCardAction = Readonly<
+  | {
+      type: "appear";
+    }
+  | {
+      type: "settled";
+    }
+  | {
+      type: "approve";
+    }
+  | {
+      type: "deny";
+    }
+  | {
+      type: "note";
+      text: string;
+    }
+  | {
+      type: "back";
+    }
+  | {
+      type: "details";
+    }
+  | {
+      type: "show-all";
+    }
+  | {
+      type: "rule";
+    }
+  | {
+      type: "confirm-rule";
+    }
+  | {
+      type: "expired";
+    }
+  | {
+      type: "returned";
+      ruleOn: boolean;
+    }
+>;
+```
+
+What a person did on the card, or the half second ending. Only the Approve
+button, or its number while the card has the keys, sends `approve`; nothing is
+preselected.
+
+---
+
+### ApprovalCardView
+
+```ts
+type ApprovalCardView = Readonly<{
+  copy: ApprovalCardCopy;
+  state: ApprovalCardState;
+  content: readonly ApprovalEntry[];
+  hiddenLines: number | undefined;
+  canApprove: boolean;
+}>;
+```
+
+What both renderers draw for one request.
+
+---
+
+### ApprovalCardController
+
+```ts
+type ApprovalCardController = Readonly<{
+  key: string;
+  recordId: string;
+  requestedAt: number;
+  noteLimit: number;
+  snapshot: () => ApprovalCardView;
+  subscribe: (listener) => () => void;
+  dispatch: (action) => void;
+  resize: (columns) => void;
+  dispose: () => void;
+}>;
+```
+
+One request on a card: its state, and the only way to answer it.
+
+---
+
+### ApprovalCardOptions
+
+```ts
+type ApprovalCardOptions = Readonly<{
+  view: ApprovalFacts;
+  source: ApprovalSource;
+  home: string;
+  columns: number;
+  noteLimit: number;
+  note?: string;
+  onRefusal: (message) => void;
+  onFailure: (cause) => void;
+  onAnswered: () => void;
+}>;
+```
+
+What one card needs from its surface.
+
+---
+
+### ApprovalQueue
+
+```ts
+type ApprovalQueue = Readonly<{
+  cards: readonly ApprovalCardController[];
+  current?: ApprovalCardController;
+  position: number;
+}>;
+```
+
+The requests that wait on this person, and the one on the card.
+
+---
+
 ### ApprovalFacts
 
 ```ts
@@ -574,6 +723,7 @@ type ApprovalFacts = Readonly<{
     access: string;
     description: Readonly<{
       subject?: Readonly<{
+        origin?: "app" | "host";
         displayName: string;
         operationLabel: string;
       }>;
@@ -587,9 +737,11 @@ type ApprovalFacts = Readonly<{
       inputSha256: string;
     }>;
     reversibility: string;
+    requestedAt: number;
     expiresAt: number;
   }>;
   canAnswer: boolean;
+  fingerprint?: string | null;
 }>;
 ```
 
@@ -635,36 +787,41 @@ One labelled value in a card's facts or details.
 
 ---
 
-### ApprovalContent
+### ApprovalRuleCopy
 
 ```ts
-type ApprovalContent = Readonly<{
+type ApprovalRuleCopy = Readonly<{
+  label: string;
   title: string;
-  summary?: string;
-  facts?: readonly ApprovalEntry[];
-  body?: string;
-  bodyLabel?: string;
-  details?: readonly ApprovalEntry[];
+  body: string;
+  facts: readonly ApprovalEntry[];
+  note?: string;
+  confirm: string;
+  active?: string;
 }>;
 ```
 
-The words an approval prompt carries above its choices.
+A standing permission the person may give instead of one approval.
 
 ---
 
-### ApprovalCard
+### ApprovalCardCopy
 
 ```ts
-type ApprovalCard = Readonly<{
-  content: ApprovalContent;
-  always?: string;
-  confirmation?: ApprovalContent & object;
-  confirmWarning?: string;
-  confirmYes?: string;
+type ApprovalCardCopy = Readonly<{
+  heading: string;
+  with?: string;
+  summary?: string;
+  content: readonly ApprovalEntry[];
+  beginning?: string;
+  facts: readonly ApprovalEntry[];
+  unshowable?: string;
+  details: readonly ApprovalEntry[];
+  rule?: ApprovalRuleCopy;
 }>;
 ```
 
-Everything one approval shows, and what Always allow would confirm.
+Everything one approval card shows, already safe to draw.
 
 ---
 
@@ -685,6 +842,7 @@ type ApprovalAnswerInput = Readonly<{
   recordId: string;
   decision: ApprovalDecision;
   expectedRevision: number;
+  fingerprint?: string | null;
   denialNote?: string;
 }>;
 ```
@@ -715,13 +873,7 @@ type ApprovalSource = Readonly<{
   review?: ApprovalReview;
   answer: (input) => Promise<ApprovalAnswerResult>;
   family?: Readonly<{
-    label: string;
-    confirmation?: Readonly<{
-      title: string;
-      label: string;
-    }>;
-    summary?: string;
-    activeSummary?: string;
+    copy: ApprovalRuleCopy;
     enable: () => Promise<boolean>;
   }>;
 }>;
@@ -731,69 +883,11 @@ Where approvals come from and where answers go.
 
 ---
 
-### ApprovalAnswered
-
-```ts
-type ApprovalAnswered = Readonly<{
-  kind: "answered";
-}>;
-```
-
-The answer was sent.
-
----
-
-### ApprovalRefused
-
-```ts
-type ApprovalRefused = Readonly<{
-  kind: "refused";
-  message: string;
-}>;
-```
-
-The answer was refused, or could not be sent.
-
----
-
-### ApprovalAbandoned
-
-```ts
-type ApprovalAbandoned = Readonly<{
-  kind: "abandoned";
-}>;
-```
-
-The record changed or went away before an answer was sent.
-
----
-
-### ApprovalOutcome
-
-```ts
-type ApprovalOutcome = ApprovalAnswered | ApprovalRefused | ApprovalAbandoned;
-```
-
-How asking ended.
-
----
-
-### AwaitingKind
-
-```ts
-type AwaitingKind = "question" | "approval";
-```
-
-What the Agent needs from the person.
-
----
-
 ### AwaitingItem
 
 ```ts
 type AwaitingItem = Readonly<{
   key: string;
-  kind: AwaitingKind;
   arrivedAt: number;
   host: WhistleInteractionHost;
   toolCallId?: string;
@@ -851,6 +945,7 @@ type DecisionState = Readonly<{
   phase: DecisionPhase;
   refusal?: string;
   details: boolean;
+  unchosen?: boolean;
 }>;
 ```
 
@@ -960,7 +1055,6 @@ One drawn row of a decision.
 
 ```ts
 type DecisionView = Readonly<{
-  kind: AwaitingKind;
   label: string;
   title: string;
   counter?: string;
@@ -984,7 +1078,6 @@ type DecisionView = Readonly<{
     focused: boolean;
     maxLength: number;
   }>;
-  submitOnSelect: boolean;
   multiple: boolean;
   phase: DecisionPhase;
   canSend: boolean;
@@ -1244,6 +1337,17 @@ type DecisionController = Readonly<{
 One decision being answered, ready for a renderer to draw and drive.
 
 ## Variables
+
+### cardKeysDelay
+
+```ts
+const cardKeysDelay: 1000 = 1_000;
+```
+
+How long after a card appears the keys still belong to the message field, in
+milliseconds: a key pressed then was meant for a message.
+
+---
 
 ### toolKindSigils
 
@@ -2004,27 +2108,47 @@ The selected Session's ordinary command interaction owner.
 
 ---
 
-### approvalCardCopy()
+### createApprovalCard()
 
 ```ts
-function approvalCardCopy(view, review, options): ApprovalCard;
+function createApprovalCard(options): ApprovalCardController;
 ```
 
-The words of one approval. A connected tool gets its effect; a command the Agent
-wants to run outside the sandbox gets its folder, reason and rule. `home`
-shortens paths inside it to `~`; `now` dates the expiry.
+Hold one request on a card. Its answer names the record, the revision and the
+fingerprint that were shown, and is sent only while the source still has them.
 
 #### Parameters
 
-| Parameter | Type                                                                                                                                                                                                                                                                                                                                                                                                 |
-| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `view`    | [`ApprovalFacts`](#approvalfacts)                                                                                                                                                                                                                                                                                                                                                                    |
-| `review`  | \| `Readonly`\<\{ `command`: `string`; `cwd`: `string`; `justification`: `string`; `form`: `"direct"` \| `"shell"`; `kind`: `"exec"` \| `"extension-install"`; `argv?`: readonly `string`[]; `prefix?`: readonly `string`[]; `alwaysAllowCoverage?`: `string`; `alwaysAllowUnavailableReason?`: `string`; `risk?`: `Readonly`\<\{ `summary`: `string`; `detail`: `string`; \}\>; \}\> \| `undefined` |
-| `options` | `Readonly`\<\{ `width`: `number`; `home`: `string`; `now`: `number`; \}\>                                                                                                                                                                                                                                                                                                                            |
+| Parameter | Type                                          |
+| --------- | --------------------------------------------- |
+| `options` | [`ApprovalCardOptions`](#approvalcardoptions) |
 
 #### Returns
 
-[`ApprovalCard`](#approvalcard)
+[`ApprovalCardController`](#approvalcardcontroller)
+
+---
+
+### approvalCardCopy()
+
+```ts
+function approvalCardCopy(view, source, options): ApprovalCardCopy;
+```
+
+The words of one approval. `home` shortens a folder inside it to `~`; `now`
+dates the expiry.
+
+#### Parameters
+
+| Parameter | Type                                                                    |
+| --------- | ----------------------------------------------------------------------- |
+| `view`    | [`ApprovalFacts`](#approvalfacts)                                       |
+| `source`  | `Pick`\<[`ApprovalSource`](#approvalsource), `"review"` \| `"family"`\> |
+| `options` | `Readonly`\<\{ `home`: `string`; `now`: `number`; \}\>                  |
+
+#### Returns
+
+[`ApprovalCardCopy`](#approvalcardcopy)
 
 ---
 
@@ -2035,6 +2159,7 @@ function approvalRefusal(
   reason,
   decision,
 ):
+  | "This request changed, or this page is out of date. Nothing ran. Reload and look again."
   | "This request changed. Look again before answering."
   | "This request expired. Nothing ran."
   | "This request is gone. Nothing ran. Ask the Agent to try again."
@@ -2061,6 +2186,8 @@ What an answer was refused for, in words for the person.
 
 #### Returns
 
+\|
+`"This request changed, or this page is out of date. Nothing ran. Reload and look again."`
 \| `"This request changed. Look again before answering."` \|
 `"This request expired. Nothing ran."` \|
 `"This request is gone. Nothing ran. Ask the Agent to try again."` \|
@@ -2075,31 +2202,6 @@ What an answer was refused for, in words for the person.
 `"We can't tell whether this ran. Check before trying again."` \|
 `"This session isn't connected anymore. Reconnect and try again. Nothing ran."`
 \| `"Couldn't answer this request. Nothing ran. Try again."`
-
----
-
-### askApproval()
-
-```ts
-function askApproval(interaction, input): Promise<ApprovalOutcome>;
-```
-
-Ask the person about one approval through a conversation's decision prompts,
-then send the answer. Nothing is sent until Enter answers, Always allow and the
-family rule each need a second, separate confirmation whose Escape action is
-Back, and an answer is only sent while the record is still the one that was
-shown.
-
-#### Parameters
-
-| Parameter     | Type                                                                                                                                                                                                                                                                                                  |
-| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `interaction` | `WhistleInteraction`                                                                                                                                                                                                                                                                                  |
-| `input`       | `Readonly`\<\{ `view`: [`ApprovalFacts`](#approvalfacts); `source`: [`ApprovalSource`](#approvalsource); `home`: `string`; `width`: `number`; `now`: `number`; `noteLimit`: `number`; `stillCurrent`: () => `boolean`; `onFailure`: (`cause`) => `void`; `onUnshowable?`: (`message`) => `void`; \}\> |
-
-#### Returns
-
-`Promise`\<[`ApprovalOutcome`](#approvaloutcome)\>
 
 ---
 
@@ -2134,10 +2236,10 @@ leaves the composer but stays counted: it is the footer row.
 
 #### Parameters
 
-| Parameter | Type                                                                                                                                                                                                                    |
-| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `items`   | readonly `Readonly`\<\{ `key`: `string`; `kind`: [`AwaitingKind`](#awaitingkind); `arrivedAt`: `number`; `host`: `WhistleInteractionHost`; `toolCallId?`: `string`; `draft?`: [`DecisionDraft`](#decisiondraft); \}\>[] |
-| `later`   | `ReadonlySet`\<`string`\>                                                                                                                                                                                               |
+| Parameter | Type                                                                                                                                                                           |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `items`   | readonly `Readonly`\<\{ `key`: `string`; `arrivedAt`: `number`; `host`: `WhistleInteractionHost`; `toolCallId?`: `string`; `draft?`: [`DecisionDraft`](#decisiondraft); \}\>[] |
+| `later`   | `ReadonlySet`\<`string`\>                                                                                                                                                      |
 
 #### Returns
 
@@ -2162,7 +2264,7 @@ A decision's initial state with the first row highlighted; no card starts in it.
 ### reduceDecision()
 
 ```ts
-function reduceDecision(state, intent, prompt): DecisionOutcome;
+function reduceDecision(before, intent, prompt): DecisionOutcome;
 ```
 
 The one set of rules both renderers follow. Number keys only move the highlight,
@@ -2173,7 +2275,7 @@ the option list, where it postpones the decision.
 
 | Parameter | Type                                |
 | --------- | ----------------------------------- |
-| `state`   | [`DecisionState`](#decisionstate)   |
+| `before`  | [`DecisionState`](#decisionstate)   |
 | `intent`  | [`DecisionIntent`](#decisionintent) |
 | `prompt`  | `object` & `object`                 |
 
@@ -2193,11 +2295,11 @@ Project a decision's state into the view every renderer draws.
 
 #### Parameters
 
-| Parameter | Type                                                                                                  |
-| --------- | ----------------------------------------------------------------------------------------------------- |
-| `state`   | [`DecisionState`](#decisionstate)                                                                     |
-| `prompt`  | `object` & `object`                                                                                   |
-| `context` | `Readonly`\<\{ `kind`: [`AwaitingKind`](#awaitingkind); `position`: `number`; `total`: `number`; \}\> |
+| Parameter | Type                                                         |
+| --------- | ------------------------------------------------------------ |
+| `state`   | [`DecisionState`](#decisionstate)                            |
+| `prompt`  | `object` & `object`                                          |
+| `context` | `Readonly`\<\{ `position`: `number`; `total`: `number`; \}\> |
 
 #### Returns
 
@@ -3580,16 +3682,15 @@ Contribute the shared Session command vocabulary to one Whistle host.
 function useApprovalAwaiting(options): void;
 ```
 
-Put one source's pending approval in the composer's queue. While the record is
-answerable and the person is present it asks through decision prompts; a changed
-revision replaces the item, so only the record on screen can be answered. Esc
-postpones it: the record stays pending in the ledger.
+Put one source's pending approval on the card above the composer for as long as
+the person may answer it. A changed record, revision, fingerprint or right is
+another card: only the request on screen can be answered.
 
 #### Parameters
 
-| Parameter | Type                                                                                                                                                                                                                                                                                                    |
-| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `options` | `Readonly`\<\{ `source`: [`ApprovalSource`](#approvalsource) \| `undefined`; `store`: [`ParakeetInteractions`](#parakeetinteractions); `enabled`: `boolean`; `home`: `string`; `width`: `number`; `noteLimit`: `number`; `onFailure`: (`cause`) => `void`; `onUnshowable?`: (`message`) => `void`; \}\> |
+| Parameter | Type                                                                                                                                                                                                                                      |
+| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `options` | `Readonly`\<\{ `source`: [`ApprovalSource`](#approvalsource) \| `undefined`; `store`: [`ParakeetInteractions`](#parakeetinteractions); `home`: `string`; `width`: `number`; `noteLimit`: `number`; `onFailure`: (`cause`) => `void`; \}\> |
 
 #### Returns
 

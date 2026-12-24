@@ -29,7 +29,6 @@ async function mount() {
   });
   const item: AwaitingItem = {
     key: "ask:keys",
-    kind: "question",
     arrivedAt: 0,
     host,
   };

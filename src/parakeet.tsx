@@ -228,11 +228,7 @@ export function ParakeetView({
   const contributions = useClientContributions();
   // The decision in the composer is not also a footer row.
   const answering = slash.awaiting.current?.key;
-  const questionKeys = new Set(
-    slash.awaiting.items
-      .filter((item) => item.kind === "question")
-      .map((item) => item.key),
-  );
+  const questionKeys = new Set(slash.awaiting.items.map((item) => item.key));
   const deferredQuestions = contributions.map(({ entryId, value }) => (
     <ClientRows
       key={entryId}
@@ -250,9 +246,7 @@ export function ParakeetView({
     () =>
       new Set(
         slash.awaiting.items.flatMap((item) =>
-          item.kind === "question" && item.toolCallId !== undefined
-            ? [item.toolCallId]
-            : [],
+          item.toolCallId === undefined ? [] : [item.toolCallId],
         ),
       ),
     [slash.awaiting.items],
@@ -531,7 +525,8 @@ function ConversationTimeline({
     setToolDisclosure((current) => toggleDisclosure(current, id, defaultOpen));
   }, []);
   const sessionStatus = useStatus();
-  const liveTurnRunning = turnIsRunning(sessionStatus.viewState.kind);
+  const { viewState } = sessionStatus;
+  const liveTurnRunning = turnIsRunning(viewState.kind);
   const retriedCalls = useMemo(
     () => retriedCallsFor(timelineController, liveTurnRunning),
     [timelineController, liveTurnRunning],
@@ -609,6 +604,15 @@ function ConversationTimeline({
     useFlushSync: false,
   });
   const virtualItems = timeline.getVirtualItems();
+  // A smooth scroll measures only the rows around its target and never comes
+  // back for the others, which would then lie on each other at their estimate.
+  const scrolling = timeline.isScrolling;
+  useLayoutEffect(() => {
+    if (scrolling) return;
+    for (const row of timeline.elementsCache.values())
+      if (row instanceof HTMLElement && row.isConnected)
+        timeline.resizeItem(timeline.indexFromElement(row), row.offsetHeight);
+  }, [scrolling, timeline]);
   // The library keeps a scroller near its end there while rows grow, by sizes
   // that are a line or two late, so it would take a reader who just left along.
   const endThreshold = useRef(SCROLL_END_THRESHOLD);
@@ -659,7 +663,8 @@ function ConversationTimeline({
   // newer pages land below the viewport and the live tail's rows measure
   // after the window resets. Only the reader ends it (wheel up, pointer or a
   // key other than End), never a measurement or a clamped scroll correction.
-  const followingToLatest = useRef(false);
+  // A chat opens at its newest message, also when its rows are already read.
+  const followingToLatest = useRef(true);
   const totalSize = timeline.getTotalSize();
   // A new row reaches past the list until it is measured. The end then comes
   // back, and the browser takes the scroller along before it reports that.
@@ -771,7 +776,7 @@ function ConversationTimeline({
         style={count === 0 ? { maxWidth: "none" } : undefined}
       >
         <div aria-live="polite" aria-atomic="true" className="sr-only">
-          {sessionReadout(sessionStatus.status, sessionStatus.viewState)}
+          {sessionReadout(sessionStatus.status, viewState)}
         </div>
         {sessionStatus.observation.status === "unavailable" ? (
           <div
@@ -988,8 +993,8 @@ function ConversationTimeline({
                       <RunStopped
                         failure={composer.failure}
                         cause={
-                          sessionStatus.viewState.kind === "error"
-                            ? sessionStatus.viewState.cause
+                          viewState.kind === "error"
+                            ? viewState.cause
                             : undefined
                         }
                         lastItem={lastRunItem ?? item}
@@ -1028,19 +1033,24 @@ function ConversationTimeline({
             </div>
           ) : null}
         </div>
-        {sessionStatus.viewState.kind === "compacting" ||
-        sessionStatus.viewState.kind === "retrying" ? (
+        {liveTurnRunning ? (
           <div
             role="status"
-            data-turn-step={sessionStatus.viewState.kind}
-            className="shrink-0 border-t border-edge px-4 py-3 text-sm text-dim"
+            data-turn-step={viewState.kind}
+            className="parakeet-turn-progress"
           >
-            {sessionStatus.viewState.kind === "compacting"
+            {viewState.kind === "compacting"
               ? "Compacting conversation…"
-              : retryLine(
-                  sessionStatus.viewState,
-                  count === 0 ? undefined : itemAt(count - 1),
-                )}
+              : viewState.kind === "retrying"
+                ? retryLine(
+                    viewState,
+                    count === 0 ? undefined : itemAt(count - 1),
+                  )
+                : viewState.kind === "cancelling"
+                  ? "Stopping…"
+                  : viewState.kind === "queued"
+                    ? "Waiting to start…"
+                    : "Working…"}
           </div>
         ) : null}
         {count > 0 ? (
@@ -1308,13 +1318,14 @@ function ConversationComposer({
     // Only an open item a person must answer waits on you, as in the TUI.
     waitingOnYou:
       slash.awaiting.total > 0 ||
+      slash.interactions.approvals.cards.length > 0 ||
       contributions.some(({ value }) =>
         value.panel.some(
           (row) => row.tone === "attention" && (row.actions?.length ?? 0) > 0,
         ),
       ),
     textareaRef,
-    model: composerModel(hostFacts.model, timeline),
+    model: composerModel(hostFacts, timeline),
     usage: timeline.usage,
     context: sessionStatus.context,
   };

@@ -3,9 +3,6 @@ import type { WhistleInteractionHost } from "@fungi.computer/whistle/interaction
 
 import type { KeyHint } from "../commands/hints.js";
 
-/** What the Agent needs from the person. */
-export type AwaitingKind = "question" | "approval";
-
 /**
  * One decision waiting for the person. Its `host` is the renderer-neutral
  * conversation that holds the current `decision` prompt and takes the answer.
@@ -13,8 +10,6 @@ export type AwaitingKind = "question" | "approval";
 export type AwaitingItem = Readonly<{
   /** Stable identity, kept while the item waits. */
   key: string;
-  /** Question or tool approval; both share one queue. */
-  kind: AwaitingKind;
   /** When it joined the queue; items stay in arrival order. */
   arrivedAt: number;
   /** The conversation to draw and answer. */
@@ -95,6 +90,8 @@ export type DecisionState = Readonly<{
   refusal?: string | undefined;
   /** The long text and details replace the rows. */
   details: boolean;
+  /** Enter was pressed with nothing chosen, so the hints point at the choices. */
+  unchosen?: boolean | undefined;
 }>;
 
 /** What the person did, independent of which key or click did it. */
@@ -286,10 +283,12 @@ function onRow(
  * until it reaches the option list, where it postpones the decision.
  */
 export function reduceDecision(
-  state: DecisionState,
+  before: DecisionState,
   intent: DecisionIntent,
   prompt: DecisionPrompt,
 ): DecisionOutcome {
+  const state =
+    before.unchosen === true ? { ...before, unchosen: undefined } : before;
   const optionCount = prompt.options.length;
   const other = prompt.other;
   const rows = optionCount + (other === undefined ? 0 : 1);
@@ -345,8 +344,8 @@ export function reduceDecision(
     case "details":
       return { state: { ...state, details: !state.details } };
     case "enter": {
-      if (state.highlight < 0 || state.highlight >= rows)
-        return unchanged(state);
+      if (state.highlight < 0) return { state: { ...state, unchosen: true } };
+      if (state.highlight >= rows) return unchanged(state);
       const text = state.other.trim();
       const answerText = text === "" ? {} : { text };
       if (prompt.multiple === true) {
@@ -432,8 +431,6 @@ export type DecisionRowView = Readonly<{
 
 /** What both renderers must draw for one decision. */
 export type DecisionView = Readonly<{
-  /** Question or approval. */
-  kind: AwaitingKind;
   /** Accessible name of the region, e.g. `Agent question 1 of 3`. */
   label: string;
   /** The prompt's title. */
@@ -479,8 +476,6 @@ export type DecisionView = Readonly<{
         maxLength: number;
       }>
     | undefined;
-  /** A deliberate single-option selection submits without a separate Send. */
-  submitOnSelect: boolean;
   /** More than one option may be picked. */
   multiple: boolean;
   /** What the person is doing now. */
@@ -500,13 +495,17 @@ export type DecisionView = Readonly<{
   hints: readonly KeyHint[];
 }>;
 
-const noun = { question: "question", approval: "approval" } as const;
+/**
+ * How long after a card appears the keys still belong to the message field, in
+ * milliseconds: a key pressed then was meant for a message.
+ */
+export const cardKeysDelay = 1_000;
 
 /** Project a decision's state into the view every renderer draws. */
 export function decisionView(
   state: DecisionState,
   prompt: DecisionPrompt,
-  context: Readonly<{ kind: AwaitingKind; position: number; total: number }>,
+  context: Readonly<{ position: number; total: number }>,
 ): DecisionView {
   const multiple = prompt.multiple === true;
   const optionCount = prompt.options.length;
@@ -519,10 +518,7 @@ export function decisionView(
           ? "[x]"
           : "[ ]"
         : `${String(index + 1)}.`;
-      const recommended =
-        context.kind === "question" &&
-        prompt.submitOnSelect !== true &&
-        index === 0;
+      const recommended = index === 0;
       const caption = `${option.label}${recommended ? " (recommended)" : ""}`;
       return {
         index,
@@ -574,6 +570,7 @@ export function decisionView(
   const sending = state.phase === "sending";
   const hasDetails =
     (prompt.details?.length ?? 0) > 0 || prompt.body !== undefined;
+  const choices = `${rows.length > 1 ? "1-" : ""}${String(Math.min(9, rows.length))} or arrows`;
   const hints: KeyHint[] = sending
     ? []
     : state.details
@@ -582,22 +579,28 @@ export function decisionView(
           { keys: "Esc", label: "back", priority: 1 },
         ]
       : [
-          { keys: "↑↓", label: "move", priority: 1 },
-          ...(multiple && !typing
-            ? [{ keys: "Space", label: "toggle", priority: 1 }]
-            : []),
-          {
-            keys: "Enter",
-            label:
-              typing && otherText === "" && blankLabel !== undefined
-                ? blankLabel
-                : multiple || typing
-                  ? "send"
-                  : state.highlight === optionCount
-                    ? "write"
-                    : "choose",
-            priority: 0,
-          },
+          ...(state.unchosen === true
+            ? [{ keys: "Choose first:", label: choices, priority: 0 }]
+            : [
+                typing
+                  ? { keys: "↑↓", label: "move", priority: 1 }
+                  : { keys: choices, label: "choose", priority: 1 },
+                ...(multiple && !typing
+                  ? [{ keys: "Space", label: "toggle", priority: 1 }]
+                  : []),
+                {
+                  keys: "Enter",
+                  label:
+                    typing && otherText === "" && blankLabel !== undefined
+                      ? blankLabel
+                      : multiple || typing
+                        ? "send"
+                        : state.highlight === optionCount
+                          ? "write"
+                          : "confirm",
+                  priority: 0,
+                },
+              ]),
           ...(hasDetails
             ? [{ keys: typing ? "Alt+D" : "d", label: "details", priority: 2 }]
             : []),
@@ -608,8 +611,7 @@ export function decisionView(
           },
         ];
   return {
-    kind: context.kind,
-    label: `Agent ${noun[context.kind]} ${String(context.position)} of ${String(context.total)}`,
+    label: `Agent question ${String(context.position)} of ${String(context.total)}`,
     title: prompt.message,
     counter:
       context.total > 1
@@ -633,7 +635,6 @@ export function decisionView(
             maxLength: prompt.other.maxLength,
           },
     multiple,
-    submitOnSelect: prompt.submitOnSelect === true && !multiple,
     phase: state.phase,
     canSend:
       !sending &&

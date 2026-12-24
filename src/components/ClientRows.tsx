@@ -131,7 +131,8 @@ export function ClientRows({
                 const state = actions.state.get(action);
                 return (
                   <Button
-                    key={action.id}
+                    // Two controls may run one command with different input.
+                    key={`${action.id}:${action.label}`}
                     size="xs"
                     variant="outline"
                     className="shrink-0"

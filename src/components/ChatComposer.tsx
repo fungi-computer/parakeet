@@ -1,5 +1,9 @@
 import type { ModelPreference } from "@fungi.computer/session-wire/model-preference";
-import { fitPromptImages, PromptImageError } from "../core/prompt-image-fit.js";
+import {
+  fitPromptImages,
+  PromptImageError,
+  promptImageNotice,
+} from "../core/prompt-image-fit.js";
 import { reportFailure } from "../lib/failure.js";
 import { formatTokens } from "../core/format-tokens.js";
 import { composerModelName } from "../core/composer-model-name.js";
@@ -45,8 +49,11 @@ import type {
   ParakeetStatus,
   ParakeetSessionViewState,
 } from "../conversation.js";
+import { emptyApprovalQueue } from "../core/approval-card.js";
+import { cardKeysDelay } from "../core/awaiting-answer.js";
 import { useAskedTakeover } from "../use-asked-takeover.js";
 import { completionFieldProps, completionKeyAction } from "./CompletionMenu.js";
+import { ApprovalCard, focusApprovalCard } from "./ApprovalCard.js";
 import { DecisionComposer } from "./DecisionComposer.js";
 import { SlashMenu } from "./SlashMenu.js";
 import {
@@ -113,6 +120,8 @@ const presentations = {
 export type ChatComposerModel = Readonly<{
   model: string;
   provider: string;
+  /** The host's own name for it; absent, the maintained catalog's. */
+  name?: string;
   reasoning?: ModelPreference["reasoning"] | "default";
 }>;
 export type ChatComposerUsage = Readonly<{ cost: number; tokens: number }>;
@@ -483,7 +492,7 @@ function useComposerRow({
   const modelName =
     model === undefined
       ? undefined
-      : `${composerModelName(model)}${model.reasoning === undefined ? "" : ` · ${model.reasoning}`}`;
+      : `${model.name ?? composerModelName(model)}${model.reasoning === undefined ? "" : ` · ${model.reasoning}`}`;
   const canPickModel = slash?.available("model") === true;
   const contextText =
     context === undefined ? undefined : formatContextUsage(context);
@@ -662,6 +671,17 @@ export const ChatComposer = memo(function ChatComposer({
   // A waiting decision owns this dock; the ordinary draft remains in its owner.
   const takeover = useAskedTakeover(slash?.awaiting.current);
   const takeoverKey = takeover?.key;
+  const dock = useRef<HTMLDivElement>(null);
+  const approvals = slash?.interactions.approvals ?? emptyApprovalQueue;
+  const approval = approvals.current;
+  // Each request is announced once: a later one only changes the number.
+  const announced = useRef<Readonly<{ key: string; text: string }>>();
+  if (approval === undefined) announced.current = undefined;
+  else if (announced.current?.key !== approval.key)
+    announced.current = {
+      key: approval.key,
+      text: `${approval.snapshot().copy.heading}. ${String(approvals.position)} of ${String(approvals.cards.length)}.`,
+    };
   const toast = slash?.store.toast;
   const refuse = useCallback(
     (message: string) => toast?.({ variant: "error", message }) === true,
@@ -676,10 +696,19 @@ export const ChatComposer = memo(function ChatComposer({
         "32 messages are already waiting to send, so this one was not added. Wait for some to send, then try again.",
     });
   }, [admissionError, toast]);
+  // A card replaces the field, except while the person is in it: for the first
+  // second the field stays below the card and keeps the keys, and it stays for
+  // good once something is typed. Asking to answer gives them over at once.
+  const requests = slash?.interactions.awaiting.requests ?? 0;
+  const seenRequests = useRef(requests);
   const seenTakeover = useRef<string | undefined>(undefined);
   const hadFocus = useRef(false);
   const takesFocus = useRef(false);
-  if (seenTakeover.current !== takeoverKey) {
+  const [arrival, setArrival] = useState({ keepsField: false, typed: false });
+  let field = arrival;
+  const asked = takeoverKey !== undefined && seenRequests.current !== requests;
+  if (seenTakeover.current !== takeoverKey || asked) {
+    if (takeoverKey !== undefined) seenRequests.current = requests;
     seenTakeover.current = takeoverKey;
     const inField = document.activeElement === textareaRef.current;
     const nowhere =
@@ -687,13 +716,34 @@ export const ChatComposer = memo(function ChatComposer({
       document.activeElement === document.body;
     // A card takes focus from the field it replaces, never from another control.
     takesFocus.current = takeoverKey !== undefined && (inField || nowhere);
+    field = {
+      keepsField: takeoverKey !== undefined && inField && !asked,
+      typed: false,
+    };
     if (takeoverKey !== undefined) hadFocus.current = inField;
   }
+  if (field.keepsField && !field.typed && draft !== "")
+    field = { ...field, typed: true };
+  if (field !== arrival) setArrival(field);
+  const waits = field.keepsField && !field.typed;
+  useEffect(() => {
+    if (!waits) return;
+    const timer = setTimeout(() => {
+      // Focus moves only from the field, not from where the person went since.
+      if (document.activeElement !== textareaRef.current)
+        takesFocus.current = false;
+      setArrival({ keepsField: false, typed: false });
+    }, cardKeysDelay);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [waits, takeoverKey, textareaRef]);
   const restoreFocus = hadFocus.current;
   useEffect(() => {
     if (takeoverKey === undefined && restoreFocus) textareaRef.current?.focus();
   }, [takeoverKey, restoreFocus, textareaRef]);
   const images = queuedRecall?.images ?? noImages;
+  const imageNotice = promptImageNotice(images);
   const fitting = useRef(false);
   const latestDraft = useRef({ draft, images });
   latestDraft.current = { draft, images };
@@ -866,6 +916,20 @@ export const ChatComposer = memo(function ChatComposer({
     <div
       className="chat-composer not-prose flex-shrink-0"
       data-decision={takeover !== undefined || undefined}
+      onKeyDownCapture={(event) => {
+        if (event.target !== textareaRef.current) return;
+        // A key held on a card that has left must not send the message.
+        const heldEnter =
+          event.key === "Enter" && event.repeat && !event.shiftKey;
+        const toCard =
+          event.key === "Tab" &&
+          event.shiftKey &&
+          focusApprovalCard(dock.current);
+        if (!heldEnter && !toCard) return;
+        event.preventDefault();
+        event.stopPropagation();
+      }}
+      ref={dock}
     >
       {slash?.interactions.notice === undefined ? null : (
         <div
@@ -879,9 +943,27 @@ export const ChatComposer = memo(function ChatComposer({
       <div aria-live="polite" className="sr-only">
         {takeover === undefined || slash === undefined
           ? ""
-          : `Agent ${takeover.kind} ${String(slash.awaiting.position)} of ${String(slash.awaiting.total)} needs your answer`}
+          : `Agent question ${String(slash.awaiting.position)} of ${String(slash.awaiting.total)} needs your answer`}
       </div>
-      {takeover !== undefined && slash !== undefined ? (
+      <div aria-live="polite" className="sr-only">
+        {announced.current?.text ?? ""}
+      </div>
+      {approval === undefined ? null : (
+        <ApprovalCard
+          key={approval.key}
+          card={approval}
+          position={approvals.position}
+          total={approvals.cards.length}
+          onMove={slash?.store.approvals.move}
+          onLeave={() => {
+            const field =
+              textareaRef.current ??
+              dock.current?.querySelector<HTMLElement>('[role="listbox"]');
+            field?.focus();
+          }}
+        />
+      )}
+      {takeover === undefined || slash === undefined ? null : (
         <DecisionComposer
           item={takeover}
           key={takeover.key}
@@ -890,10 +972,13 @@ export const ChatComposer = memo(function ChatComposer({
           onLater={() => {
             slash.store.awaiting.later(takeover.key);
           }}
-          takeFocus={takesFocus.current}
+          takeFocus={takesFocus.current && !field.keepsField}
           onRefusal={refuse}
         />
-      ) : (
+      )}
+      {takeover !== undefined &&
+      slash !== undefined &&
+      !field.keepsField ? null : (
         <ComposerShell
           aria-label="Message composer"
           action={row === undefined ? sendAction : undefined}
@@ -940,6 +1025,11 @@ export const ChatComposer = memo(function ChatComposer({
           }
           row={row}
         />
+      )}
+      {takeover !== undefined || imageNotice === undefined ? null : (
+        <p className="px-3 pt-1 text-xs text-base-content/70" role="status">
+          {imageNotice}
+        </p>
       )}
       {slash === undefined ? null : (
         <p className="sr-only" id={`${textareaId}-guidance`}>

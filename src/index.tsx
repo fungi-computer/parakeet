@@ -32,6 +32,10 @@ export {
 } from "./components/ComposerShell.js";
 export type { ParakeetVisitor } from "./parakeet.js";
 export {
+  ApprovalCard,
+  type ApprovalCardProps,
+} from "./components/ApprovalCard.js";
+export {
   InteractionPanel,
   type InteractionPanelProps,
 } from "./components/InteractionPanel.js";

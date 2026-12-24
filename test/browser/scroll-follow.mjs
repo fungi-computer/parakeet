@@ -157,6 +157,31 @@ try {
     return page;
   };
 
+  // A chat whose messages are already read opens at the newest one, also when
+  // nothing is being written that would take the list there.
+  for (const search of ["", "?long"]) {
+    const reopened = await open(
+      { viewport: { width: 1_134, height: 900 } },
+      search,
+    );
+    await reopened.evaluate(() => {
+      globalThis.__scrollProof.stop();
+      globalThis.document
+        .querySelector("[data-chat-scroller]")
+        .setAttribute("data-before", "");
+      globalThis.__scrollProof.reopen();
+    });
+    await reopened.locator("[data-chat-scroller]:not([data-before])").waitFor();
+    await reopened.waitForTimeout(500);
+    const { gap } = await place(reopened);
+    assert.ok(
+      gap <= 2,
+      `reopened ${search}: ${String(gap)}px above the newest`,
+    );
+    await reopened.close();
+  }
+  process.stdout.write(`${engine.name()} opened again: ok\n`);
+
   const page = await open({ viewport: { width: 1_134, height: 900 } });
   const scroller = page.locator("[data-chat-scroller]");
   const box = await scroller.boundingBox();
@@ -240,6 +265,39 @@ try {
     }
   process.stdout.write(`${engine.name()} narrow and rotate: ok\n`);
   await page.close();
+
+  // Messages arrive below a reader of older pages, who then jumps to them:
+  // rows seen for the first time in that scroll never lie on each other.
+  const paged = await open(
+    { viewport: { width: 1_134, height: 900 } },
+    "?paged",
+  );
+  await paged.evaluate(() => globalThis.__scrollProof.stop());
+  await paged.mouse.move(...middle);
+  await paged.waitForFunction(() => {
+    const node = globalThis.document.querySelector("[data-chat-scroller]");
+    node.scrollTop = 0;
+    return node.querySelector('[data-parakeet-id="row-0"]') !== null;
+  });
+  await paged.evaluate(() => globalThis.__scrollProof.arrive());
+  await paged.waitForTimeout(500);
+  await jump(paged).click();
+  await paged.getByText("Arrived 29.").waitFor();
+  await paged.waitForTimeout(6_000);
+  const overlaps = await paged
+    .locator("[data-chat-scroller] [data-index]")
+    .evaluateAll((nodes) => {
+      const boxes = nodes
+        .map((node) => node.getBoundingClientRect())
+        .sort((a, b) => a.top - b.top);
+      return boxes.filter(
+        (box, index) => index > 0 && box.top < boxes[index - 1].bottom - 1,
+      ).length;
+    });
+  assert.equal(overlaps, 0, `${String(overlaps)} rows lie on another row`);
+  assert.ok((await place(paged)).gap <= 2, "Jump to bottom reaches the end");
+  process.stdout.write(`${engine.name()} jump to rows that just arrived: ok\n`);
+  await paged.close();
 
   const long = await open({ viewport: { width: 1_134, height: 900 } }, "?long");
   const longScroller = long.locator("[data-chat-scroller]");

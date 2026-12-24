@@ -3,6 +3,7 @@ import {
   type ParakeetAuthor,
   type ParakeetAuthorOf,
 } from "./author-labels.js";
+import { messageNotice } from "@fungi.computer/agar/agents";
 import { assistantTextBlocks } from "@fungi.computer/mule/assistant-text";
 import type {
   SessionActivity,
@@ -214,7 +215,10 @@ function assistantMessageItem(
 
   const item: AssistantMessageItem = {
     id,
-    isError: value.stopReason === "error" || value.stopReason === "aborted",
+    // Text kept from a stopped answer is the answer so far, not a failure.
+    isError:
+      value.stopReason === "error" ||
+      (value.stopReason === "aborted" && blocks.text.length === 0),
     kind: "assistant_message",
     pending: false,
     at: value.timestamp,
@@ -416,7 +420,7 @@ export function buildDurableTimeline(
           commandId,
           status: "confirmed",
           at: value.timestamp,
-          text: userText(value.content),
+          text: messageNotice(message.meta) ?? userText(value.content),
           author: authorOf(message.meta),
           origin: message.origin,
         };
@@ -586,7 +590,7 @@ export function buildTimelineTail(
       kind: "user_message",
       commandId: prompt.commandId,
       status: "queued",
-      text: prompt.text,
+      text: messageNotice(prompt.meta) ?? prompt.text,
       origin: prompt.origin,
       author: authorOf(prompt.meta),
     };

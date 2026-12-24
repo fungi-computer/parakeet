@@ -151,6 +151,31 @@ function compactionMarker(id: string, sequence: number, at: number) {
   } as const;
 }
 
+it("shows a host update's notice to people instead of the data it quotes", () => {
+  const line = {
+    id: "update-1",
+    commandId: "command-9",
+    sequence: 1,
+    meta: {
+      author: { kind: "app", id: "notes", name: "Notes" },
+      notice: "It ran once.",
+    },
+    value: {
+      role: "user",
+      content: 'It ran once. The App answered: {"saved":true}',
+      timestamp: 1,
+    },
+  } as const satisfies SessionMessage;
+  const shown = (message: SessionMessage) =>
+    buildDurableTimeline([message]).items.map((item) =>
+      item.kind === "user_message" ? item.text : item.kind,
+    );
+  expect(shown(line)).toEqual(["It ran once."]);
+  expect(shown({ ...line, meta: { author: line.meta.author } })).toEqual([
+    line.value.content,
+  ]);
+});
+
 it("merges ordered projection entries once and preserves no-op references", () => {
   const [firstMessage, secondMessage, thirdMessage] = messages;
   if (!firstMessage || !secondMessage || !thirdMessage)
@@ -1630,6 +1655,14 @@ describe("a stopped answer", () => {
       });
     },
   );
+
+  it("shows the kept text as the answer so far, not as an error", () => {
+    expect(stopped("openai", "Half an")).toMatchObject({
+      text: "Half an",
+      isError: false,
+    });
+    expect(stopped("openai", "")).toMatchObject({ isError: true });
+  });
 
   it("claims no charge on the person's own key", () => {
     expect(stopped("openai", "Half an")).not.toHaveProperty("errorDetail");

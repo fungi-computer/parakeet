@@ -25,18 +25,13 @@ const host = document.querySelector<HTMLElement>("#root");
 if (host === null) throw new Error("question card fixture root is missing");
 
 const search = new URLSearchParams(globalThis.location.search);
-const approval = search.has("approval");
 const refusal = search.has("refused")
   ? "The App or its permissions changed since this card was shown. Ask for a new card."
   : undefined;
 const notices: string[] = [];
 Reflect.set(globalThis, "questionNotices", notices);
-const chosenLabel = approval
-  ? "Tourtois: Add a widget to your dashboard · M"
-  : "Explore together";
-const questionTitle = approval
-  ? "Approve this change?"
-  : "What brings you here?";
+const chosenLabel = "Explore together";
+const questionTitle = "What brings you here?";
 const answers: Json[] = [];
 Reflect.set(globalThis, "questionAnswers", answers);
 
@@ -70,9 +65,7 @@ const entry = defineClientEntry(
               {
                 id: "ask-1",
                 title: questionTitle,
-                detail: approval
-                  ? "Tourtois: Add a widget to your dashboard · M · Skip"
-                  : "Explore together · Plan a project",
+                detail: "Explore together · Plan a project",
                 tone: "attention",
                 actions: [
                   {
@@ -134,16 +127,12 @@ const decisionPrompt = {
     {
       value: chosenLabel,
       label: chosenLabel,
-      description: approval
-        ? '{"basedOn":3,"gillId":"inbox","scope":"member","size":"M","surfaceId":"grove"}'
-        : "I will share my goal in my own words.",
+      description: "I will share my goal in my own words.",
     },
     {
-      value: approval ? "Skip" : "Plan a project",
-      label: approval ? "Skip" : "Plan a project",
-      description: approval
-        ? "Leave my dashboard as it is."
-        : "Start from something I want to build.",
+      value: "Plan a project",
+      label: "Plan a project",
+      description: "Start from something I want to build.",
     },
   ],
   other: { label: "Other…", maxLength: 100 },
@@ -151,9 +140,7 @@ const decisionPrompt = {
 
 const decision: Json = {
   type: "prompt",
-  prompt: approval
-    ? { ...decisionPrompt, submitOnSelect: true }
-    : decisionPrompt,
+  prompt: decisionPrompt,
   next: {
     arguments: {
       stage: "decision",
@@ -193,9 +180,7 @@ const history = [
       content: [
         {
           type: "text" as const,
-          text: approval
-            ? "You can add Inbox to your dashboard."
-            : "First I would like to know what brings you here.",
+          text: "First I would like to know what brings you here.",
         },
         {
           type: "toolCall" as const,

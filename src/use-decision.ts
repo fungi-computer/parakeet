@@ -137,7 +137,6 @@ export function useDecision(
       prompt === undefined
         ? undefined
         : decisionView(visibleState(held(), snapshot), prompt.prompt, {
-            kind: item.kind,
             position: context.position,
             total: context.total,
           }),

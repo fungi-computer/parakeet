@@ -235,13 +235,15 @@ it("a destructive confirmation focuses Keep first and answers false on it", asyn
     cancelLabel: "Keep goal",
     destructive: true,
   });
-  const buttons = [...container.querySelectorAll("button")].filter((button) =>
-    ["Keep goal", "Clear goal"].includes(button.textContent),
-  );
+  // The two answers are the only controls and the question is the only title.
+  const buttons = [...container.querySelectorAll("button")];
   expect(buttons.map((button) => button.textContent)).toEqual([
     "Keep goal",
     "Clear goal",
   ]);
+  expect(
+    [...container.querySelectorAll("h2")].map((node) => node.textContent),
+  ).toEqual(["Clear this goal?"]);
   expect(document.activeElement).toBe(buttons[0]);
   act(() => {
     buttons[0]?.click();

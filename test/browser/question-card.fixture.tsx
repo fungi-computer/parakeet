@@ -20,21 +20,21 @@ import {
 } from "../fixtures/session.fixture.js";
 
 const search = new URLSearchParams(globalThis.location.search);
-const approval = search.has("approval");
+const setup = search.has("setup");
 const refusal = search.has("refused")
   ? "The App or its permissions changed since this card was shown. Ask for a new card."
   : undefined;
 const notices: string[] = [];
 Reflect.set(globalThis, "questionNotices", notices);
-const chosenLabel = approval
-  ? "Tourtois: Add a widget to your dashboard · M"
-  : (search.get("choice") ?? "Explore together");
-const questionTitle = approval
-  ? "Approve this change?"
-  : (search.get("question") ??
-    (search.has("long")
-      ? "What should I help you with, and how do you like updates? ".repeat(12)
-      : "What brings you here?"));
+const chosenLabel =
+  search.get("choice") ?? (setup ? "Help across tasks" : "Explore together");
+const questionTitle =
+  search.get("title") ??
+  (search.has("long")
+    ? "What should I help you with, and how do you like updates? ".repeat(12)
+    : setup
+      ? "What should I help you with, and how do you like updates?"
+      : "What brings you here?");
 // "?several" asks three questions at once: the dock shows the first of three.
 const asks = search.has("several")
   ? [questionTitle, "How do you like updates?", "Is there a project?"]
@@ -67,9 +67,7 @@ const entry = defineClientEntry(
           : asks.map((ask, index) => ({
               id: `ask-${String(index + 1)}`,
               title: ask,
-              detail: approval
-                ? "Tourtois: Add a widget to your dashboard · M · Skip"
-                : "Explore together · Plan a project",
+              detail: "Explore together · Plan a project",
               tone: "attention" as const,
               actions: [
                 {
@@ -116,15 +114,17 @@ const decisionPrompt = {
     {
       value: chosenLabel,
       label: chosenLabel,
-      description: approval
-        ? 'Based on: none · Gill id: inbox · Scope: member · Size: M · Surface id: "default:app_grove"'
-        : "I will share my goal in my own words.",
+      description:
+        search.get("description") ??
+        (setup
+          ? "General help, with brief updates."
+          : "I will share my goal in my own words."),
     },
     {
-      value: approval ? "Skip" : "Plan a project",
-      label: approval ? "Skip" : "Plan a project",
-      description: approval
-        ? "Leave my dashboard as it is."
+      value: setup ? "Work on a project" : "Plan a project",
+      label: setup ? "Work on a project" : "Plan a project",
+      description: setup
+        ? "A repo, folder, site or docs I should work in."
         : "Start from something I want to build.",
     },
   ],
@@ -133,9 +133,7 @@ const decisionPrompt = {
 
 const decision: Json = {
   type: "prompt",
-  prompt: approval
-    ? { ...decisionPrompt, submitOnSelect: true }
-    : decisionPrompt,
+  prompt: decisionPrompt,
   next: {
     arguments: {
       stage: "decision",
@@ -175,9 +173,7 @@ const history = [
       content: [
         {
           type: "text" as const,
-          text: approval
-            ? "You can add Inbox to your dashboard."
-            : "First I would like to know what brings you here.",
+          text: "First I would like to know what brings you here.",
         },
         {
           type: "toolCall" as const,
@@ -274,7 +270,12 @@ Reflect.set(globalThis, "setAsking", (asking: boolean) => {
 // "?empty" opens the conversation before anything is said, for its starter text.
 let snapshot = sessionSnapshot({
   extensions: slots("quiet"),
-  messages: search.has("empty") ? [] : history,
+  messages: search.has("empty")
+    ? []
+    : search.has("working")
+      ? history.slice(0, 1)
+      : history,
+  status: search.has("working") ? "thinking" : "idle",
 });
 const session: ParakeetSession = {
   address: "test://question-card",

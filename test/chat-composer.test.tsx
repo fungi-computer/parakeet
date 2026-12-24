@@ -661,9 +661,8 @@ it.each([
   },
   {
     mimeType: "image/gif",
-    bytes: new Uint8Array(1024 * 1024),
-    message:
-      "Animated GIFs can't be resized; remove it or attach a still image",
+    bytes: new Uint8Array(2 * 1024 * 1024),
+    message: "The browser could not decode the attached image.",
   },
 ])(
   "reports an unfittable $mimeType once as a toast and keeps it out of the draft",
@@ -732,10 +731,8 @@ it.each([
     expect(failure).toBeInstanceOf(PromptImageError);
     if (!(failure instanceof PromptImageError))
       throw new Error("Missing typed image failure");
-    expect(failure.code).toBe(
-      mimeType === "image/jpeg" ? "decode" : "animation_budget",
-    );
-    if (mimeType === "image/jpeg") expect(failure.cause).toBe(decodeCause);
+    expect(failure.code).toBe("decode");
+    expect(failure.cause).toBe(decodeCause);
     expect(logged.mock.calls[0]?.[0]).toContain(
       `fit prompt images (${failure.code})`,
     );
@@ -776,7 +773,7 @@ it("finishes fitting before submitting the draft and keeps repeat Send from raci
       }
       convertToBlob() {
         return {
-          type: "image/jpeg",
+          type: "image/webp",
           size: 3,
           arrayBuffer: () => Promise.resolve(new Uint8Array(3).buffer),
         };
@@ -784,7 +781,7 @@ it("finishes fitting before submitting the draft and keeps repeat Send from raci
     },
   );
   let images: import("@fungi.computer/session-wire").PromptCommand["images"] = [
-    { type: "image", mimeType: "image/jpeg", data: "AAAA".repeat(230_000) },
+    { type: "image", mimeType: "image/jpeg", data: "AAAA".repeat(400_000) },
   ];
   const onSend = vi.fn(() => {
     expect(images?.[0]?.data).toBe("AAAA");
@@ -821,9 +818,14 @@ it("finishes fitting before submitting the draft and keeps repeat Send from raci
     send?.click();
   });
   expect(onSend).not.toHaveBeenCalled();
+  await vi.waitFor(() => {
+    expect(decoded).toBeDefined();
+  });
   await act(async () => {
     decoded?.();
-    await Promise.resolve();
+    await vi.waitFor(() => {
+      expect(onSend).toHaveBeenCalled();
+    });
   });
   expect(onSend).toHaveBeenCalledExactlyOnceWith("steer");
 });

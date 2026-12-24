@@ -1,138 +1,66 @@
-import { createWhistleInteractionHost } from "@fungi.computer/whistle/interaction";
 import { useEffect, useRef, useSyncExternalStore } from "react";
 
-import { askApproval, type ApprovalSource } from "./core/approval-decision.js";
+import { approvalCardKey, createApprovalCard } from "./core/approval-card.js";
+import type { ApprovalSource } from "./core/approval-decision.js";
 import type { ParakeetInteractions } from "./commands/interactions.js";
 
 const noApproval = () => undefined;
 const noSubscription = () => () => undefined;
 
 /**
- * Put one source's pending approval in the composer's queue. While the record
- * is answerable and the person is present it asks through decision prompts;
- * a changed revision replaces the item, so only the record on screen can be
- * answered. Esc postpones it: the record stays pending in the ledger.
+ * Put one source's pending approval on the card above the composer for as long
+ * as the person may answer it. A changed record, revision, fingerprint or right
+ * is another card: only the request on screen can be answered.
  */
 export function useApprovalAwaiting(
   options: Readonly<{
     source: ApprovalSource | undefined;
     store: ParakeetInteractions;
-    /** Nothing is asked while this is false (observation not live, pane unfocused). */
-    enabled: boolean;
     /** The person's home folder, which paths are shortened against. */
     home: string;
-    /** Cells to shorten the card's text to. */
+    /** Cells one line of the card's content takes. */
     width: number;
     /** The longest denial note. */
     noteLimit: number;
     /** An error that reached the person as a refusal. */
     onFailure: (cause: unknown) => void;
-    /** The one message when the request could not be shown and was denied. */
-    onUnshowable?: ((message: string) => void) | undefined;
   }>,
 ): void {
-  const { source, store, enabled, home, width, noteLimit, onFailure } = options;
-  const unshowable = useRef(options.onUnshowable);
-  unshowable.current = options.onUnshowable;
-  // Only a different record, revision or right restarts the question: a
-  // resize, a fresh callback or a reread of the same revision must not move
-  // the person back to the first choice or reorder the queue.
-  const failure = useRef(onFailure);
-  failure.current = onFailure;
-  const layout = useRef({ home, width, noteLimit });
-  layout.current = { home, width, noteLimit };
+  const { source, store } = options;
   const view = useSyncExternalStore(
     source?.subscribe ?? noSubscription,
     source?.snapshot ?? noApproval,
   );
-  const shown = useRef(view);
-  shown.current = view;
-  const key =
-    view === undefined
-      ? undefined
-      : JSON.stringify([
-          "approval",
-          view.record.recordId,
-          view.record.revision,
-          view.canAnswer,
-        ]);
-  // One record revision owns its draft in the session's store, through any
-  // loss of capability metadata and any unmount of this hook. A different
-  // revision starts a new choice; rights stay live in source.
-  const draftOwner =
-    view === undefined
-      ? undefined
-      : `${JSON.stringify(["approval", view.record.recordId]).slice(0, -1)},`;
-  const draftKey =
-    view === undefined || draftOwner === undefined
-      ? undefined
-      : JSON.stringify([
-          "approval",
-          view.record.recordId,
-          view.record.revision,
-        ]);
+  // Only another request makes another card: a resize, a fresh callback or a
+  // reread of the same revision must not take what the person did on it.
+  const latest = useRef({ options, view });
+  latest.current = { options, view };
+  const key = view?.canAnswer === true ? approvalCardKey(view) : undefined;
   useEffect(() => {
-    const view = shown.current;
-    if (!enabled || source === undefined || view === undefined) return;
-    if (
-      !view.canAnswer ||
-      key === undefined ||
-      draftOwner === undefined ||
-      draftKey === undefined
-    )
-      return;
-    store.drafts.supersede(draftOwner, draftKey);
-    const retained = store.drafts.claim(draftKey);
-    const { home, width, noteLimit } = layout.current;
-    const host = createWhistleInteractionHost({ title: "Approval" });
-    const session = host.begin();
-    const stillCurrent = () => {
-      const now = source.snapshot();
-      return (
-        !session.interaction.signal.aborted &&
-        now?.record.recordId === view.record.recordId &&
-        now.record.revision === view.record.revision &&
-        now.canAnswer
-      );
-    };
-    const leave = store.awaiting.add({
-      key,
-      kind: "approval",
-      arrivedAt: Date.now(),
-      host,
-      draft: retained,
-    });
-    void askApproval(session.interaction, {
+    const { options, view } = latest.current;
+    if (source === undefined || view === undefined || key === undefined)
+      return undefined;
+    const card = createApprovalCard({
       view,
       source,
-      home,
-      width,
-      now: Date.now(),
-      noteLimit,
-      stillCurrent,
+      home: options.home,
+      columns: options.width,
+      noteLimit: options.noteLimit,
+      note: store.approvals.note(key),
+      onRefusal: (message) => {
+        store.toast({ variant: "error", message });
+      },
       onFailure: (cause) => {
-        failure.current(cause);
+        latest.current.options.onFailure(cause);
       },
-      onUnshowable: (message) => {
-        unshowable.current?.(message);
-      },
-    }).then((outcome) => {
-      if (outcome.kind === "refused")
-        // The refusal stays in the composer; the record rereads when it changes.
-        session.settle({ status: "failed", message: outcome.message });
-      else {
+      onAnswered: () => {
         leave();
-        if (outcome.kind === "answered") store.drafts.release(draftKey);
-        session.settle(
-          outcome.kind === "answered"
-            ? { status: "handled" }
-            : { status: "cancelled" },
-        );
-      }
+      },
     });
+    const leave = store.approvals.add(card);
     return () => {
       leave();
-      host.cancel();
+      card.dispose();
     };
-  }, [source, key, draftOwner, draftKey, enabled, store]);
+  }, [source, key, store]);
 }

@@ -28,7 +28,7 @@ function card(key: string) {
   const host = createWhistleInteractionHost({ title: "Question" });
   const session = host.begin();
   void session.interaction.prompt(ask);
-  const item: AwaitingItem = { key, kind: "question", arrivedAt: 0, host };
+  const item: AwaitingItem = { key, arrivedAt: 0, host };
   return { host, item };
 }
 
@@ -74,7 +74,7 @@ it("a card that replaces the one being answered starts with nothing picked", asy
   expect(send()?.disabled).toBe(false);
   // The first card is withdrawn and the second takes its place.
   await render(second.item);
-  expect(send()?.disabled).toBe(true);
+  expect(send()).toBeUndefined();
   await act(async () => {
     send()?.click();
     await Promise.resolve();
@@ -96,7 +96,7 @@ it("shows a refused answer as a toast, not as text in the card", async () => {
       refusal: "That answer was not accepted. Choose again.",
     },
     ask,
-    { kind: "question", position: 1, total: 1 },
+    { position: 1, total: 1 },
   );
   const container = document.createElement("div");
   document.body.append(container);
@@ -136,7 +136,7 @@ it("keeps a refused answer inline when no toast surface takes it", async () => {
       refusal: "That answer was not accepted. Choose again.",
     },
     ask,
-    { kind: "question", position: 1, total: 1 },
+    { position: 1, total: 1 },
   );
   const container = document.createElement("div");
   document.body.append(container);

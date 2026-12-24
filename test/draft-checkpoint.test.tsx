@@ -58,7 +58,7 @@ function mount(
   options: Readonly<{
     address?: string;
     draftIdentity?: ParakeetDraftIdentity;
-    outcome?: WithdrawResult;
+    outcome?: WithdrawResult | Error;
     queryClient?: QueryClient;
     unsent?: readonly UnsentPrompt[];
     /** Requests break on the way, while the feed has not noticed. */
@@ -90,7 +90,9 @@ function mount(
     withdraw: (requestId) => {
       withdrawals.push(requestId);
       if (options.networkDown === true) return Promise.reject(lostRequest());
-      return Promise.resolve(options.outcome ?? { status: "unknown" });
+      return options.outcome instanceof Error
+        ? Promise.reject(options.outcome)
+        : Promise.resolve(options.outcome ?? { status: "unknown" });
     },
     extension: noExtension,
     read: () => Promise.resolve(sessionSnapshot()),
@@ -527,6 +529,42 @@ it("restores the owner-scoped draft across changed service addresses and isolate
   }
   expect(resumed.composer().draft).toBe(text);
   expect(localStorage.length).toBe(1);
+});
+
+it("says in plain words that a message sent into an outage is kept", async () => {
+  const diagnostic = vi
+    .spyOn(console, "error")
+    .mockImplementation(() => undefined);
+  const first = mount(localStorage, { draftIdentity: identity });
+  await first.ready();
+  act(() => {
+    first.composer().setDraft("Sent as the server went away");
+  });
+  act(() => {
+    first.composer().send();
+  });
+  expect(first.composer().checkpointDraft()).toEqual({ status: "saved" });
+  first.close();
+  const resumed = mount(localStorage, {
+    draftIdentity: identity,
+    outcome: new Error("Request withdrawal request failed: Failed to fetch"),
+  });
+  const toasts: string[] = [];
+  resumed.interactions.subscribeToasts(({ message }) => {
+    toasts.push(message);
+  });
+  await vi.waitFor(async () => {
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(toasts).toEqual([
+      "Couldn’t check whether your message arrived. It is kept here and checked again when the connection is back.",
+    ]);
+  });
+  expect(diagnostic).toHaveBeenCalledWith(
+    expect.stringContaining('"operation":"confirm a sent prompt"'),
+    expect.anything(),
+  );
 });
 
 const outcomes: WithdrawResult[] = [

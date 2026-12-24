@@ -1,5 +1,67 @@
 # @fungi.computer/parakeet
 
+## 0.28.0
+
+### Minor Changes
+
+- Changes since 0.27.0:
+
+  - fix(parakeet): stay quiet when a row's question is closed
+  - fix(parakeet): ask a confirmation with its two answers only
+  - fix(approvals): let a newer Grove work on a host from 0.163
+  - fix(parakeet): keep Approve and Deny in view in a small window
+  - fix(parakeet): keep each picture within what a message accepts
+  - fix(parakeet): fit any number of pictures and say when they lose detail
+  - feat(approvals): say the size of a request too long to show
+  - fix(hub): say a publication's size once
+  - fix(grove): a folded deny sends no reason the person cannot see
+  - fix(approvals): keep an agent's words and an answer's outcome exact
+  - fix(parakeet): keep the complete input under details
+  - fix(hub): keep an App's raw answer out of the chat after an approval
+  - fix(parakeet): let the first click into Grove approve
+  - fix(mule): end a cut answer in time and hand it over whole
+  - fix(parakeet): press a card's buttons with their numbers, and move with j
+    and k
+  - feat(hub): fit a model answer into the credit a Team has
+  - fix(parakeet): answer an approval with one press, and never by accident
+  - fix(approvals): keep approve on the closed card
+  - fix(parakeet): keep an arriving approval from taking a person's keys
+  - fix(approvals): approve and deny from the closed card and in Discord
+  - fix(parakeet): never draw chat messages over each other after a jump
+  - fix(parakeet): open a chat at its newest message
+  - fix(parakeet): give answers on a phone 44 px rows and their full text
+  - fix(grove): name the chosen model as the picker does
+  - feat(approvals): show the whole request above the message box
+  - fix(parakeet): say plainly that a message sent into an outage is kept
+  - fix(shiitake): keep the answer a person stopped
+  - feat(approvals): bind every answer to what the person was shown
+  - fix(parakeet): keep approval Details within the viewport limit
+  - fix(apps): tighten empty views and controls
+  - fix(apps): clarify first setup and Team pages
+  - fix(grove): keep approval questions visible in small windows
+
+### Patch Changes
+
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar@0.50.0
+  - @fungi.computer/approvals@0.7.0
+  - @fungi.computer/caps@0.27.9
+  - @fungi.computer/knapsack@0.6.7
+  - @fungi.computer/mule@0.5.0
+  - @fungi.computer/puffball@0.27.0
+  - @fungi.computer/session-wire@0.0.86
+  - @fungi.computer/shiitake@0.30.0
+  - @fungi.computer/whistle@0.7.0
+  - @fungi.computer/bird-dog@0.3.29
+
 ## 0.27.0
 
 ### Minor Changes

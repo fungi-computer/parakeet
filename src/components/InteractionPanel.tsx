@@ -69,55 +69,59 @@ export function PromptHeader({
     );
   return (
     <>
-      {heading ? (
-        <div className="flex items-center justify-between gap-sm">
-          <h2 className="min-w-0 whitespace-pre-wrap break-words text-lg font-semibold [overflow-wrap:anywhere]">
-            {request.message}
-          </h2>
-          {trailing}
-        </div>
-      ) : trailing === undefined ? (
-        <p className="min-w-0 whitespace-pre-wrap break-words font-medium [overflow-wrap:anywhere]">
-          {request.message}
-        </p>
-      ) : (
-        <div className="flex items-baseline justify-between gap-sm">
+      <div className="parakeet-prompt-heading">
+        {heading ? (
+          <div className="flex items-center justify-between gap-sm">
+            <h2 className="min-w-0 whitespace-pre-wrap break-words text-lg font-semibold [overflow-wrap:anywhere]">
+              {request.message}
+            </h2>
+            {trailing}
+          </div>
+        ) : trailing === undefined ? (
           <p className="min-w-0 whitespace-pre-wrap break-words font-medium [overflow-wrap:anywhere]">
             {request.message}
           </p>
-          {trailing}
-        </div>
-      )}
-      {request.summary === undefined ? null : (
-        <p className="whitespace-pre-wrap break-words text-sm opacity-70 [overflow-wrap:anywhere]">
-          {request.summary}
-        </p>
-      )}
-      {entries(request.facts)}
-      {request.body === undefined ? null : (
-        <p className="line-clamp-3 whitespace-pre-wrap break-words [overflow-wrap:anywhere]">
-          {request.bodyLabel === undefined ? null : (
-            <span className="text-sm opacity-70">{request.bodyLabel} </span>
-          )}
-          {request.body}
-        </p>
-      )}
-      {request.details === undefined && request.body === undefined ? null : (
-        <Disclosure
-          open={open}
-          onOpenChange={setOpen}
-          summary={<span className="text-base-content">Details</span>}
-        >
-          <div className="parakeet-prompt-details overflow-y-auto">
-            {request.body === undefined ? null : (
-              <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">
-                {request.body}
-              </p>
-            )}
-            {entries(request.details)}
+        ) : (
+          <div className="flex items-baseline justify-between gap-sm">
+            <p className="min-w-0 whitespace-pre-wrap break-words font-medium [overflow-wrap:anywhere]">
+              {request.message}
+            </p>
+            {trailing}
           </div>
-        </Disclosure>
-      )}
+        )}
+      </div>
+      <div className="parakeet-prompt-facts">
+        {request.summary === undefined ? null : (
+          <p className="whitespace-pre-wrap break-words text-sm opacity-70 [overflow-wrap:anywhere]">
+            {request.summary}
+          </p>
+        )}
+        {entries(request.facts)}
+        {request.body === undefined ? null : (
+          <p className="line-clamp-3 whitespace-pre-wrap break-words [overflow-wrap:anywhere]">
+            {request.bodyLabel === undefined ? null : (
+              <span className="text-sm opacity-70">{request.bodyLabel} </span>
+            )}
+            {request.body}
+          </p>
+        )}
+        {request.details === undefined && request.body === undefined ? null : (
+          <Disclosure
+            open={open}
+            onOpenChange={setOpen}
+            summary={<span className="text-base-content">Details</span>}
+          >
+            <div className="parakeet-prompt-details overflow-y-auto">
+              {request.body === undefined ? null : (
+                <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">
+                  {request.body}
+                </p>
+              )}
+              {entries(request.details)}
+            </div>
+          </Disclosure>
+        )}
+      </div>
     </>
   );
 }
@@ -236,7 +240,7 @@ function PromptView({
   if (request.type === "confirmation")
     return (
       <div className="flex flex-col gap-sm">
-        <PromptHeader request={request} />
+        <PromptHeader request={request} heading />
         <div className="flex justify-end gap-xs">
           <Button
             // A destructive question focuses the safe answer, which comes first.
@@ -298,6 +302,8 @@ export function InteractionPanel({ host, onClose }: InteractionPanelProps) {
     choice &&
     state.message?.type === "progress" &&
     state.message.message === state.title;
+  // A confirmation is its own title and carries its own way out.
+  const confirmation = state.prompt?.request.type === "confirmation";
   const active = state.status === "working" || state.status === "prompting";
   return (
     <section
@@ -305,7 +311,9 @@ export function InteractionPanel({ host, onClose }: InteractionPanelProps) {
       className="flex flex-col gap-sm"
       data-status={state.status}
     >
-      {choice ? null : <h2 className="text-lg font-semibold">{state.title}</h2>}
+      {choice || confirmation ? null : (
+        <h2 className="text-lg font-semibold">{state.title}</h2>
+      )}
       {state.handoff === undefined ? null : (
         <Display density="compact">
           <div className="flex flex-col gap-xs p-sm">
@@ -370,7 +378,7 @@ export function InteractionPanel({ host, onClose }: InteractionPanelProps) {
         />
       ) : null}
       <div className="flex justify-end gap-xs">
-        {active ? (
+        {active && !confirmation ? (
           <Button variant="ghost" onClick={host.cancel}>
             Cancel
           </Button>

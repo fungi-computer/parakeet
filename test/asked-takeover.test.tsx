@@ -16,7 +16,7 @@ function Probe({ item }: Readonly<{ item: AwaitingItem | undefined }>) {
 function waiting(key: string) {
   const host = createWhistleInteractionHost({ title: "Approval" });
   const session = host.begin();
-  const item: AwaitingItem = { key, kind: "approval", arrivedAt: 0, host };
+  const item: AwaitingItem = { key, arrivedAt: 0, host };
   return { host, session, item };
 }
 

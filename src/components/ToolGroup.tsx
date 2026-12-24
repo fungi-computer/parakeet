@@ -1,3 +1,4 @@
+import { Button } from "@fungi.computer/caps/components/button";
 import { Badge } from "@fungi.computer/caps/components/badge";
 import { DiffView } from "@fungi.computer/caps/components/diff-view";
 import { Disclosure } from "@fungi.computer/caps/components/disclosure";
@@ -50,13 +51,9 @@ function ShowMore({
 }: Readonly<{ hidden: number; onShowAll: () => void }>) {
   if (hidden === 0) return null;
   return (
-    <button
-      className="btn btn-ghost btn-xs text-dim"
-      onClick={onShowAll}
-      type="button"
-    >
+    <Button variant="ghost" size="xs" onClick={onShowAll} type="button">
       Show {String(hidden)} more lines
-    </button>
+    </Button>
   );
 }
 
@@ -510,16 +507,17 @@ export const ToolGroup = memo(function ToolGroup({
         />
       ))}
       {group.status === "completed" && group.calls.length > 3 ? (
-        <button
+        <Button
           aria-expanded={open}
-          className="btn btn-ghost btn-xs text-dim"
+          variant="ghost"
+          size="xs"
           onClick={() => {
             onToggle(group.id, defaultOpen);
           }}
           type="button"
         >
           {open ? "Show less" : `Show all ${String(group.calls.length)} calls`}
-        </button>
+        </Button>
       ) : null}
     </div>
   );

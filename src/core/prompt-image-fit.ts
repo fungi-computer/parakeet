@@ -1,4 +1,9 @@
-import type { PromptCommand } from "@fungi.computer/session-wire";
+import {
+  maximumPromptBytes,
+  maximumPromptImageCharacters,
+  promptBytes,
+  type PromptCommand,
+} from "@fungi.computer/session-wire";
 
 export type PromptImage = NonNullable<PromptCommand["images"]>[number];
 
@@ -7,15 +12,7 @@ export class PromptImageError extends Error {
   override readonly name = "PromptImageError";
   constructor(
     readonly code:
-      | "image_count"
-      | "text_budget"
-      | "animation_detection"
-      | "animation_budget"
-      | "decode"
-      | "read"
-      | "canvas"
-      | "encode"
-      | "image_budget",
+      "text_budget" | "decode" | "read" | "canvas" | "encode" | "image_budget",
     message: string,
     options?: ErrorOptions,
   ) {
@@ -23,22 +20,51 @@ export class PromptImageError extends Error {
   }
 }
 
-/** Session admission counts UTF-8 text bytes and base64 characters. */
+/** Room for one image's own fields beside its data. */
+const imageFieldBytes = 64;
+/** Below this long edge small text in a screenshot is no longer readable. */
+const readableEdge = 1024;
+/** What a person should know about an image as it will be sent. */
+type Loss = Readonly<{ small: boolean; still: boolean }>;
+const losses = new WeakMap<PromptImage, Loss>();
+
+/**
+ * Base64 characters for each of `count` images. The images of one message share
+ * what the text leaves, so more images are each smaller.
+ */
 export function promptImageBudget(text: string, count: number): number {
-  if (count < 1 || count > 8)
-    throw new PromptImageError(
-      "image_count",
-      "A message can attach at most 8 images.",
-    );
-  const budget = Math.floor(
-    (1024 * 1024 - new TextEncoder().encode(text).byteLength) / count,
-  );
+  const budget =
+    Math.floor((maximumPromptBytes - promptBytes(text)) / Math.max(1, count)) -
+    imageFieldBytes;
   if (budget < 4)
     throw new PromptImageError(
       "text_budget",
       "The message text leaves no room for attached images.",
     );
-  return budget;
+  return Math.min(budget, maximumPromptImageCharacters);
+}
+
+/** One line for the person when images lose something in fitting the message. */
+export function promptImageNotice(
+  images: readonly PromptImage[],
+): string | undefined {
+  const lost = images.map((image) => losses.get(image));
+  const small = lost.filter((loss) => loss?.small === true).length;
+  const still = lost.filter((loss) => loss?.still === true).length;
+  const lines: string[] = [];
+  if (small > 0)
+    lines.push(
+      images.length === 1
+        ? "The picture was made smaller to fit. Small text in it may be hard to read."
+        : `${String(small)} ${small === 1 ? "picture was" : "pictures were"} made smaller to fit. Send fewer at once for small text.`,
+    );
+  if (still > 0)
+    lines.push(
+      still === 1
+        ? "An animation was too large, so only its first frame is sent."
+        : `${String(still)} animations were too large, so only their first frames are sent.`,
+    );
+  return lines.length === 0 ? undefined : lines.join(" ");
 }
 
 async function readPromptImage(blob: Blob): Promise<ArrayBuffer> {
@@ -60,58 +86,56 @@ async function encodePromptImage(blob: Blob): Promise<PromptImage> {
   return { type: "image", mimeType: blob.type, data: btoa(binary) };
 }
 
-/** Retained scale-down loop, adapted from Botanical's read-image downsampleImage. */
+/** Whether these bytes move; a browser that cannot tell takes every GIF as moving. */
+async function isAnimated(source: Blob): Promise<boolean> {
+  if (source.type !== "image/gif" && source.type !== "image/webp") return false;
+  if (
+    !Reflect.has(globalThis, "ImageDecoder") ||
+    !(await ImageDecoder.isTypeSupported(source.type))
+  )
+    return source.type === "image/gif";
+  try {
+    const decoder = new ImageDecoder({
+      data: await readPromptImage(source),
+      type: source.type,
+    });
+    try {
+      await decoder.tracks.ready;
+      const track = decoder.tracks.selectedTrack;
+      if (track === null)
+        throw new PromptImageError(
+          "decode",
+          "The browser could not decode the attached image.",
+        );
+      return track.animated;
+    } finally {
+      decoder.close();
+    }
+  } catch (cause) {
+    if (cause instanceof PromptImageError) throw cause;
+    throw new PromptImageError(
+      "decode",
+      "The browser could not decode the attached image.",
+      { cause },
+    );
+  }
+}
+
+/**
+ * Retained scale-down loop, adapted from Botanical's read-image downsampleImage.
+ * An animation that fits is sent as it is; a larger one as its first frame.
+ */
 export async function fitPromptImage(
   source: Blob,
   budget: number,
 ): Promise<PromptImage> {
-  let animation = source.type === "image/gif" ? "GIFs" : undefined;
-  if (source.type === "image/webp") {
-    if (
-      !Reflect.has(globalThis, "ImageDecoder") ||
-      !(await ImageDecoder.isTypeSupported(source.type))
-    ) {
-      if (4 * Math.ceil(source.size / 3) <= budget)
-        return encodePromptImage(source);
-      throw new PromptImageError(
-        "animation_detection",
-        "This browser cannot check WebP animation; attach a still JPEG or PNG image.",
-      );
-    }
-    try {
-      const decoder = new ImageDecoder({
-        data: await readPromptImage(source),
-        type: source.type,
-      });
-      try {
-        await decoder.tracks.ready;
-        const track = decoder.tracks.selectedTrack;
-        if (track === null)
-          throw new PromptImageError(
-            "decode",
-            "The browser could not decode the attached WebP image.",
-          );
-        if (track.animated) animation = "WebP images";
-      } finally {
-        decoder.close();
-      }
-    } catch (cause) {
-      if (cause instanceof PromptImageError) throw cause;
-      throw new PromptImageError(
-        "decode",
-        "The browser could not decode the attached WebP image.",
-        { cause },
-      );
-    }
-  }
-  if (animation !== undefined) {
-    if (4 * Math.ceil(source.size / 3) > budget)
-      throw new PromptImageError(
-        "animation_budget",
-        `Animated ${animation} can't be resized; remove it or attach a still image`,
-      );
+  const moving = await isAnimated(source);
+  // Without ImageDecoder a WebP may move unseen; one that fits stays as it is.
+  if (
+    (moving || source.type === "image/webp") &&
+    4 * Math.ceil(source.size / 3) <= budget
+  )
     return encodePromptImage(source);
-  }
   const url = URL.createObjectURL(source);
   try {
     // Use the display decoder so images the composer can show also resize.
@@ -128,7 +152,9 @@ export async function fitPromptImage(
         },
       );
     }
-    const mimeType = source.type === "image/jpeg" ? "image/jpeg" : "image/webp";
+    // WebP keeps far more of a screenshot in the same bytes. Safari cannot
+    // write it and answers with PNG; it then writes JPEG.
+    let mimeType = "image/webp";
     let edge = Math.min(
       1568,
       Math.max(image.naturalWidth, image.naturalHeight),
@@ -151,6 +177,11 @@ export async function fitPromptImage(
         );
       let blob: Blob;
       try {
+        if (mimeType === "image/jpeg") {
+          // JPEG has no transparency; without a ground it would turn black.
+          context.fillStyle = "white";
+          context.fillRect(0, 0, canvas.width, canvas.height);
+        }
         context.drawImage(image, 0, 0, canvas.width, canvas.height);
         blob = await canvas.convertToBlob({
           type: mimeType,
@@ -163,13 +194,23 @@ export async function fitPromptImage(
           { cause },
         );
       }
+      if (blob.type !== mimeType && mimeType === "image/webp") {
+        mimeType = "image/jpeg";
+        continue;
+      }
       if (blob.type !== mimeType)
         throw new PromptImageError(
           "encode",
           `The browser could not encode the attached image as ${mimeType}.`,
         );
       if (4 * Math.ceil(blob.size / 3) <= budget) {
-        return await encodePromptImage(blob);
+        const fitted = await encodePromptImage(blob);
+        const original = Math.max(image.naturalWidth, image.naturalHeight);
+        losses.set(fitted, {
+          small: edge < Math.min(readableEdge, original),
+          still: moving,
+        });
+        return fitted;
       }
       if (edge <= 256)
         throw new PromptImageError(
@@ -198,12 +239,17 @@ export async function fitPromptImages(
       const bytes = Uint8Array.from(atob(image.data), (char) =>
         char.charCodeAt(0),
       );
-      fitted.push(
-        await fitPromptImage(
-          new Blob([bytes], { type: image.mimeType }),
-          budget,
-        ),
+      const smaller = await fitPromptImage(
+        new Blob([bytes], { type: image.mimeType }),
+        budget,
       );
+      const before = losses.get(image);
+      const now = losses.get(smaller);
+      losses.set(smaller, {
+        small: before?.small === true || now?.small === true,
+        still: before?.still === true || now?.still === true,
+      });
+      fitted.push(smaller);
     }
   }
   for (const file of picked) fitted.push(await fitPromptImage(file, budget));

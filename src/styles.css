@@ -302,6 +302,10 @@
   padding: var(--spacing-sm);
   overflow: hidden;
 }
+/* The message field stays below a card while the person is writing in it. */
+.chat-composer > .parakeet-decision + * {
+  margin-top: var(--spacing-xs);
+}
 .parakeet-decision-content {
   display: flex;
   padding-inline: var(--spacing-sm);
@@ -311,6 +315,15 @@
   overflow-y: auto;
   overscroll-behavior: contain;
 }
+.parakeet-prompt-facts {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: inherit;
+}
+.parakeet-prompt-facts:empty {
+  display: none;
+}
 .parakeet-decision-content > * {
   flex-shrink: 0;
 }
@@ -318,16 +331,14 @@
   height: 32px;
   min-height: 32px;
 }
-/* The list pulls out by the content inset; list and row padding together
- * return its text to the title/fact column. Keep space around the focus
- * outline and centre each caption within its 32px row. */
+/* A row has the inner space of the reason field below it, so a chosen row's
+ * text never touches its edge. Each caption is centred within its 32px row. */
 .chat-composer .parakeet-decision-list {
   width: auto;
-  margin-inline: calc(-1 * var(--spacing-sm));
   border: 0;
   background: transparent;
   box-shadow: none;
-  padding: var(--spacing-xs);
+  padding: 0;
 }
 .chat-composer .parakeet-decision .caps-disclosure-trigger {
   width: auto;
@@ -358,34 +369,160 @@
 .parakeet-decision .parakeet-decision-list [role="option"] {
   display: flex;
   align-items: center;
-  padding-inline: var(--spacing-xs);
+  padding-inline: 0.75rem;
   padding-block: 0;
   height: 32px;
   min-height: 32px;
   overflow: hidden;
   background: transparent;
 }
-
-/* Single-tap choices keep their complete descriptions above compact actions. */
-.parakeet-decision[data-submit-on-select] .list-row {
+/* An approval sits above the message box. In a small window the text between
+   its heading and its answers scrolls, so the answers never leave the window. */
+.chat-composer:has(> .parakeet-approval) {
   display: flex;
   flex-direction: column;
-  gap: 0;
+  flex-shrink: 1;
+  min-height: 0;
 }
-
-.parakeet-decision[data-submit-on-select] .list-row > span {
+.chat-composer > .parakeet-approval ~ :not(.parakeet-decision) {
+  flex-shrink: 0;
+}
+.parakeet-approval {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+  gap: 6px;
   min-width: 0;
-  overflow-wrap: anywhere;
+  margin-bottom: var(--spacing-sm);
+  padding: 8px 12px;
 }
-
-.parakeet-decision[data-submit-on-select] [role="option"] {
+.parakeet-approval > * {
+  flex-shrink: 0;
+}
+.parakeet-approval > .parakeet-approval-content,
+.parakeet-approval > dl {
+  flex-shrink: 1;
+  min-height: 20px;
+}
+.parakeet-approval-head {
   display: flex;
   align-items: center;
-  height: 32px;
-  padding-block: 0;
-  overflow: hidden;
+  gap: 8px;
+  min-height: 24px;
+}
+.parakeet-approval-head > :first-child {
+  flex: none;
+}
+.parakeet-approval-quiet,
+.parakeet-approval dt {
+  opacity: 0.7;
+  font-size: var(--text-sm);
+}
+.parakeet-approval-queue {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+  font-size: var(--text-sm);
   white-space: nowrap;
-  text-overflow: ellipsis;
+}
+.parakeet-approval-content {
+  max-height: 46dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-radius: var(--radius-field);
+  background: var(--color-base-200);
+  padding: 6px 10px;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.parakeet-approval dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 2px 12px;
+  margin: 0;
+  max-height: 30dvh;
+  overflow: auto;
+  font-size: var(--text-sm);
+}
+.parakeet-approval dl:empty {
+  display: none;
+}
+.parakeet-approval dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.parakeet-approval input {
+  height: 32px;
+  min-height: 32px;
+}
+/* When the card itself scrolls, its answers stay at its lower edge. */
+.parakeet-approval > .parakeet-approval-foot {
+  position: sticky;
+  bottom: -8px;
+  z-index: 1;
+  margin: 0 -12px -8px;
+  padding: 0 12px 8px;
+  background: var(--caps-card-resting-face);
+}
+.parakeet-approval-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+}
+.parakeet-approval-keys {
+  display: flex;
+  gap: 8px;
+  --caps-keycap-width: auto;
+  --caps-keycap-justify: center;
+  --caps-keycap-padding: 0 14px;
+  --caps-keycap-height: 28px;
+}
+.parakeet-approval-keys .caps-keycap-button {
+  height: 28px;
+  min-width: 72px;
+}
+.parakeet-approval-keys [data-main] {
+  min-width: 124px;
+}
+.parakeet-approval-number {
+  opacity: 0.6;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 600px), (pointer: coarse) {
+  /* Nobody presses a number on a phone. */
+  .parakeet-approval-number,
+  .parakeet-approval-keys .caps-keycap-button-icon {
+    display: none;
+  }
+  .parakeet-approval-foot {
+    flex-wrap: wrap;
+  }
+  .parakeet-approval-keys {
+    order: 1;
+    width: 100%;
+    gap: 16px;
+    --caps-keycap-height: 44px;
+  }
+  .parakeet-approval-keys .caps-keycap-button {
+    flex: 1;
+    height: 44px;
+  }
+  .parakeet-approval-queue button,
+  .parakeet-approval-foot > button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .parakeet-approval input {
+    height: 44px;
+  }
 }
 
 .parakeet-decision > [data-highlight],
@@ -549,6 +686,7 @@ pre.th-code {
    same keycap the composer sends with. */
 .parakeet-decision-actions {
   flex-shrink: 0;
+  padding-inline: var(--spacing-sm);
   display: flex;
   align-items: center;
   justify-content: flex-end;
@@ -579,4 +717,58 @@ pre.th-code {
 
 .markdown-renderer > :last-child {
   margin-block-end: 0;
+}
+
+/* One live turn state, from admission until the reply finishes. */
+.parakeet-turn-progress {
+  flex-shrink: 0;
+  color: var(--stipe-fg-muted);
+  font-size: var(--text-sm);
+  display: flex;
+  align-items: center;
+  min-height: 32px;
+  padding-inline: var(--spacing-md);
+}
+.parakeet-decision-words {
+  line-height: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--spacing-sm);
+  min-width: 0;
+}
+.parakeet-decision-words > :first-child {
+  max-width: 100%;
+  flex-shrink: 0;
+  overflow-wrap: anywhere;
+}
+.parakeet-decision-description {
+  font-size: var(--text-sm);
+  opacity: 0.7;
+  line-height: 16px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+/* Descriptions belong under the answer if they cannot share its row. */
+.parakeet-decision[data-kind="question"]
+  .parakeet-decision-list
+  [role="option"] {
+  height: auto;
+  min-height: 32px;
+  padding-block: 0;
+  overflow: visible;
+  white-space: normal;
+}
+@media (pointer: coarse) {
+  .parakeet-decision-actions {
+    --caps-keycap-height: var(--caps-touch-target, 44px);
+  }
+  .parakeet-turn-progress,
+  .parakeet-decision[data-kind] .parakeet-decision-list [role="option"],
+  .parakeet-decision-content input {
+    min-height: var(--caps-touch-target, 44px);
+  }
+  .parakeet-decision[data-kind] .parakeet-decision-list [role="option"] {
+    padding-block: var(--spacing-xs);
+  }
 }

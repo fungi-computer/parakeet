@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import { composerModelName } from "../src/core/composer-model-name.js";
+import { composerModel } from "../src/host-facts.js";
 
 it("uses the maintained provider label when it knows the execution identity", () => {
   expect(
@@ -38,4 +39,28 @@ it("preserves an unknown gateway identity without guessing a label", () => {
   expect(
     composerModelName({ provider: "@fungi", model: "openai/not-in-catalog" }),
   ).toBe("@fungi/openai/not-in-catalog");
+});
+
+it("names a chosen or answering model as the host's picker does", () => {
+  const models = [
+    {
+      providerId: "@fungi",
+      id: "trip",
+      name: "Kimi K3",
+      upstream: "moonshotai/kimi-k3",
+    },
+  ];
+  const model = { providerId: "@fungi", modelId: "trip" };
+  const chosen = { model: undefined, modelAfterChoice: false };
+  const answered = {
+    model: { provider: "openai", model: "moonshotai/kimi-k3" },
+    modelAfterChoice: true,
+  };
+  expect(composerModel({ model, models }, chosen)).toMatchObject({
+    name: "Kimi K3",
+  });
+  expect(composerModel({ model, models }, answered)).toMatchObject({
+    name: "Kimi K3",
+  });
+  expect(composerModel({ model }, chosen)).not.toHaveProperty("name");
 });

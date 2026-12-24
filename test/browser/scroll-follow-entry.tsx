@@ -38,29 +38,44 @@ setInterval(() => {
 
 // `?long` is a chat of a few hundred rows, many taller than the window.
 const long = globalThis.location.search === "?long";
-const rows = long ? 300 : 60;
-const snapshot = sessionSnapshot({
-  sessionId: "scroll-follow",
-  activity: runningFacts(),
-  messages: Array.from({ length: rows }, (_, index) => ({
-    id: `row-${String(index)}`,
-    sequence: index + 1,
-    commandId: `command-${String(index)}`,
-    value: {
-      role: "user" as const,
-      // Rows differ in height, so an estimate is wrong in both directions.
-      content: `Message ${String(index)}. ${"A sentence that wraps in a narrow window. ".repeat((index % 5) * (long ? 20 : 1))}`,
-      timestamp: index + 1,
-    },
-  })),
-});
+// `?paged` is a finished chat whose older rows are read page by page.
+const paged = globalThis.location.search === "?paged";
+const rows = long || paged ? 300 : 60;
+const messages = Array.from({ length: rows }, (_, index) => ({
+  id: `row-${String(index)}`,
+  sequence: index + 1,
+  commandId: `command-${String(index)}`,
+  value: {
+    role: "user" as const,
+    // Rows differ in height, so an estimate is wrong in both directions.
+    content: `Message ${String(index)}. ${"A sentence that wraps in a narrow window. ".repeat((index % 5) * (long ? 20 : 1))}`,
+    timestamp: index + 1,
+  },
+}));
+const pageOf = (end: number, limit: number) => {
+  const start = paged ? Math.max(0, end - limit) : 0;
+  return sessionSnapshot({
+    sessionId: "scroll-follow",
+    activity: paged ? undefined : runningFacts(),
+    cursor: `seq-${String(end)}`,
+    hasMore: start > 0,
+    oldestCursor: start > 0 ? `seq-${String(start + 1)}` : null,
+    messages: messages.slice(start, end),
+  });
+};
+const snapshot = pageOf(rows, 50);
 const session: ParakeetSession = {
   latestPending: () => Promise.resolve(null),
   withdraw: () => Promise.resolve({ status: "unknown" }),
   address: "test://parakeet/scroll-follow",
   command: commandHandler(commandResult),
   extension: noExtension,
-  read: () => Promise.resolve(snapshot),
+  read: ({ before, limit = 100 } = {}) =>
+    Promise.resolve(
+      before === undefined
+        ? snapshot
+        : pageOf(Number(before.slice(4)) - 1, limit),
+    ),
   watch: () =>
     Promise.resolve({
       snapshot,
@@ -120,11 +135,48 @@ Object.assign(window, {
       clearInterval(timer);
       timer = undefined;
     },
+    arrive: () => {
+      push(
+        sessionFrame({
+          kind: "update",
+          delivery: "live",
+          cursor: "cursor-arrived",
+          messages: Array.from({ length: 30 }, (_, index) => {
+            const at = rows + index + 1;
+            return {
+              id: `row-${String(at)}`,
+              sequence: at,
+              commandId: `command-${String(at)}`,
+              value: {
+                role: "user" as const,
+                content: `Arrived ${String(index)}. ${"A sentence that wraps in a narrow window. ".repeat((index % 5) * 3)}`,
+                timestamp: at,
+              },
+            };
+          }),
+          terminals: [],
+          pending: { total: 0, prompts: [], hasMore: false },
+          status: "idle",
+        }),
+      );
+    },
+    reopen: () => {
+      opened += 1;
+      render();
+    },
   },
 });
 
-createRoot(root).render(
-  <QueryClientProvider client={new QueryClient()}>
-    <Parakeet session={session} />
-  </QueryClientProvider>,
-);
+// Opening the chat again finds its messages already read, so the list starts
+// with all of its rows, as it does behind an App's own loading state.
+const queryClient = new QueryClient();
+const mounted = createRoot(root);
+let opened = 0;
+function render(): void {
+  mounted.render(
+    <QueryClientProvider client={queryClient}>
+      <Parakeet key={opened} session={session} />
+    </QueryClientProvider>,
+  );
+}
+render();

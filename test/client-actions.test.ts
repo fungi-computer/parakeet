@@ -165,6 +165,30 @@ it("waiting cancellation opens an advertised prompt for the person to answer", a
   f.actions.dispose();
 });
 
+it("says nothing when the person closes a row command's question", async () => {
+  const calls: unknown[] = [];
+  const f = fixture((_id, args) => {
+    calls.push(args);
+    return Promise.resolve({
+      type: "prompt",
+      prompt: { type: "confirmation", message: "Stop the timer?" },
+      next: { arguments: { reason: "human" }, answer: "confirmed" },
+    });
+  });
+  const toasts: unknown[] = [];
+  f.interactions.subscribeToasts((toast) => toasts.push(toast));
+  const running = f.actions.execute("probe", f.action, true);
+  await expect.poll(() => f.interactions.snapshot().open).toBeDefined();
+  f.interactions.close();
+  await running;
+  expect(calls).toEqual([{ reason: "human" }]);
+  expect(toasts).toEqual([]);
+  expect(f.interactions.snapshot().open).toBeUndefined();
+  expect(f.interactions.snapshot().notice).toBeUndefined();
+  expect(f.actions.snapshot().get(f.action)).toEqual({ pending: false });
+  f.actions.dispose();
+});
+
 it("refuses stale and offline rows and drops a late selected-Session result", async () => {
   let finish:
     | ((value: {
