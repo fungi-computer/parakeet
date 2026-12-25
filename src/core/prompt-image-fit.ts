@@ -1,7 +1,5 @@
 import {
-  maximumPromptBytes,
-  maximumPromptImageCharacters,
-  promptBytes,
+  promptImageCharacters,
   type PromptCommand,
 } from "@fungi.computer/session-wire";
 
@@ -20,8 +18,6 @@ export class PromptImageError extends Error {
   }
 }
 
-/** Room for one image's own fields beside its data. */
-const imageFieldBytes = 64;
 /** Below this long edge small text in a screenshot is no longer readable. */
 const readableEdge = 1024;
 /** What a person should know about an image as it will be sent. */
@@ -33,15 +29,13 @@ const losses = new WeakMap<PromptImage, Loss>();
  * what the text leaves, so more images are each smaller.
  */
 export function promptImageBudget(text: string, count: number): number {
-  const budget =
-    Math.floor((maximumPromptBytes - promptBytes(text)) / Math.max(1, count)) -
-    imageFieldBytes;
+  const budget = promptImageCharacters(text, count);
   if (budget < 4)
     throw new PromptImageError(
       "text_budget",
       "The message text leaves no room for attached images.",
     );
-  return Math.min(budget, maximumPromptImageCharacters);
+  return budget;
 }
 
 /** One line for the person when images lose something in fitting the message. */

@@ -479,18 +479,18 @@ async function shown(
 it("does not repeat a failed run under a message that started none", async () => {
   const view = await shown(answeredAfterFailure({ errorRow: true }));
   expect(view.text).toContain("Hello?");
-  expect(view.text).not.toContain("The run stopped");
+  expect(view.text).not.toContain("The Agent stopped");
 });
 
 it("still says that a run stopped when no row of its own does", async () => {
   const view = await shown(answeredAfterFailure({ errorRow: false }));
-  expect(view.text).toContain("The run stopped");
+  expect(view.text).toContain("The Agent stopped");
   expect(view.retries).toBe(1);
 });
 
 it("offers no Retry where a prompt is the person's own reply", async () => {
   const stopped = answeredAfterFailure({ errorRow: false });
   const view = await shown(stopped, { retryRuns: false });
-  expect(view.text).toContain("The run stopped");
+  expect(view.text).toContain("The Agent stopped");
   expect(view.retries).toBe(0);
 });

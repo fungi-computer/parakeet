@@ -76,7 +76,8 @@ type Line = { id: number; text: string; leaving: boolean };
  * document's static first frame already shows, so the host takes over from it
  * without a change. A document whose first frame is not the curtain (a
  * desktop's own menu bar) passes `staticFirstFrame={false}`: the host starts
- * hidden, and `initialMessage` is only the copy a later wait starts from.
+ * hidden, and `initialMessage` is only the copy of a later wait that has none.
+ * A curtain that comes after the first frame fades in over the page it covers.
  */
 export function BootCurtainHost({
   initialMessage,
@@ -104,6 +105,8 @@ export function BootCurtainHost({
   const [phase, setPhase] = useState<"shown" | "leaving" | "gone">(
     staticCurtain ? "shown" : "gone",
   );
+  // The document's own curtain is already there; every later one arrives.
+  const [lifted, setLifted] = useState(!staticCurtain);
   const [lines, setLines] = useState<Line[]>(
     staticCurtain ? [{ id: 0, text: initialMessage, leaving: false }] : [],
   );
@@ -116,15 +119,16 @@ export function BootCurtainHost({
     if (!active) return;
     everClaimed.current = true;
     setPhase("shown");
-    // A claim with no copy of its own, on a document that drew no curtain,
-    // starts from the document's copy rather than an empty line.
-    if (initialMessage !== undefined)
+    // A new wait starts with its own copy. A claim that has none starts from
+    // the document's copy rather than an empty line.
+    const first = waiting ?? initialMessage;
+    if (first !== undefined)
       setLines((current) =>
         current.length > 0
           ? current
-          : [{ id: lineId.current++, text: initialMessage, leaving: false }],
+          : [{ id: lineId.current++, text: first, leaving: false }],
       );
-  }, [active, initialMessage]);
+  }, [active, initialMessage, waiting]);
   useLayoutEffect(() => {
     if (waiting === null) return;
     setLines((current) => {
@@ -149,14 +153,12 @@ export function BootCurtainHost({
 
   const lifting = snapshot.lifting;
   useEffect(() => {
-    // The next wait starts from the document's own copy, not the last step's.
+    // The next wait starts from its own copy, not the last step's, and fades
+    // in over the page it covers.
     const lift = () => {
       setPhase("gone");
-      setLines(
-        initialMessage === undefined
-          ? []
-          : [{ id: lineId.current++, text: initialMessage, leaving: false }],
-      );
+      setLines([]);
+      setLifted(true);
     };
     if (active) return undefined;
     if (phase === "shown") {
@@ -184,7 +186,7 @@ export function BootCurtainHost({
       };
     }
     return undefined;
-  }, [active, phase, initialMessage, lifting]);
+  }, [active, phase, lifting]);
 
   const reduced = usePrefersReducedMotion();
   const [ready, setReady] = useState(false);
@@ -242,6 +244,7 @@ export function BootCurtainHost({
     <div
       className="boot-curtain"
       data-boot-curtain=""
+      data-arriving={lifted ? "" : undefined}
       data-leaving={phase === "leaving" ? "" : undefined}
       role="status"
       aria-live="polite"

@@ -883,7 +883,7 @@ it("shows the exit code of a completed call without the error tone", () => {
   expect(badge?.classList.contains("badge-error")).toBe(false);
 });
 
-it("keeps admission diagnostics out of the chat and preserves dismissal", async () => {
+it("says why a message was not sent and preserves dismissal", async () => {
   const { container, root } = mount();
   const dismiss = vi.fn();
   await settle(() => {
@@ -895,16 +895,15 @@ it("keeps admission diagnostics out of the chat and preserves dismissal", async 
           text: "Try this",
           status: "failed",
           requestId: "request-1",
-          error: "admission diagnostic fixture",
+          error: "The connection was lost",
         }}
         onDismissFailed={dismiss}
       />,
     );
   });
   expect(container.textContent).toContain(
-    "Your prompt didn’t make it through.",
+    "Your message wasn’t sent: The connection was lost.",
   );
-  expect(container.textContent).not.toContain("admission diagnostic fixture");
   await settle(() =>
     container.querySelector<HTMLButtonElement>("button")?.click(),
   );
@@ -929,9 +928,9 @@ it("words a failed Agent message for an Agent, not as the human's prompt", async
     );
   });
   expect(container.textContent).toContain(
-    "That Agent message didn’t make it through.",
+    "That Agent message wasn’t sent, and we don’t know why. Try again.",
   );
-  expect(container.textContent).not.toContain("Your prompt");
+  expect(container.textContent).not.toContain("Your message");
 });
 
 it("updates settled host output when renderer dependencies change", () => {

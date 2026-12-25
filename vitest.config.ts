@@ -6,6 +6,6 @@ export default defineConfig({
     ...hangLimits,
     environment: "jsdom",
     include: ["test/**/*.test.js", "test/**/*.test.ts", "test/**/*.test.tsx"],
-    setupFiles: ["./test/vitest.setup.ts"],
+    setupFiles: [...hangLimits.setupFiles, "./test/vitest.setup.ts"],
   },
 });

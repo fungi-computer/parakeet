@@ -13,7 +13,11 @@ import {
   type ApprovalCardState,
   type ApprovalCardStep,
 } from "../src/core/approval-card.js";
-import type { ApprovalSource } from "../src/core/approval-decision.js";
+import type {
+  ApprovalAnswerInput,
+  ApprovalFacts,
+  ApprovalSource,
+} from "../src/core/approval-decision.js";
 import {
   approvalSource,
   fingerprint,
@@ -185,6 +189,58 @@ it("Deny works at once: it asks why, and sends the reason or none", async () => 
   expect(empty.sent[0]).not.toHaveProperty("denialNote");
 });
 
+it("an answer to an older request reads the current one, and one press then approves it", async () => {
+  const view = request();
+  const next = request({ revision: 8 });
+  const answers: ApprovalAnswerInput[] = [];
+  const owner = approvalSource(view);
+  const source: ApprovalSource = {
+    ...owner.source,
+    answer: (input) => {
+      answers.push(input);
+      return Promise.resolve(
+        input.expectedRevision === 8
+          ? { kind: "answered" }
+          : { kind: "refused", reason: "stale-revision" },
+      );
+    },
+    reread: () => {
+      owner.publish(next);
+      return Promise.resolve();
+    },
+  };
+  const press = async (shown: ApprovalFacts) => {
+    const refused = vi.fn<(message: string) => void>();
+    const answered = vi.fn();
+    const held = createApprovalCard({
+      view: shown,
+      source,
+      home: "/home/me",
+      columns: 72,
+      noteLimit: 20,
+      onRefusal: refused,
+      onFailure: vi.fn(),
+      onAnswered: answered,
+    });
+    held.dispatch({ type: "appear" });
+    vi.advanceTimersByTime(approvalSettleMs);
+    held.dispatch({ type: "approve" });
+    await flush();
+    held.dispose();
+    return { refused, answered };
+  };
+  const stale = await press(view);
+  expect(stale.refused).toHaveBeenCalledWith(
+    "This request changed while it was open. Nothing ran. Check it and press again.",
+  );
+  const current = source.snapshot();
+  expect(current?.record.revision).toBe(8);
+  if (current === undefined) return;
+  const again = await press(current);
+  expect(again.answered).toHaveBeenCalledOnce();
+  expect(answers.map((answer) => answer.expectedRevision)).toEqual([7, 8]);
+});
+
 it("a changed request is never answered from the old card", async () => {
   for (const next of [
     request({ revision: 8 }),
@@ -209,7 +265,7 @@ it("a refusal and a lost answer reach the person in words, and the card waits ag
   stale.settle();
   stale.held.dispatch({ type: "approve" });
   await flush();
-  expect(stale.refused.mock.calls[0]?.[0]).toContain("Reload");
+  expect(stale.refused.mock.calls[0]?.[0]).toContain("press again");
   expect(stale.held.snapshot()).toMatchObject({
     state: { step: "review" },
     canApprove: false,

@@ -311,7 +311,7 @@ it("offers Add credit, never Retry, for a refusal typed insufficient_credit", ()
   const addCredit = vi.fn();
   const run: Row = {
     ...failedRun,
-    text: "This model needs more credit than your Team has.",
+    text: "Your Team already spent credit from a payment that was taken back. Add credit in [Billing](https://hub.example/teams/one/billing#team-billing); it pays that first.",
     modelFailure: { provider: "hub", cause: { code: "insufficient_credit" } },
     repeatCount: 1,
   };
@@ -319,7 +319,11 @@ it("offers Add credit, never Retry, for a refusal typed insufficient_credit", ()
     { addCredit },
     <TimelineItem item={run} onRetry={() => undefined} />,
   );
-  expect(container.textContent).toContain("Not enough credit for this.");
+  // The Hub's own reason, with its button for the link.
+  expect(container.textContent).toContain(
+    "Your Team already spent credit from a payment that was taken back. Add credit in Billing; it pays that first.",
+  );
+  expect(container.textContent).not.toContain("https://");
   const buttons = [...container.querySelectorAll("button")];
   expect(buttons.map((button) => button.textContent)).toEqual(["Add credit"]);
   act(() => {
@@ -328,6 +332,15 @@ it("offers Add credit, never Retry, for a refusal typed insufficient_credit", ()
   expect(addCredit).toHaveBeenCalledOnce();
   const bare = render({}, <TimelineItem item={run} />);
   expect(bare.querySelector("button")).toBeNull();
+  // A failure saved with only its code still reads as words.
+  const coded = render(
+    {},
+    <TimelineItem item={{ ...run, text: "insufficient_balance" }} />,
+  );
+  expect(coded.textContent).toContain(
+    "Your Team doesn’t have enough credit for this message. Add credit, or pick a cheaper model such as Luna.",
+  );
+  expect(coded.textContent).not.toContain("insufficient");
 });
 
 it("says what a refused message needs and sends it again on the cheaper model", async () => {
@@ -373,6 +386,39 @@ it("says what a refused message needs and sends it again on the cheaper model", 
   });
   expect(retry).toHaveBeenCalledOnce();
 });
+
+it.each([true, false])(
+  "offers credit or a model of one's own side by side, and sends the message again once connected (%s)",
+  async (connected) => {
+    const retry = vi.fn();
+    const connectModel = vi.fn(() => Promise.resolve(connected));
+    const container = render(
+      { addCredit: vi.fn(), connectModel },
+      <TimelineItem
+        item={{
+          ...failedRun,
+          repeatCount: 1,
+          modelFailure: {
+            provider: "@fungi",
+            cause: { code: "insufficient_credit" },
+          },
+        }}
+        onRetry={retry}
+      />,
+    );
+    const buttons = [...container.querySelectorAll("button")];
+    expect(buttons.map((button) => button.textContent)).toEqual([
+      "Add credit",
+      "Connect a model",
+    ]);
+    await act(async () => {
+      buttons[1]?.click();
+      await Promise.resolve();
+    });
+    expect(connectModel).toHaveBeenCalledOnce();
+    expect(retry).toHaveBeenCalledTimes(connected ? 1 : 0);
+  },
+);
 
 it("shows retirement and opens model settings instead of retrying the retired model", () => {
   const chooseModel = vi.fn();

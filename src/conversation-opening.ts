@@ -371,13 +371,13 @@ export function createConversationOpeningOwner<
           options.onError(
             cause instanceof ConversationCodeUnavailable
               ? cause
-              : `${failureMessage("Could not open this Session", cause)} ${
+              : `${failureMessage("This conversation couldn't be opened", cause)} ${
                   current
                     ? fromOpenRequest
                       ? "The current conversation remains open."
                       : "The previous conversation remains open."
                     : fromOpenRequest
-                      ? "Choose another Session from the list."
+                      ? "Choose another conversation from the list."
                       : "Try opening it again."
                 }`,
           );

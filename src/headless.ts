@@ -71,6 +71,7 @@ export {
   loginRegistry,
   type AccountCommandOptions,
   type AccountOwner,
+  type AccountAllowance,
   type ProviderAccess,
   type ModelAccountContext,
   type LoginHost,
@@ -96,7 +97,7 @@ export {
 } from "./reload-command.js";
 export {
   contributeSessionCommands,
-  type SubscribedProvider,
+  type ChatAccount,
   sessionCommandDefinitions,
   type ParakeetSessionCommandOptions,
 } from "./session-commands.js";

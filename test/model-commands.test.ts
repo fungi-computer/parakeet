@@ -394,7 +394,7 @@ it("publishes model and thinking constraints without choosing a client widget", 
     {
       title: "Thinking level",
       category: "Settings",
-      description: "Choose thinking effort",
+      description: "Choose a thinking level",
     },
   ]);
   expect(
@@ -567,7 +567,7 @@ it("signs in an unsigned provider before offering only its models", async () => 
   expect(flow.prompts[0]).toMatchObject({
     collapsedGroup: "More providers",
     options: [
-      { value: "default", label: "Use agent model" },
+      { value: "default", label: "Use Agent model" },
       { value: "deepseek", group: "More providers" },
     ],
   });

@@ -15,6 +15,7 @@ import {
   type SessionViewFacts,
   type SessionViewState,
 } from "../src/core/session-view-state.js";
+import { runStopSentence } from "../src/core/stop-cause.js";
 import {
   idleFacts,
   queuedFacts,
@@ -208,7 +209,10 @@ const table: readonly (readonly [
   [
     "a failed run without a diagnostic",
     facts(idleFacts, [terminal("failed", 4)]),
-    { kind: "error", cause: "Run failed without a diagnostic" },
+    {
+      kind: "error",
+      cause: "The Agent stopped and gave no reason",
+    },
   ],
   [
     "an interrupted run without a diagnostic",
@@ -419,4 +423,12 @@ it("compares identity-free occupancy phases and vacancy", () => {
       runningWork: { phase: "waiting_on_you" },
     }),
   ).toBe(false);
+});
+
+it("says once, with the reference, that a silent failed run gave no cause", () => {
+  const view = sessionViewState(facts(idleFacts, [terminal("failed", 4)]));
+  if (view.kind !== "error") throw new Error("Expected an error state");
+  expect(runStopSentence({ cause: view.cause, reference: "run_1" })).toBe(
+    "The Agent stopped and the cause wasn't reported. Try again; if it happens again, write to support@fungi.computer and quote run_1.",
+  );
 });

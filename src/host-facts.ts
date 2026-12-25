@@ -42,6 +42,11 @@ export type ParakeetHostFacts = Readonly<{
     | undefined;
   /** Absent means unknown: failures show as failures, never as setup. */
   modelSetup?: ParakeetModelSetup | undefined;
+  /**
+   * Opens the host's own window for connecting a model, and says whether one
+   * was connected. A message waiting for it is then sent, once.
+   */
+  connectModel?: (() => Promise<boolean>) | undefined;
   /** False when the host has no billing, so no sentence promises or denies credits. Default true. */
   billing?: boolean | undefined;
   /** Opens the host's billing so a Team out of credit can add some; absent, the failure offers no button. */
@@ -52,8 +57,30 @@ export type ParakeetHostFacts = Readonly<{
   starters?: readonly string[] | undefined;
 }>;
 
+/** Connect a model, then go on with what waited for it. */
+export async function goOnOnceConnected(
+  connect: () => Promise<boolean>,
+  goOn: (() => void) | undefined,
+): Promise<void> {
+  if (await connect()) goOn?.();
+}
+
 /** Provided by the conversation view; read by the failure and empty states. */
 export const ParakeetHostFactsContext = createContext<ParakeetHostFacts>({});
+
+const outOfCredit =
+  "Your Team doesn’t have enough credit for this message. Add credit, or pick a cheaper model such as Luna.";
+
+/**
+ * Why the credit does not cover a message, as the host saved it: too little is
+ * left, a payment is disputed, or an old debt is paid first. The host's own
+ * button opens Billing, so the saved link shows as its words. Without a
+ * sentence only a bare code was saved, which nobody reads.
+ */
+function creditSentence(saved: string): string {
+  const words = saved.replaceAll(/\[([^\]]+)\]\([^)\s]*\)/gu, "$1").trim();
+  return /\s/u.test(words) ? words : outOfCredit;
+}
 
 const failureMessages: ReadonlyMap<ModelFailure["cause"]["code"], string> =
   new Map([
@@ -114,7 +141,7 @@ export function plainModelFailure(
         failed.cutTwice === true
           ? cutTwiceSentence
           : failed.needsUsd === undefined
-            ? "Not enough credit for this."
+            ? creditSentence(text)
             : "Not enough credit. This model needs at least $" +
               failed.needsUsd +
               " free for this message.",

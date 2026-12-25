@@ -9,10 +9,15 @@ import {
 } from "../core/tool-groups.js";
 import { assistantMessageVisible } from "../core/assistant-visibility.js";
 import { formatTokenCount } from "../core/format-context.js";
+import { unsentSentence } from "../core/stop-cause.js";
 import type { TimelineItem as TimelineRow, ToolItem } from "../store/types.js";
 import { SetupNotice } from "@fungi.computer/caps/blocks/setup-notice";
 import { FailureLine } from "@fungi.computer/caps/components/failure-line";
-import { ParakeetHostFactsContext, plainModelFailure } from "../host-facts.js";
+import {
+  goOnOnceConnected,
+  ParakeetHostFactsContext,
+  plainModelFailure,
+} from "../host-facts.js";
 import { ChatMessage, PendingMessageStatus } from "./ChatMessage.js";
 import { ToolGroup, type ToggleToolDisclosure } from "./ToolGroup.js";
 
@@ -116,9 +121,12 @@ export const TimelineItem = memo(function TimelineItem({
             role="alert"
           >
             <span>
-              {item.author?.kind === "agent"
-                ? "That Agent message didn’t make it through."
-                : "Your prompt didn’t make it through."}
+              {unsentSentence(
+                item.author?.kind === "agent"
+                  ? "That Agent message"
+                  : "Your message",
+                item.error,
+              )}
             </span>
             {onRetry === undefined ? null : (
               <Button
@@ -154,7 +162,7 @@ export const TimelineItem = memo(function TimelineItem({
               />
               <button
                 aria-expanded={open}
-                className={`text-dim flex w-full min-w-0 items-center gap-sm text-left pointer-coarse:min-h-(--caps-touch-target)${item.status === "confirmed" ? "" : " opacity-60"}`}
+                className={`text-dim flex w-full min-w-0 items-center gap-sm text-left pointer-coarse:min-h-(--caps-touch-target) ${item.status === "confirmed" ? "" : "opacity-60"}`}
                 onClick={() => {
                   onToggleTool(item.id, false);
                 }}
@@ -221,8 +229,9 @@ export const TimelineItem = memo(function TimelineItem({
         ? plainModelFailure(item.modelFailure, item.text)
         : undefined;
       if (modelFailure !== undefined) {
+        const { connectModel } = facts;
         // One line per run of identical failures, never the raw code.
-        // With no model connected the central setup panel already owns the fix.
+        // With no model connected the card below already owns the fix.
         if (
           (modelFailure.unreachable || modelFailure.setup) &&
           facts.modelSetup?.state === "missing"
@@ -233,7 +242,16 @@ export const TimelineItem = memo(function TimelineItem({
           return (
             <SetupNotice
               cause="The run could not start because no model is connected."
-              fix={facts.modelSetup.fix}
+              fix={
+                connectModel === undefined
+                  ? facts.modelSetup.fix
+                  : {
+                      label: facts.modelSetup.fix.label,
+                      onSelect: () => {
+                        void goOnOnceConnected(connectModel, onRetry);
+                      },
+                    }
+              }
               need="Connect a model"
               variant="inline"
             />
@@ -247,17 +265,30 @@ export const TimelineItem = memo(function TimelineItem({
               className="flex flex-wrap items-center gap-2 px-3"
               data-failure={item.id}
             >
-              <FailureLine
-                size="xs"
-                message={modelFailure.message}
-                {...(facts.addCredit === undefined
-                  ? {}
-                  : {
-                      onRetry: facts.addCredit,
-                      retryLabel: "Add credit",
-                      retryAriaLabel: "Add credit",
-                    })}
-              />
+              {/* The reason can wrap, so the ways on stand together beside or below it. */}
+              <FailureLine size="xs" message={modelFailure.message} />
+              {facts.addCredit === undefined ? null : (
+                <Button size="xs" variant="outline" onClick={facts.addCredit}>
+                  Add credit
+                </Button>
+              )}
+              {connectModel === undefined ? null : (
+                <Button
+                  size="xs"
+                  variant="outline"
+                  onClick={() => {
+                    void goOnOnceConnected(connectModel, onRetry);
+                  }}
+                >
+                  Connect a model
+                </Button>
+              )}
+              {facts.modelSetup?.state !== "ready" ||
+              onRetry === undefined ? null : (
+                <Button size="xs" variant="outline" onClick={onRetry}>
+                  Try again
+                </Button>
+              )}
               {cheaper === undefined ||
               chooseModel === undefined ||
               onRetry === undefined ? null : (

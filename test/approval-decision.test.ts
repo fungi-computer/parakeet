@@ -152,6 +152,42 @@ it("host actions keep their own words and facts", () => {
   expect(card.facts).toEqual([{ label: "Files", value: "12 files, 4 KB" }]);
 });
 
+it("shows the raw input beside an App's request, and only under Details where the host wrote the rows", () => {
+  const inputJson = JSON.stringify({ kind: "site", input: { name: "moss" } });
+  const ask = (
+    origin: "host" | "app",
+    description: Partial<ApprovalFacts["record"]["description"]> = {},
+  ) =>
+    copy(
+      request({
+        inputJson,
+        description: {
+          subject: { origin, displayName: "Fungi", operationLabel: "Publish" },
+          fields: [{ label: "Site", value: "moss" }],
+          ...description,
+        },
+      }),
+    );
+  const raw = [
+    { label: "Kind", value: "site" },
+    { label: "Input", value: '{\n  "name": "moss"\n}' },
+  ];
+  const host = ask("host");
+  expect(host.content).toEqual([]);
+  expect(host.facts).toEqual([{ label: "Site", value: "moss" }]);
+  expect(host.unshowable).toBeUndefined();
+  const app = ask("app");
+  expect(app.content).toEqual(raw);
+  for (const { details } of [host, app])
+    expect(details).toContainEqual({
+      label: "Complete input (JSON)",
+      value: inputJson,
+    });
+  // Without rows, or with rows left out, the input itself stays on the card.
+  expect(ask("host", { fields: [] }).content).toEqual(raw);
+  expect(ask("host", { omittedFields: 1 }).content).toEqual(raw);
+});
+
 it("keeps prose as a label instead of making a sentence of it", () => {
   const card = copy(
     request({
@@ -213,7 +249,13 @@ it("words every refusal reason without showing its code", () => {
     expect(words).not.toMatch(/[a-z]+-[a-z]+/);
     expect(words).not.toMatch(/\(|\)/);
   }
-  expect(approvalRefusal("stale-revision", "approve")).toContain("Reload");
+  expect(approvalRefusal("already-answered", "deny", "approved")).toBe(
+    "Already approved, from another tab or person. That decision stands.",
+  );
+  expect(approvalRefusal("already-answered", "approve", "denied")).toBe(
+    "Already denied, from another tab or person. That decision stands.",
+  );
+  expect(approvalRefusal("stale-revision", "approve")).toContain("press again");
   expect(approvalRefusal("not-found", "deny")).toBe(
     "This request is gone. Nothing ran. Ask the Agent to try again.",
   );
@@ -233,4 +275,10 @@ it("never says that reading Site links changes something", () => {
   );
   expect(card.heading).toBe("Gardener wants to read the Team's Site links");
   expect(JSON.stringify(card)).not.toMatch(/changes? /iu);
+});
+
+it("says a withdrawn request ended with its work, not that someone decided it", () => {
+  expect(approvalRefusal("already-answered", "approve", "withdrawn")).toBe(
+    "This request was withdrawn because the work that asked for it ended or restarted. Nothing ran.",
+  );
 });

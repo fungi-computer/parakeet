@@ -41,7 +41,7 @@ function visibleState(
         phase: "refused",
         refusal:
           snapshot.failure ??
-          "The host marked the answer failed and gave no reason.",
+          "Your answer wasn't recorded, and we don't know why. Answer again.",
       }
     : { ...held, phase: "sending" };
 }

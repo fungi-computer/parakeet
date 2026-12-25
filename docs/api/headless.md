@@ -144,6 +144,23 @@ it permits.
 
 ---
 
+### AccountAllowance
+
+```ts
+type AccountAllowance = Readonly<{
+  asOf: number;
+  windows: readonly Readonly<{
+    minutes: number;
+    usedPercent: number;
+    resetAt?: number;
+  }>[];
+}>;
+```
+
+A subscription's limits as its last answer reported them.
+
+---
+
 ### ProviderAccess
 
 ```ts
@@ -152,6 +169,7 @@ type ProviderAccess = Readonly<{
   providerName: string;
   verified?: boolean;
   reauthenticate?: boolean;
+  allowance?: AccountAllowance;
   type: "oauth" | "api_key";
 }>;
 ```
@@ -169,6 +187,7 @@ type AccountOwner = Readonly<{
   providers: (signal) => Promise<readonly LoginProvider[]>;
   login: (request, interaction) => Promise<void>;
   logout: (providerId, interaction) => Promise<void>;
+  credit?: (signal) => Promise<string | undefined>;
   status: (signal) => Promise<string>;
 }>;
 ```
@@ -475,6 +494,7 @@ type SlashCommandController = Readonly<{
   submitNow: () => void;
   choose: (index) => void;
   available: (alias) => boolean;
+  registered: (alias) => boolean;
   runCommand: (alias) => void;
 }>;
 ```
@@ -858,6 +878,7 @@ A decision, pinned to the revision the person saw.
 type ApprovalAnswerResult = Readonly<{
   kind: string;
   reason?: string;
+  stands?: "approved" | "denied" | "withdrawn";
 }>;
 ```
 
@@ -873,6 +894,7 @@ type ApprovalSource = Readonly<{
   subscribe: (listener) => () => void;
   review?: ApprovalReview;
   answer: (input) => Promise<ApprovalAnswerResult>;
+  reread?: () => Promise<void>;
   family?: Readonly<{
     copy: ApprovalRuleCopy;
     enable: () => Promise<boolean>;
@@ -1296,17 +1318,19 @@ Where one `/reload` contribution comes from and what it can report.
 
 ---
 
-### SubscribedProvider
+### ChatAccount
 
 ```ts
-type SubscribedProvider = Readonly<{
+type ChatAccount = Readonly<{
   providerId: string;
   name: string;
-  usageUrl?: string;
+  pays: "subscription" | "key" | "credit";
+  usagePage?: string;
+  allowance?: AccountAllowance;
 }>;
 ```
 
-A provider this person pays by subscription, so its turns have no price.
+An account that pays for a provider's answers.
 
 ---
 
@@ -1321,7 +1345,9 @@ type ParakeetSessionCommandOptions = Readonly<{
   onForked?: (sessionId) => void | Promise<void>;
   forkAvailable: boolean;
   onTitled?: (title) => void | Promise<void>;
-  subscriptions?: (signal) => Promise<readonly SubscribedProvider[]>;
+  accounts?: (signal) => Promise<readonly ChatAccount[]>;
+  credit?: (signal) => Promise<string | undefined>;
+  showUsage?: (lines) => void;
 }>;
 ```
 
@@ -2160,24 +2186,7 @@ dates the expiry.
 ### approvalRefusal()
 
 ```ts
-function approvalRefusal(
-  reason,
-  decision,
-):
-  | "This request changed, or this page is out of date. Nothing ran. Reload and look again."
-  | "This request changed. Look again before answering."
-  | "This request expired. Nothing ran."
-  | "This request is gone. Nothing ran. Ask the Agent to try again."
-  | "This request was already denied. Nothing ran."
-  | "Always allow isn't available for this command. Approve once or deny."
-  | "You can't answer this request. Nothing ran. Ask whoever owns it."
-  | "You aren't allowed to answer this request. Nothing ran. Ask whoever owns it."
-  | "This request no longer matches what you saw. Nothing ran. Refresh and look again."
-  | "This request hasn't been answered yet. Answer it first."
-  | "This is already running. Wait for it to finish."
-  | "We can't tell whether this ran. Check before trying again."
-  | "This session isn't connected anymore. Reconnect and try again. Nothing ran."
-  | "Couldn't answer this request. Nothing ran. Try again.";
+function approvalRefusal(reason, decision, stands?): string;
 ```
 
 What an answer was refused for, in words for the person.
@@ -2188,25 +2197,11 @@ What an answer was refused for, in words for the person.
 | ---------- | ------------------------------------------- |
 | `reason`   | `string`                                    |
 | `decision` | `"approve"` \| `"deny"` \| `"always-allow"` |
+| `stands?`  | `"approved"` \| `"denied"` \| `"withdrawn"` |
 
 #### Returns
 
-\|
-`"This request changed, or this page is out of date. Nothing ran. Reload and look again."`
-\| `"This request changed. Look again before answering."` \|
-`"This request expired. Nothing ran."` \|
-`"This request is gone. Nothing ran. Ask the Agent to try again."` \|
-`"This request was already denied. Nothing ran."` \|
-`"Always allow isn't available for this command. Approve once or deny."` \|
-`"You can't answer this request. Nothing ran. Ask whoever owns it."` \|
-`"You aren't allowed to answer this request. Nothing ran. Ask whoever owns it."`
-\|
-`"This request no longer matches what you saw. Nothing ran. Refresh and look again."`
-\| `"This request hasn't been answered yet. Answer it first."` \|
-`"This is already running. Wait for it to finish."` \|
-`"We can't tell whether this ran. Check before trying again."` \|
-`"This session isn't connected anymore. Reconnect and try again. Nothing ran."`
-\| `"Couldn't answer this request. Nothing ran. Try again."`
+`string`
 
 ---
 
@@ -3293,12 +3288,12 @@ Group the existing registry or model providers without owning another catalog.
 
 #### Parameters
 
-| Parameter            | Type                                                                                                                                                                                                                   |
-| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `providers`          | readonly `Readonly`\<\{ `id`: `string`; `name`: `string`; `methods`: readonly `Readonly`\<\{ `kind`: [`LoginMethodKind`](#loginmethodkind); `label`: `string`; `source?`: `"builtin"` \| `"extension"`; \}\>[]; \}\>[] |
-| `access`             | readonly `Readonly`\<\{ `providerId`: `string`; `providerName`: `string`; `verified?`: `boolean`; `reauthenticate?`: `boolean`; `type`: `"oauth"` \| `"api_key"`; \}\>[]                                               |
-| `popularProviderIds` | readonly `string`[]                                                                                                                                                                                                    |
-| `method?`            | [`LoginMethodKind`](#loginmethodkind)                                                                                                                                                                                  |
+| Parameter            | Type                                                                                                                                                                                                                                                                                                                                         |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `providers`          | readonly `Readonly`\<\{ `id`: `string`; `name`: `string`; `methods`: readonly `Readonly`\<\{ `kind`: [`LoginMethodKind`](#loginmethodkind); `label`: `string`; `source?`: `"builtin"` \| `"extension"`; \}\>[]; \}\>[]                                                                                                                       |
+| `access`             | readonly `Readonly`\<\{ `providerId`: `string`; `providerName`: `string`; `verified?`: `boolean`; `reauthenticate?`: `boolean`; `allowance?`: `Readonly`\<\{ `asOf`: `number`; `windows`: readonly `Readonly`\<\{ `minutes`: `number`; `usedPercent`: `number`; `resetAt?`: `number`; \}\>[]; \}\>; `type`: `"oauth"` \| `"api_key"`; \}\>[] |
+| `popularProviderIds` | readonly `string`[]                                                                                                                                                                                                                                                                                                                          |
+| `method?`            | [`LoginMethodKind`](#loginmethodkind)                                                                                                                                                                                                                                                                                                        |
 
 #### Returns
 

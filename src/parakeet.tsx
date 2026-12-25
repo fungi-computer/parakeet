@@ -1,13 +1,13 @@
 import type { ClientEntryV1 } from "@fungi.computer/shiitake/client-entry";
 import { useCreditWaitLine } from "./use-credit-wait-line.js";
 import { Button } from "@fungi.computer/caps/components/button";
-import { boundedDiagnostic } from "@fungi.computer/bird-dog/effect";
 import { FailureLine } from "@fungi.computer/caps/components/failure-line";
 import { SetupNotice } from "@fungi.computer/caps/blocks/setup-notice";
 import { EmptyState } from "@fungi.computer/caps/blocks/empty-state";
 import {
   ParakeetHostFactsContext,
   composerModel,
+  goOnOnceConnected,
   type ParakeetHostFacts,
 } from "./host-facts.js";
 import { Dialog, DialogContent } from "@fungi.computer/caps/components/dialog";
@@ -42,7 +42,7 @@ import {
   useStatus,
   useTimeline,
 } from "./conversation.js";
-import { useComposer } from "./composer.js";
+import { useComposer, useHeldHostFacts } from "./composer.js";
 import { reportFailure, stopFailureMessage } from "./lib/failure.js";
 import {
   initialToolDisclosure,
@@ -62,7 +62,7 @@ import {
   type ChatComposerProps,
 } from "./components/ChatComposer.js";
 import type { ParakeetToast } from "./commands/interactions.js";
-import { ownerOnlyDiagnostic, stopCause } from "./core/stop-cause.js";
+import { runStopSentence } from "./core/stop-cause.js";
 import { ClientRows } from "./components/ClientRows.js";
 import { useClientActions } from "./client-contributions.js";
 import { placeClientTimeline } from "./core/client-timeline.js";
@@ -254,6 +254,7 @@ export function ParakeetView({
   );
   const timelineController = useTimeline();
   useAgentRenamed(timelineController.settled, onAgentRenamed);
+  const facts = useHeldHostFacts(hostFacts ?? noHostFacts);
   const placed = useMemo(
     () =>
       placeClientTimeline(
@@ -268,7 +269,7 @@ export function ParakeetView({
     ],
   );
   return (
-    <ParakeetHostFactsContext.Provider value={hostFacts ?? noHostFacts}>
+    <ParakeetHostFactsContext.Provider value={facts}>
       <div
         className="parakeet flex h-full min-h-0 flex-col items-stretch"
         data-parakeet="standalone"
@@ -463,7 +464,7 @@ function ConversationTimeline({
   clientActions: ReturnType<typeof useClientActions>;
   onOpen: ParakeetViewProps["onOpen"];
 }) {
-  const { modelSetup } = useContext(ParakeetHostFactsContext);
+  const { modelSetup, connectModel } = useContext(ParakeetHostFactsContext);
   const dismissFailed = useDismissFailedPrompt();
   const composer = useComposer();
   const timelineController = useTimeline();
@@ -1036,7 +1037,21 @@ function ConversationTimeline({
               <SetupNotice
                 need="No model connected"
                 cause="Agents need a model to reply."
-                fix={{ ...modelSetup.fix, icon: <KeyRound /> }}
+                fix={{
+                  ...modelSetup.fix,
+                  icon: <KeyRound />,
+                  ...(connectModel !== undefined && {
+                    onSelect: () => {
+                      // A message that failed for want of a model goes again.
+                      void goOnOnceConnected(
+                        connectModel,
+                        composer.failure === "failed" && retryRuns
+                          ? composer.retry
+                          : undefined,
+                      );
+                    },
+                  }),
+                }}
                 variant="panel"
               />
             </div>
@@ -1114,11 +1129,8 @@ function retryLine(
   return `${cause} ${progress}`;
 }
 
-const stoppedMessages = {
-  failed: "The run stopped.",
-  interrupted: "The worker stopped before this run finished.",
-  cancelled: "The run was cancelled. Send a new prompt when you’re ready.",
-} as const;
+const cancelledMessage =
+  "The run was cancelled. Send a new prompt when you’re ready.";
 
 type TimelineRow = ReturnType<typeof useTimeline>["settled"][number];
 
@@ -1163,22 +1175,16 @@ function RunStopped({
     lastItem.isError
   )
     return null;
-  const bounded = cause === undefined ? undefined : boundedDiagnostic(cause);
-  // Diagnostic metadata is useful to the owner, not a public explanation.
-  const stop = stopCause(
-    bounded !== undefined && !ownerOnlyDiagnostic(bounded)
-      ? bounded
-      : undefined,
-  );
   // A bare `area:reason` code never reaches the thread.
   const message =
-    failure === "cancelled" || stop.kind === "none"
-      ? stoppedMessages[failure]
-      : stop.kind === "sentence"
-        ? stop.text
-        : failure === "interrupted"
-          ? `This turn stopped before it finished: ${stop.text}.`
-          : `The run stopped: ${stop.text}.`;
+    failure === "cancelled"
+      ? cancelledMessage
+      : runStopSentence({
+          cause,
+          reference:
+            ("commandId" in lastItem ? lastItem.commandId : undefined) ??
+            lastItem.id,
+        });
   return (
     <div className="px-3">
       <FailureLine
@@ -1307,7 +1313,36 @@ function ConversationComposer({
       [openKeySettings],
     ),
   );
-  if (hostFacts.modelSetup?.state === "missing") return null;
+  // With no model a message waits in the box while the host's window asks for
+  // one. Once connected it goes out; closed without, it is still there.
+  const latest = useRef(slash);
+  latest.current = slash;
+  const connect =
+    hostFacts.modelSetup?.state === "missing"
+      ? hostFacts.connectModel
+      : undefined;
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  // A host with no window of its own to connect one leaves it to the card.
+  if (hostFacts.modelSetup?.state === "missing" && connect === undefined)
+    return null;
+  const whenConnected = (send: (from: typeof slash) => void) => {
+    // A command runs in the chat itself and needs no model.
+    if (connect === undefined || composer.draft.trimStart().startsWith("/")) {
+      send(slash);
+      return;
+    }
+    if (composer.draft.trim() === "" && (composer.images?.length ?? 0) === 0)
+      return;
+    void goOnOnceConnected(connect, () => {
+      if (mounted.current) send(latest.current);
+    });
+  };
   const composerProps: ChatComposerProps = {
     queuedRecall: visitor === undefined ? composer : undefined,
     onImagesChange: visitor === undefined ? composer.setImages : undefined,
@@ -1320,8 +1355,19 @@ function ConversationComposer({
     admissionError: composer.admissionError,
     onAbort: abort,
     onChange: composer.setDraft,
-    onSend: slash.submit,
-    onSendNow: visitor === undefined ? slash.submitNow : undefined,
+    onSend: (delivery) => {
+      whenConnected((from) => {
+        from.submit(delivery);
+      });
+    },
+    onSendNow:
+      visitor === undefined
+        ? () => {
+            whenConnected((from) => {
+              from.submitNow();
+            });
+          }
+        : undefined,
     slash: visitor === undefined ? slash : undefined,
     placeholder:
       visitor === undefined ? placeholder : `Ask ${visitor.agentName}…`,

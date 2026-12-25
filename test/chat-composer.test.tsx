@@ -552,6 +552,7 @@ it.each([false, true])("routes the model key (%s)", (available) => {
     submitNow: () => undefined,
     choose: () => undefined,
     available: (alias) => available && alias === "model",
+    registered: (alias) => alias === "model",
     runCommand,
   };
   const container = document.createElement("div");
@@ -597,6 +598,40 @@ it.each([false, true])("routes the model key (%s)", (available) => {
   });
   expect(key?.getAttribute("aria-expanded")).toBe("false");
   expect(container.querySelector("textarea")?.value).toBe("Keep this draft");
+});
+
+it("keeps the model key's place while a new chat's models load", () => {
+  const runCommand = vi.fn();
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  roots.add(root);
+  act(() => {
+    root.render(
+      <ChatComposer
+        queuedRecall={undefined}
+        draft=""
+        onAbort={vi.fn()}
+        onChange={vi.fn()}
+        onSend={vi.fn()}
+        status="idle"
+        viewState={{ kind: "idle" }}
+        textareaRef={createRef<HTMLTextAreaElement>()}
+        slash={{
+          ...toastingSlash(() => false),
+          registered: (alias) => alias === "model",
+          runCommand,
+        }}
+      />,
+    );
+  });
+  const key = container.querySelector<HTMLButtonElement>(
+    "button.parakeet-composer-model-key",
+  );
+  expect(key?.textContent).toBe("Model");
+  act(() => {
+    key?.click();
+  });
+  expect(runCommand).toHaveBeenCalledExactlyOnceWith("model");
 });
 
 it.each([
@@ -651,6 +686,7 @@ function toastingSlash(toast: () => boolean): SlashCommandController {
     submitNow: () => undefined,
     choose: () => undefined,
     available: () => false,
+    registered: () => false,
     runCommand: () => undefined,
   };
 }

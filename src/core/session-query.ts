@@ -165,7 +165,7 @@ async function* observeSession(
             orElse: () =>
               Stream.fail(
                 new Error(
-                  "Session feed is connected but silent; the service may be busy",
+                  "Connected, but nothing is arriving. Fungi may be busy; wait a moment",
                 ),
               ),
           }),

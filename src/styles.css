@@ -33,6 +33,9 @@
   font-family: var(--font-sans, system-ui, sans-serif);
   transition: opacity 220ms ease-out;
 }
+.boot-curtain[data-arriving] {
+  animation: boot-curtain-line-in 220ms ease-out;
+}
 .boot-curtain[data-leaving] {
   opacity: 0;
   pointer-events: none;
@@ -71,6 +74,7 @@
 @media (prefers-reduced-motion: reduce) {
   .boot-curtain,
   .boot-curtain-live {
+    animation: none;
     transition: none;
     transform: none;
   }

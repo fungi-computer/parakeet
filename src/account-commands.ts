@@ -87,6 +87,21 @@ export function loginRegistry(
     );
 }
 
+/** A subscription's limits as its last answer reported them. */
+export type AccountAllowance = Readonly<{
+  /** When that answer arrived, in epoch milliseconds. */
+  asOf: number;
+  /** Each limit the subscription has, such as five hours and a week. */
+  windows: readonly Readonly<{
+    /** How long the limit runs before it starts again. */
+    minutes: number;
+    /** Used so far, from 0 to 100. */
+    usedPercent: number;
+    /** When it starts again, in epoch milliseconds, if known. */
+    resetAt?: number | undefined;
+  }>[];
+}>;
+
 /** A provider reported by the credential owner, without secrets. */
 export type ProviderAccess = Readonly<{
   /** Stable registry identity. */
@@ -97,6 +112,8 @@ export type ProviderAccess = Readonly<{
   verified?: boolean | undefined;
   /** The owner observed a refused refresh for this exact saved sign-in. */
   reauthenticate?: boolean | undefined;
+  /** A subscription's limits as its last answer reported them. */
+  allowance?: AccountAllowance | undefined;
   /** The credential kind. */
   type: "oauth" | "api_key";
 }>;
@@ -127,6 +144,8 @@ export type AccountOwner = Readonly<{
     providerId: string,
     interaction: WhistleInteraction,
   ) => Promise<void>;
+  /** One sentence on the Fungi credit left, or none when signed out of Fungi. */
+  credit?: ((signal: AbortSignal) => Promise<string | undefined>) | undefined;
   /** A short human summary of configured providers. */
   status: (signal: AbortSignal) => Promise<string>;
 }>;

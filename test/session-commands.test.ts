@@ -11,7 +11,11 @@ import {
   type WhistleRuntime,
 } from "@fungi.computer/whistle";
 
-import { contributeSessionCommands, runSlashDraft } from "../src/headless.js";
+import {
+  contributeSessionCommands,
+  runSlashDraft,
+  type ChatAccount,
+} from "../src/headless.js";
 import { createParakeetInteractions } from "../src/commands/interactions.js";
 import {
   commandHandler,
@@ -430,7 +434,7 @@ describe("shared Parakeet Session commands", () => {
     ],
     [
       new ShiitakeError("runtime", "rejected", "channel"),
-      "This Session is bound to a channel and cannot be forked.",
+      "A conversation with people outside your Team can't be copied.",
     ],
     [new Error("boom"), "boom"],
   ];
@@ -737,23 +741,117 @@ describe("context and usage commands", () => {
   });
 });
 
-it.each([
+// Local times, so the expected words are the same on every machine.
+const noon = new Date(2026, 11, 24, 12, 0).getTime();
+const openai: ChatAccount = {
+  providerId: "openai",
+  name: "OpenAI",
+  pays: "subscription",
+  usagePage: "https://chatgpt.com/settings/usage",
+};
+const claude: ChatAccount = {
+  providerId: "anthropic",
+  name: "Claude",
+  pays: "subscription",
+  usagePage: "Settings > Usage in Claude",
+  allowance: {
+    asOf: new Date(2026, 11, 24, 11, 32).getTime(),
+    windows: [
+      {
+        minutes: 300,
+        usedPercent: 41.6,
+        resetAt: new Date(2026, 11, 24, 15, 0).getTime(),
+      },
+      {
+        minutes: 10_080,
+        usedPercent: 13,
+        resetAt: new Date(2026, 11, 28, 9, 0).getTime(),
+      },
+    ],
+  },
+};
+const untold =
+  "Fungi has not been told how much of your OpenAI subscription is left; check https://chatgpt.com/settings/usage.";
+const told =
+  "Claude: 42% of the 5-hour limit used, resets 15:00; 13% of the weekly limit used, resets Mon 28 Dec, 09:00 (as of 11:32).";
+
+it.each<{
+  name: string;
+  messages: SessionMessage[];
+  accounts: ChatAccount[];
+  credit?: () => Promise<string | undefined>;
+  expected: string[];
+}>([
   {
-    name: "a subscription chat has no price",
+    name: "a subscription chat has no price, and says where to look",
     messages: [usageReply("new", 10_000, 14.2, "openai")],
-    expected:
-      "Usage: 10.0K this chat, covered by your OpenAI subscription. Fungi cannot see how much is left; check https://chatgpt.com/settings/usage.",
+    accounts: [openai],
+    expected: [
+      "Usage: 10.0K this chat, covered by your OpenAI subscription.",
+      untold,
+    ],
   },
   {
-    name: "a mixed chat prices only the rest",
+    name: "a mixed chat prices only the rest and names who pays it",
     messages: [
       usageReply("old", 10_000, 14.2, "openai"),
       usageReply("new", 5_000, 0.03, "fungi"),
     ],
-    expected:
-      "Usage: 15.0K this chat, partly covered by your OpenAI subscription. The rest: $0.03. Fungi cannot see how much is left; check https://chatgpt.com/settings/usage.",
+    accounts: [openai, { providerId: "fungi", name: "Fungi", pays: "credit" }],
+    credit: () => Promise.resolve("Fungi credit: $4.20 left for Fernwood."),
+    expected: [
+      "Usage: 15.0K this chat, partly covered by your OpenAI subscription. The rest: $0.03, paid with Fungi credit.",
+      untold,
+      "Fungi credit: $4.20 left for Fernwood.",
+    ],
   },
-])("usage: $name", async ({ messages, expected }) => {
+  {
+    name: "a subscription's last answer gives the amount and the reset",
+    messages: [usageReply("new", 10_000, 14.2, "anthropic")],
+    accounts: [claude],
+    expected: [
+      "Usage: 10.0K this chat, covered by your Claude subscription.",
+      told,
+    ],
+  },
+  {
+    name: "an API key is named, beside the subscription it leaves unused",
+    messages: [usageReply("new", 10_000, 0.02, "openai")],
+    accounts: [{ providerId: "openai", name: "OpenAI", pays: "key" }, claude],
+    expected: [
+      "Usage: 10.0K · $0.02 this chat, paid with your OpenAI API key.",
+      told,
+    ],
+  },
+  {
+    name: "a limit that has started again since is no longer shown",
+    messages: [usageReply("new", 10_000, 14.2, "anthropic")],
+    accounts: [
+      {
+        ...claude,
+        allowance: {
+          asOf: noon - 60_000,
+          windows: [{ minutes: 300, usedPercent: 99, resetAt: noon - 1 }],
+        },
+      },
+    ],
+    expected: [
+      "Usage: 10.0K this chat, covered by your Claude subscription.",
+      "Fungi has not been told how much of your Claude subscription is left; check Settings > Usage in Claude.",
+    ],
+  },
+  {
+    name: "credit that cannot be read says why and hides nothing else",
+    messages: [],
+    accounts: [],
+    credit: () => Promise.reject(new Error("Fungi is unreachable. Retry.")),
+    expected: [
+      "Usage: 0 tok · $0.00 this chat.",
+      "Fungi credit could not be read: Fungi is unreachable. Retry.",
+    ],
+  },
+])("usage: $name", async ({ messages, accounts, credit, expected }) => {
+  vi.useFakeTimers({ now: noon, toFake: ["Date"] });
   const runtime = createWhistle();
   const notices: string[] = [];
   const detach = noticing(runtime, notices);
@@ -764,18 +862,12 @@ it.each([
       read: async () => ({ ...(await session.read()), messages }),
     },
     {
-      sourceId: "subscription-usage",
+      sourceId: "account-usage",
       namespace: "session",
       sessionResumeAvailable: false,
       forkAvailable: false,
-      subscriptions: () =>
-        Promise.resolve([
-          {
-            providerId: "openai",
-            name: "OpenAI",
-            usageUrl: "https://chatgpt.com/settings/usage",
-          },
-        ]),
+      accounts: () => Promise.resolve(accounts),
+      credit,
     },
   );
   try {
@@ -783,10 +875,11 @@ it.each([
       { namespace: "session", id: "usage" },
       { origin: "slash" },
     );
-    expect(notices).toEqual([expected]);
+    expect(notices).toEqual([expected.join("\n")]);
   } finally {
     detach();
     runtime.close();
+    vi.useRealTimers();
   }
 });
 

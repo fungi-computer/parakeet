@@ -195,7 +195,7 @@ async function chooseProviderModels(
       summary: "Or follow the Agent's own model.",
       current: currentProviderId ?? defaultChoice,
       options: [
-        { value: defaultChoice, label: "Use agent model" },
+        { value: defaultChoice, label: "Use Agent model" },
         ...providers.map(({ id: value, name: label }) => ({ value, label })),
       ],
     });
@@ -269,7 +269,7 @@ async function chooseProviderModels(
     current: currentProviderId ?? defaultChoice,
     collapsedGroup: "More providers",
     options: [
-      { value: defaultChoice, label: "Use agent model" },
+      { value: defaultChoice, label: "Use Agent model" },
       ...providerChoices(providers, access, owner.popularProviderIds)
         .slice(0, maximumModelOptions)
         .map((choice) =>
@@ -373,7 +373,7 @@ export function sessionModelCommandDefinitions(
       },
       action: {
         inputSchema: {
-          anyOf: [{ type: "null", title: "Use agent model" }, selectionSchema],
+          anyOf: [{ type: "null", title: "Use Agent model" }, selectionSchema],
         },
         outputSchema: { anyOf: [{ type: "null" }, preferenceSchema] },
       },
@@ -501,7 +501,7 @@ export function sessionModelCommandDefinitions(
       id: "thinking",
       title: "Thinking level",
       category: "Settings",
-      description: "Choose thinking effort",
+      description: "Choose a thinking level",
       projections: {
         palette: { order: 1 },
         help: {},

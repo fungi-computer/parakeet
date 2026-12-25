@@ -48,6 +48,7 @@ const refusals = new Map([
   ["address_limit", "This chat is busy right now. Please try again shortly."],
   ["too_long", "That message is too long."],
   ["suspended", "This chat is offline."],
+  ["unmapped", "This assistant isn't available right now."],
   ["banned", "This chat is not available."],
   ["turnstile_required", "Please finish the security check and try again."],
   ["turnstile_failed", "The security check did not pass. Please try again."],

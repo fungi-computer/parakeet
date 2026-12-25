@@ -16,9 +16,10 @@ import type {
   WhistleRuntime,
 } from "@fungi.computer/whistle";
 import { z } from "zod";
+import type { AccountAllowance } from "./account-commands.js";
 import { buildDurableTimeline } from "./core/build-timeline.js";
 
-import { formatWhen, oneLine } from "./core/picker-text.js";
+import { formatUpcoming, formatWhen, oneLine } from "./core/picker-text.js";
 import {
   sessionActivityStatus,
   sessionViewState,
@@ -59,14 +60,18 @@ export type SessionCommandSession = Readonly<{
   command: ParakeetSessionCommand;
 }>;
 
-/** A provider this person pays by subscription, so its turns have no price. */
-export type SubscribedProvider = Readonly<{
+/** An account that pays for a provider's answers. */
+export type ChatAccount = Readonly<{
   /** Provider id on the messages it answered. */
   providerId: string;
   /** Name shown to the person. */
   name: string;
-  /** Where the provider shows how much is left. */
-  usageUrl?: string | undefined;
+  /** A subscription's turns have no price; keys and Fungi credit are charged. */
+  pays: "subscription" | "key" | "credit";
+  /** Where the provider shows how much of a subscription is left. */
+  usagePage?: string | undefined;
+  /** What a subscription's last answer said about its limits. */
+  allowance?: AccountAllowance | undefined;
 }>;
 
 /** Shared Session actions with optional human presentation callbacks. */
@@ -85,10 +90,13 @@ export type ParakeetSessionCommandOptions = Readonly<{
   forkAvailable: boolean;
   /** Show a title the owner just saved; null means the derived title is back. */
   onTitled?: ((title: string | null) => void | Promise<void>) | undefined;
-  /** Providers signed in by subscription; `/usage` shows no dollars for them. */
-  subscriptions?:
-    | ((signal: AbortSignal) => Promise<readonly SubscribedProvider[]>)
-    | undefined;
+  /** This person's model accounts; `/usage` names the ones a chat used. */
+  accounts?:
+    ((signal: AbortSignal) => Promise<readonly ChatAccount[]>) | undefined;
+  /** One sentence on the Fungi credit left, or none when signed out of Fungi. */
+  credit?: ((signal: AbortSignal) => Promise<string | undefined>) | undefined;
+  /** Show the usage lines the host's own way, such as beside a Billing button. */
+  showUsage?: ((lines: readonly string[]) => void) | undefined;
 }>;
 
 /** The owner's bound for one user-set Session title, in code points. */
@@ -113,22 +121,77 @@ function tell(interaction: WhistleInteraction | undefined, message: string) {
   return message;
 }
 
-/** One sentence: tokens, then dollars only for turns nobody's subscription covers. */
+/** A limit by its length, such as "5-hour" or "weekly". */
+function limitName(minutes: number): string {
+  if (minutes === 7 * 24 * 60) return "weekly";
+  if (minutes % (24 * 60) === 0) return `${String(minutes / (24 * 60))}-day`;
+  if (minutes % 60 === 0) return `${String(minutes / 60)}-hour`;
+  return `${String(minutes)}-minute`;
+}
+
+/** What is known of one subscription, or where its owner can look. */
+function subscriptionLine(account: ChatAccount, now: number): string {
+  // A limit that has started again since that answer says nothing about now.
+  const windows = (account.allowance?.windows ?? []).filter(
+    ({ resetAt }) => resetAt === undefined || resetAt > now,
+  );
+  if (account.allowance === undefined || windows.length === 0)
+    return `Fungi has not been told how much of your ${account.name} subscription is left${account.usagePage === undefined ? "" : `; check ${account.usagePage}`}.`;
+  const used = windows.map(
+    ({ minutes, usedPercent, resetAt }) =>
+      `${String(Math.round(usedPercent))}% of the ${limitName(minutes)} limit used${resetAt === undefined ? "" : `, resets ${formatUpcoming(resetAt, now)}`}`,
+  );
+  return `${account.name}: ${used.join("; ")} (as of ${formatWhen(account.allowance.asOf, now)}).`;
+}
+
+/** The credit line, or why it is missing; the rest of the answer still shows. */
+async function creditLine(
+  read: ParakeetSessionCommandOptions["credit"],
+  signal: AbortSignal,
+): Promise<readonly string[]> {
+  try {
+    const line = await read?.(signal);
+    return line === undefined ? [] : [line];
+  } catch (cause) {
+    signal.throwIfAborted();
+    return [
+      `Fungi credit could not be read: ${cause instanceof Error ? cause.message : String(cause)}`,
+    ];
+  }
+}
+
+const paidWith = (account: ChatAccount): string =>
+  account.pays === "credit" ? "Fungi credit" : `your ${account.name} API key`;
+
+/** Tokens, who paid for them, then what is left of each subscription. */
 function usageSummary(
   tokens: number,
   cost: number,
-  covered: readonly SubscribedProvider[],
-) {
-  if (covered.length === 0)
-    return `Usage: ${formatTokens(tokens)} · ${formatMoney(cost)} this chat.`;
+  used: readonly ChatAccount[],
+  accounts: readonly ChatAccount[],
+  now: number,
+): readonly string[] {
+  const covered = used.filter(({ pays }) => pays === "subscription");
+  const charged = used.filter(({ pays }) => pays !== "subscription");
+  const paid =
+    charged.length === 0
+      ? ""
+      : `, paid with ${charged.map(paidWith).join(" and ")}`;
   const names = covered.map(({ name }) => name).join(" and ");
-  const links = covered.flatMap(({ usageUrl }) => usageUrl ?? []);
   return [
-    cost === 0
-      ? `Usage: ${formatTokens(tokens)} this chat, covered by your ${names} subscription.`
-      : `Usage: ${formatTokens(tokens)} this chat, partly covered by your ${names} subscription. The rest: ${formatMoney(cost)}.`,
-    `Fungi cannot see how much is left${links.length === 0 ? "" : `; check ${links.join(" or ")}`}.`,
-  ].join(" ");
+    covered.length === 0
+      ? `Usage: ${formatTokens(tokens)} · ${formatMoney(cost)} this chat${paid}.`
+      : cost === 0
+        ? `Usage: ${formatTokens(tokens)} this chat, covered by your ${names} subscription.`
+        : `Usage: ${formatTokens(tokens)} this chat, partly covered by your ${names} subscription. The rest: ${formatMoney(cost)}${paid}.`,
+    ...accounts
+      .filter(
+        (account) =>
+          covered.includes(account) ||
+          (account.pays === "subscription" && account.allowance !== undefined),
+      )
+      .map((account) => subscriptionLine(account, now)),
+  ];
 }
 
 /** Shared Session definitions; a pane includes its model command in this namespace. */
@@ -192,14 +255,12 @@ export function sessionCommandDefinitions(
           let snapshot = await session.read();
           let tokens = 0;
           let cost = 0;
-          const subscriptions =
-            (await options.subscriptions?.(
-              interaction?.signal ?? new AbortController().signal,
-            )) ?? [];
-          const covered = new Set<SubscribedProvider>();
+          const signal = interaction?.signal ?? new AbortController().signal;
+          const accounts = (await options.accounts?.(signal)) ?? [];
+          const used = new Set<ChatAccount>();
           const payer = ({ value }: SessionMessage) =>
             value.role === "assistant"
-              ? subscriptions.find((one) => one.providerId === value.provider)
+              ? accounts.find((one) => one.providerId === value.provider)
               : undefined;
           const cursors = new Set<string>();
           for (let page = 0; page < 100; page += 1) {
@@ -207,16 +268,26 @@ export function sessionCommandDefinitions(
             const messages = snapshot.messages ?? [];
             tokens += buildDurableTimeline(messages).usage?.tokens ?? 0;
             const priced = messages.filter((message) => {
-              const subscription = payer(message);
-              if (subscription !== undefined) covered.add(subscription);
-              return subscription === undefined;
+              const account = payer(message);
+              if (account !== undefined) used.add(account);
+              return account?.pays !== "subscription";
             });
             cost += buildDurableTimeline(priced).usage?.cost ?? 0;
-            if (snapshot.hasMore !== true)
-              return tell(
-                interaction,
-                usageSummary(tokens, cost, [...covered]),
+            if (snapshot.hasMore !== true) {
+              const lines = usageSummary(
+                tokens,
+                cost,
+                [...used],
+                accounts,
+                Date.now(),
               );
+              const credit = await creditLine(options.credit, signal);
+              const all = [...lines, ...credit];
+              if (options.showUsage === undefined)
+                return tell(interaction, all.join("\n"));
+              options.showUsage(all);
+              return all.join("\n");
+            }
             const before = snapshot.oldestCursor;
             if (before === undefined || before === null || cursors.has(before))
               throw new WhistleActionError(
@@ -368,7 +439,7 @@ export function sessionCommandDefinitions(
                   );
                 if (error.boundary === "runtime" && error.cause === "rejected")
                   throw new Error(
-                    "This Session is bound to a channel and cannot be forked.",
+                    "A conversation with people outside your Team can't be copied.",
                     { cause: error },
                   );
               }

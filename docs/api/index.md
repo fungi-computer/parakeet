@@ -588,6 +588,7 @@ type ParakeetHostFacts = Readonly<{
     upstream?: string;
   }>[];
   modelSetup?: ParakeetModelSetup;
+  connectModel?: () => Promise<boolean>;
   billing?: boolean;
   addCredit?: () => void;
   chooseModel?: (model) => Promise<void>;
@@ -1206,8 +1207,9 @@ curtain on its own error, may claim it: the curtain sits above toasts.
 `initialMessage` is the copy the document's static first frame already shows, so
 the host takes over from it without a change. A document whose first frame is
 not the curtain (a desktop's own menu bar) passes `staticFirstFrame={false}`:
-the host starts hidden, and `initialMessage` is only the copy a later wait
-starts from.
+the host starts hidden, and `initialMessage` is only the copy of a later wait
+that has none. A curtain that comes after the first frame fades in over the page
+it covers.
 
 #### Parameters
 

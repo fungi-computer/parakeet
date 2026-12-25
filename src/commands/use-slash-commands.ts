@@ -101,6 +101,8 @@ export type SlashCommandController = Readonly<{
   choose: (index: number) => void;
   /** Whether a registered command answers this slash alias and can run now. */
   available: (alias: string) => boolean;
+  /** Whether one answers it at all, though it may still be loading. */
+  registered: (alias: string) => boolean;
   /** Run the command behind a slash alias, as typing it would, leaving the draft alone. */
   runCommand: (alias: string) => void;
 }>;
@@ -403,6 +405,7 @@ export function useSlashCommands(
           command.alias === alias &&
           command.availability.status === "available",
       ),
+    registered: (alias) => registry.some((command) => command.alias === alias),
     runCommand: (alias) => {
       store.report(undefined);
       void runSlashDraft(`/${alias}`, commands, () => undefined, origin).then(

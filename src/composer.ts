@@ -4,6 +4,7 @@ import {
   useStoreAtom,
   useStoreSetter,
 } from "./conversation-scope.js";
+import type { ParakeetHostFacts } from "./host-facts.js";
 import type { ComposerController } from "./conversation.js";
 
 /** Read and mutate the current conversation draft and prompt. */
@@ -65,5 +66,23 @@ export function useComposer(): ComposerController {
       setImages,
       submitCommand,
     ],
+  );
+}
+
+/**
+ * The host facts as this conversation may use them: `connectModel` answers true
+ * only while the press that asked still stands, so nothing is sent later on the
+ * person's key or credit without it.
+ */
+export function useHeldHostFacts(facts: ParakeetHostFacts): ParakeetHostFacts {
+  const { atoms } = useConversationScope();
+  const hold = useStoreSetter(atoms.holdForModelAtom);
+  const { connectModel } = facts;
+  return useMemo(
+    () =>
+      connectModel === undefined
+        ? facts
+        : { ...facts, connectModel: () => hold(connectModel) },
+    [connectModel, facts, hold],
   );
 }

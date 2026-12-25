@@ -1,3 +1,4 @@
+import { unnamedRunStop } from "./stop-cause.js";
 import {
   heldCreditReason,
   type AgentRunningWork,
@@ -135,7 +136,7 @@ function idleViewState({
     const fallback =
       terminal.outcome === "interrupted"
         ? "Run was interrupted"
-        : "Run failed without a diagnostic";
+        : unnamedRunStop;
     return {
       kind: "error",
       cause: displayDiagnostic(terminal.diagnostic ?? fallback) ?? fallback,

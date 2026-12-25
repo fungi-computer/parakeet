@@ -301,7 +301,11 @@ export function ApprovalCard({
           {copy.beginning === undefined ? null : (
             <p className="text-sm">{copy.beginning}</p>
           )}
-          {copy.unshowable === undefined ? (
+          {copy.unshowable !== undefined ? (
+            <p id={contentId} className="text-sm text-error">
+              {copy.unshowable}
+            </p>
+          ) : view.content.length === 0 ? null : (
             <div
               ref={content}
               id={contentId}
@@ -320,10 +324,6 @@ export function ApprovalCard({
                 <div aria-hidden="true">…</div>
               )}
             </div>
-          ) : (
-            <p id={contentId} className="text-sm text-error">
-              {copy.unshowable}
-            </p>
           )}
           {copy.summary === undefined ? null : (
             <p className="text-sm">{copy.summary}</p>
@@ -333,7 +333,14 @@ export function ApprovalCard({
               {copy.rule.active}
             </p>
           ) : null}
-          <dl>
+          <dl
+            // The rows say what is approved when there is no content above.
+            id={
+              copy.unshowable === undefined && view.content.length === 0
+                ? contentId
+                : undefined
+            }
+          >
             <Entries entries={copy.facts} />
             {state.details ? <Entries entries={copy.details} /> : null}
           </dl>

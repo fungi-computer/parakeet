@@ -179,7 +179,7 @@ export const CreditFailureBesideGoal = goal(
         isError: true,
         pending: false,
         at: 1,
-        text: "Not enough credit for this.",
+        text: "Your Team doesn’t have enough credit free for this. Add credit or start Pro in [Billing](https://hub.example/billing).",
         modelFailure: {
           provider: "fungi",
           cause: { code: "insufficient_credit" },

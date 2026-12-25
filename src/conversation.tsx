@@ -1,3 +1,4 @@
+import { unnamedAdmissionFailure } from "./core/stop-cause.js";
 import { noAuthor, type ParakeetAuthorOf } from "./core/author-labels.js";
 import {
   ConversationContext,
@@ -343,7 +344,7 @@ const MAX_UNRESOLVED_LOCAL_ADMISSIONS = 32;
 function errorMessage(cause: unknown): string {
   return cause instanceof Error && cause.message.trim().length > 0
     ? cause.message
-    : "Prompt admission failed";
+    : unnamedAdmissionFailure;
 }
 
 type PromptImages = PromptCommand["images"];
@@ -1274,7 +1275,7 @@ function createConversationAtoms(
         .find((admission) => admission.status === "failed");
       return {
         kind: "error",
-        cause: (failed?.error ?? "Prompt admission failed").slice(0, 200),
+        cause: (failed?.error ?? unnamedAdmissionFailure).slice(0, 200),
       };
     }
     const snapshot = get(snapshotAtom);
@@ -1670,6 +1671,7 @@ function createConversationAtoms(
     set(maintainRecoveryAtom);
     return () => {
       mounted = false;
+      modelWait += 1;
       recallOwner?.dispose();
       recallOwner = undefined;
       for (const timer of timers.values()) clearTimeout(timer);
@@ -1678,6 +1680,29 @@ function createConversationAtoms(
       resend = undefined;
     };
   });
+  // At most one press here waits for a model. Another one replaces it, and so
+  // does writing, sending or leaving: no key or credit is then used for it.
+  let modelWait = 0;
+  const holdForModelAtom = atom(
+    null,
+    async (get, _set, connect: () => Promise<boolean>): Promise<boolean> => {
+      const wait = ++modelWait;
+      // Text or pictures, a send from here, a send from anywhere else.
+      const marks = () => [
+        get(draftRevisionAtom),
+        get(latestSubmissionIdAtom),
+        get(newestCommandAtom),
+      ];
+      const pressed = marks();
+      const connected = await connect();
+      return (
+        connected &&
+        mounted &&
+        wait === modelWait &&
+        marks().every((mark, index) => mark === pressed[index])
+      );
+    },
+  );
   const unsentPromptsAtom = selectAtom(
     rawAdmissionsAtom,
     (admissions): readonly UnsentPrompt[] =>
@@ -2044,7 +2069,8 @@ function createConversationAtoms(
         // Cancel first, then record this real timeout on the existing query
         // without replacing its last coherent snapshot.
         void query.cancel({ revert: true }).then(() => {
-          const cause = "Session history did not reopen within 10 seconds";
+          const cause =
+            "This conversation didn't load within 10 seconds. Reload the page";
           query.setState({ status: "error", error: new Error(cause) });
           finish({
             kind: "failed",
@@ -2105,6 +2131,7 @@ function createConversationAtoms(
     reconcileAdmissionsAtom,
     reconnectAtom,
     retryAtom,
+    holdForModelAtom,
     setDraftAtom,
     setImagesAtom,
     sendAtom,

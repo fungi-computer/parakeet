@@ -257,6 +257,121 @@ it("says up front, before any run, that a model must be connected, with the fix 
   expect(onSelect).toHaveBeenCalledOnce();
 });
 
+const missingModel = (connectModel: () => Promise<boolean>) =>
+  ({
+    modelSetup: {
+      state: "missing",
+      fix: { label: "Connect a model", onSelect: vi.fn() },
+    },
+    connectModel,
+  }) satisfies ParakeetHostFacts;
+
+it.each([true, false])(
+  "holds a message until a model is connected, and keeps it in the box if none is (connected: %s)",
+  async (connected) => {
+    const commands: SessionCommand[] = [];
+    const closes: ((connected: boolean) => void)[] = [];
+    const connectModel = vi.fn(
+      () =>
+        new Promise<boolean>((resolve) => {
+          closes.push(resolve);
+        }),
+    );
+    const container = render(
+      hostSession(sessionSnapshot(), frames(), commands),
+      createWhistle(),
+      undefined,
+      missingModel(connectModel),
+    );
+    await settle();
+    expect(container.querySelectorAll(".caps-setup-notice")).toHaveLength(1);
+    await settle(() => {
+      type(textarea(container), "Plan the garden");
+    });
+    // An impatient second press must not send it twice.
+    for (let press = 0; press < 2; press++)
+      await settle(() => {
+        enter(textarea(container));
+      });
+    expect(connectModel).toHaveBeenCalledWith();
+    expect(prompts(commands)).toEqual([]);
+    expect(textarea(container).value).toBe("Plan the garden");
+    await settle(() => {
+      for (const close of closes) close(connected);
+    });
+    if (connected) {
+      await vi.waitFor(() => {
+        expect(prompts(commands)).toMatchObject([{ text: "Plan the garden" }]);
+      });
+      expect(textarea(container).value).toBe("");
+      return;
+    }
+    expect(prompts(commands)).toEqual([]);
+    expect(textarea(container).value).toBe("Plan the garden");
+    // The box keeps its draft for the next visit; the next test has none.
+    await settle(() => {
+      type(textarea(container), "");
+    });
+  },
+);
+
+/** A host window whose answer each press waits for. */
+function hostWindow() {
+  const answers: ((connected: boolean) => void)[] = [];
+  return {
+    answers,
+    connectModel: () =>
+      new Promise<boolean>((resolve) => {
+        answers.push(resolve);
+      }),
+  };
+}
+
+it.each([
+  [
+    "words",
+    (container: HTMLElement) => {
+      type(textarea(container), "Plan the garden, but not");
+    },
+  ],
+  [
+    "words and back again",
+    (container: HTMLElement) => {
+      type(textarea(container), "Plan the garde");
+      type(textarea(container), "Plan the garden");
+    },
+  ],
+])(
+  "drops the waiting send when the box changes (%s)",
+  async (_change, edit) => {
+    const commands: SessionCommand[] = [];
+    const host = hostWindow();
+    const container = render(
+      hostSession(sessionSnapshot(), frames(), commands),
+      createWhistle(),
+      undefined,
+      missingModel(host.connectModel),
+    );
+    await settle();
+    await settle(() => {
+      type(textarea(container), "Plan the garden");
+    });
+    await settle(() => {
+      enter(textarea(container));
+    });
+    await settle(() => {
+      edit(container);
+    });
+    await settle(() => {
+      for (const answer of host.answers) answer(true);
+    });
+    expect(prompts(commands)).toEqual([]);
+    await settle(() => {
+      type(textarea(container), "");
+    });
+  },
+);
+
 function giveTimelineLayout(): void {
   // JSDOM has no layout; keep the existing virtualizer's history measurable.
   vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(800);

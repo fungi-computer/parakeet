@@ -137,16 +137,26 @@ it("lifts only after the last step ends and nothing claimed it again", async () 
     root.render(<Journey step={3} />);
   });
   await settle(0);
+  const leaving: string[] = [];
+  const left = new MutationObserver((changes) => {
+    for (const { target } of changes)
+      if (target instanceof Element && target.hasAttribute("data-leaving"))
+        leaving.push("leaving");
+  });
+  left.observe(container, {
+    subtree: true,
+    attributes: true,
+    attributeFilter: ["data-leaving"],
+  });
   act(() => {
     root.render(<Journey step={0} />);
   });
+  // The fade lasts 220 ms, which one late timer can pass over, so the page
+  // keeps the record: the curtain was marked as leaving before it went.
   await settle(300);
-  expect(
-    container
-      .querySelector("[data-boot-curtain]")
-      ?.hasAttribute("data-leaving"),
-  ).toBe(true);
   await settle(400);
+  left.disconnect();
+  expect(leaving).toEqual(["leaving"]);
   expect(container.querySelector("[data-boot-curtain]")).toBeNull();
 });
 
@@ -223,6 +233,38 @@ it("starts a later wait on such a document from the document's own copy, never a
   );
   await settle(0);
   expect(shownCopy(claimed)).toEqual(["Getting things ready"]);
+});
+
+it("arrives over the page a person was on, with its own copy from the first frame", async () => {
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  roots.add(root);
+  act(() => {
+    root.render(<Journey step={0} />);
+  });
+  await settle(0);
+  expect(container.querySelector("[data-boot-curtain]")).toBeNull();
+  act(() => {
+    root.render(<Journey step={1} />);
+  });
+  const curtain = container.querySelector("[data-boot-curtain]");
+  expect(curtain?.hasAttribute("data-arriving")).toBe(true);
+  expect(
+    [...container.querySelectorAll(".boot-curtain-line")].map(
+      (line) => line.textContent,
+    ),
+  ).toEqual(["Signing you in"]);
+});
+
+it("takes over the document's own curtain without arriving again", async () => {
+  const container = mount(<Journey step={1} />);
+  await settle(0);
+  expect(
+    container
+      .querySelector("[data-boot-curtain]")
+      ?.hasAttribute("data-arriving"),
+  ).toBe(false);
 });
 
 it("lifts at once when the last step ends in failure", async () => {

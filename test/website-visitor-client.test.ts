@@ -46,6 +46,30 @@ it("mints without a token for a site that does not ask for one", async () => {
   expect(bodies[0]).toBe("visitors {}");
 });
 
+it("tells a visitor in one plain sentence that nobody is there", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((url: string) =>
+      Promise.resolve(
+        url.endsWith("/visitors")
+          ? Response.json(credentials, { status: 201 })
+          : Response.json({ error: "unmapped" }, { status: 404 }),
+      ),
+    ),
+  );
+  const said = "This assistant isn't available right now.";
+  const session = createVisitorClient(siteKey);
+  await expect(session.read()).rejects.toThrow(said);
+  await expect(
+    session.command({
+      type: "prompt",
+      requestId: "hello",
+      text: "Are you open?",
+      delivery: "followUp",
+    }),
+  ).rejects.toThrow(said);
+});
+
 it("does not mint when the check cannot be completed", async () => {
   const bodies = recordedFetch();
   const session = createVisitorClient(siteKey, {

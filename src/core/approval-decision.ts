@@ -136,7 +136,10 @@ export type ApprovalCardCopy = Readonly<{
   with?: string | undefined;
   /** The host's own sentence about the consequence. */
   summary?: string | undefined;
-  /** The exact command, file or change, in full. Renderers clip it by lines. */
+  /**
+   * The exact command, file or change, in full. Renderers clip it by lines.
+   * Empty when the host's own rows in `facts` say it; Details then hold it.
+   */
   content: readonly ApprovalEntry[];
   /** Said when `content` is only the beginning of the request, with its size. */
   beginning?: string | undefined;
@@ -225,9 +228,9 @@ function connectedToolCard(
   if (app !== undefined && action === undefined)
     facts.push(["What", app.operationLabel]);
   // The host's own fields say what the input cannot; an App's repeat its input.
-  if (app?.origin === "host")
-    for (const { label, value } of description.fields ?? [])
-      facts.push([label, value]);
+  const rows = app?.origin === "host" ? (description.fields ?? []) : [];
+  for (const { label, value } of rows) facts.push([label, value]);
+  const rowsSayAll = rows.length > 0 && description.omittedFields === undefined;
   return {
     heading: visibleApprovalText(
       app === undefined
@@ -244,7 +247,8 @@ function connectedToolCard(
       description.summary === undefined
         ? undefined
         : visibleApprovalText(description.summary),
-    content: approvalInputFields(inputJson),
+    // Details always hold the complete input.
+    content: rowsSayAll ? [] : approvalInputFields(inputJson),
     facts: entries(facts),
     // The heading is the App's own words; this line is ours.
     details: entries([["Operation", operation], ...recordDetails(view, now)]),
@@ -357,15 +361,22 @@ export function approvalCardCopy(
 export function approvalRefusal(
   reason: string,
   decision: "approve" | "deny" | "always-allow",
+  stands?: "approved" | "denied" | "withdrawn",
 ) {
   switch (reason) {
     case "stale-revision":
-      return "This request changed, or this page is out of date. Nothing ran. Reload and look again.";
+      return "This request changed while it was open. Nothing ran. Check it and press again.";
     case "already-answered":
+      // Nobody decided a withdrawn request, so it names no other answer.
+      if (stands === "withdrawn")
+        return "This request was withdrawn because the work that asked for it ended or restarted. Nothing ran.";
+      if (stands !== undefined)
+        return `Already ${stands}, from another tab or person. That decision stands.`;
+      return "This request changed. Look again before answering.";
     case "not-pending":
       return "This request changed. Look again before answering.";
     case "expired":
-      return "This request expired. Nothing ran.";
+      return "This request expired. Nothing ran. Ask the Agent to try again.";
     case "not-found":
       return "This request is gone. Nothing ran. Ask the Agent to try again.";
     case "declined":
@@ -419,6 +430,8 @@ export type ApprovalAnswerResult = Readonly<{
   kind: string;
   /** Why it was refused. */
   reason?: string;
+  /** The decision that stands, when another answer got there first. */
+  stands?: "approved" | "denied" | "withdrawn";
 }>;
 
 /** Where approvals come from and where answers go. */
@@ -431,6 +444,11 @@ export type ApprovalSource = Readonly<{
   review?: ApprovalReview | undefined;
   /** Answer it; a refusal names its reason. */
   answer: (input: ApprovalAnswerInput) => Promise<ApprovalAnswerResult>;
+  /**
+   * Read the request again and publish it, after an answer named an older one.
+   * A source whose host pushes every change needs none.
+   */
+  reread?: () => Promise<void>;
   /** A standing permission this surface can give for the whole family of this tool. */
   family?:
     | Readonly<{

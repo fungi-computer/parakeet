@@ -1,3 +1,5 @@
+import { boundedDiagnostic } from "@fungi.computer/bird-dog/effect";
+
 /** `<area>:<reason>` diagnostic code, alone or leading a human sentence. */
 const diagnosticCode = /^([a-z]+):([a-z][a-z-]*)(?::\s*(.*))?$/su;
 
@@ -101,6 +103,16 @@ export type StopCause =
   | Readonly<{ kind: "detail"; text: string }>
   | Readonly<{ kind: "none" }>;
 
+/** `source-unavailable (hub-team-git)`: the sentence names those tools. */
+const namedSource = /^source-unavailable \(([a-z0-9][a-z0-9._-]*)\)$/u;
+
+function toolSetupSentence(reason: string): string | undefined {
+  const id = namedSource.exec(reason)?.[1];
+  if (id === undefined) return toolSetupSentences.get(reason);
+  const name = id.replace(/^hub-(?:agent-)?/u, "").replace(/[._-]+/gu, " ");
+  return `Shiitake's ${name} tools couldn't load, so nothing ran. This may happen again until they are fixed.`;
+}
+
 export function stopCause(cause: string | undefined): StopCause {
   const text = cause?.replace(/[.\s]+$/u, "") ?? "";
   if (text === "") return { kind: "none" };
@@ -108,11 +120,101 @@ export function stopCause(cause: string | undefined): StopCause {
   if (parts === undefined) return { kind: "detail", text };
   const known =
     parts.code === "tools:unavailable"
-      ? toolSetupSentences.get(parts.rest)
+      ? toolSetupSentence(parts.rest)
       : knownCauseSentence(parts.code);
   if (known !== undefined) return { kind: "sentence", text: known };
   return {
     kind: "detail",
     text: parts.rest === "" ? humanizedCode(parts.code) : parts.rest,
   };
+}
+
+const restarted =
+  "The Agent was restarted while it was answering. Try again to send your message again.";
+const recordsUnavailable =
+  "The Agent stopped because this run's records couldn't be read or saved. Try again in a moment.";
+
+/** Why the run scheduler itself ended a run, as it words or codes it. */
+const schedulerSentences: ReadonlyMap<string, string> = new Map([
+  ["Execution disappeared without a recovery policy", restarted],
+  ["store_unavailable", recordsUnavailable],
+  ["claim_unavailable", recordsUnavailable],
+  ["settlement_rejected", recordsUnavailable],
+  ["liveness_unavailable", recordsUnavailable],
+  ["wake_unavailable", recordsUnavailable],
+]);
+
+/** The scheduler's codes for a fault of ours, worth quoting to support. */
+const internalCodes: ReadonlySet<string> = new Set([
+  "execution_defect",
+  "execution_failed",
+  "drain_failed",
+  "store_invalid",
+  "retry_policy_missing",
+]);
+
+/** The view state's words for a failed run that recorded nothing. */
+export const unnamedRunStop = "The Agent stopped and gave no reason";
+
+/** What stands in where nothing recorded why; none of these names a cause. */
+const unnamedStops: ReadonlySet<string> = new Set([
+  "Run failed without a diagnostic",
+  "Run was interrupted",
+  "execution_interrupted",
+  unnamedRunStop,
+]);
+
+const exhaustedRecovery = /^Restart recovery budget exhausted\b/u;
+
+/**
+ * What the thread says when a run ended without finishing: the cause and the
+ * next step. Where no cause was reported it says so, and gives the reference
+ * support needs to find the run.
+ */
+export function runStopSentence({
+  cause,
+  reference,
+}: Readonly<{ cause: string | undefined; reference: string }>): string {
+  const bounded = cause === undefined ? undefined : boundedDiagnostic(cause);
+  // A run or Session id is not a reason; the run id is still the reference.
+  const run = /\brun=([\w-]+)/u.exec(bounded ?? "")?.[1] ?? reference;
+  const quote = `write to support@fungi.computer and quote ${run}.`;
+  const text = bounded?.replace(/[.\s]+$/u, "") ?? "";
+  const scheduled = schedulerSentences.get(text);
+  if (scheduled !== undefined) return scheduled;
+  if (exhaustedRecovery.test(text))
+    return `The Agent was restarted too many times to finish this answer. Try again; if it happens again, ${quote}`;
+  if (internalCodes.has(text))
+    return `The Agent stopped on an internal error. Try again; if it happens again, ${quote}`;
+  const stop = stopCause(
+    bounded === undefined ||
+      ownerOnlyDiagnostic(bounded) ||
+      unnamedStops.has(text)
+      ? undefined
+      : bounded,
+  );
+  if (stop.kind === "sentence") return stop.text;
+  if (stop.kind === "detail") return `The Agent stopped: ${stop.text}.`;
+  return `The Agent stopped and the cause wasn't reported. Try again; if it happens again, ${quote}`;
+}
+
+/** What stands in for a send that failed without a word about why. */
+export const unnamedAdmissionFailure = "Your message wasn't accepted";
+
+/** Why a message never reached the Agent, in the words its row shows. */
+export function unsentSentence(
+  message: string,
+  reason: string | undefined,
+): string {
+  const bounded = reason === undefined ? undefined : boundedDiagnostic(reason);
+  const cause = stopCause(
+    bounded === undefined ||
+      bounded === unnamedAdmissionFailure ||
+      ownerOnlyDiagnostic(bounded)
+      ? undefined
+      : bounded,
+  );
+  return cause.kind === "none"
+    ? `${message} wasn’t sent, and we don’t know why. Try again.`
+    : `${message} wasn’t sent: ${cause.text.replace(/[.\s]+$/u, "")}.`;
 }

@@ -587,7 +587,23 @@ function useComposerRow({
     controls: (
       <>
         {attach}
-        {modelName === undefined ? null : (
+        {modelName === undefined ? (
+          slash?.registered("model") === true ? (
+            // A new chat's first reply names its model. The key is there from
+            // the start, about as wide, so the row doesn't move under a hand.
+            // While the models load, or when none can, a press says so.
+            <ComposerModelKey
+              aria-label="Choose a model"
+              aria-haspopup="dialog"
+              className="min-w-[6.5rem]"
+              label="Model"
+              onClick={() => {
+                slash.runCommand("model");
+              }}
+              title="Choose a model"
+            />
+          ) : null
+        ) : (
           <ComposerModelKey
             aria-label={`Model: ${modelName}. ${canPickModel ? "Change model" : "Open settings"}`}
             aria-haspopup="dialog"

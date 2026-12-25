@@ -391,7 +391,7 @@ it("keeps a failed prompt visible with its error affordance", async () => {
   );
   expect(row?.textContent).toContain("Lost on the way");
   expect(row?.querySelector('[role="alert"]')?.textContent).toContain(
-    "Your prompt didn’t make it through.",
+    "Your message wasn’t sent: Owner unavailable.",
   );
   expect(
     row?.querySelector('button[aria-label="Dismiss failed prompt"]'),

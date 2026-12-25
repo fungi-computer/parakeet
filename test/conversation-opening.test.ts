@@ -323,7 +323,7 @@ describe("conversation opening owner", () => {
     harness.owner.select("agent-1", "broken");
     await vi.waitFor(() => {
       expect(harness.state().error).toBe(
-        "Could not open this Session: the read failed. The previous conversation remains open.",
+        "This conversation couldn't be opened: the read failed. The previous conversation remains open.",
       );
     });
 
@@ -338,7 +338,7 @@ describe("conversation opening owner", () => {
     harness.owner.select("agent-1", "broken");
     await vi.waitFor(() => {
       expect(harness.state().error).toBe(
-        "Could not open this Session: the read failed. Try opening it again.",
+        "This conversation couldn't be opened: the read failed. Try opening it again.",
       );
     });
     expect(harness.state().open).toBeNull();
@@ -415,7 +415,7 @@ describe("conversation opening owner", () => {
       expect(errors).toEqual([null]);
       await vi.advanceTimersByTimeAsync(1);
       expect(errors.at(-1)).toBe(
-        "Could not open this Session: the conversation did not open within 20 seconds. Try opening it again.",
+        "This conversation couldn't be opened: the conversation did not open within 20 seconds. Try opening it again.",
       );
       expect(open).toBeNull();
 

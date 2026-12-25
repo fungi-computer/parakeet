@@ -17,6 +17,16 @@ export function formatWhen(epochMillis: number, now: number): string {
   return `${String(at.getFullYear())}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}`;
 }
 
+/** When something will happen: `18:00` for today, else `Mon 29 Dec, 09:00`. */
+export function formatUpcoming(epochMillis: number, now: number): string {
+  const at = new Date(epochMillis);
+  const time = `${pad(at.getHours())}:${pad(at.getMinutes())}`;
+  if (dayStart(at) === dayStart(new Date(now))) return time;
+  const named = (options: Intl.DateTimeFormatOptions) =>
+    new Intl.DateTimeFormat("en", options).format(at);
+  return `${named({ weekday: "short" })} ${String(at.getDate())} ${named({ month: "short" })}, ${time}`;
+}
+
 /** `text` on one line, whitespace collapsed and cut at a word to `limit`. */
 export function oneLine(text: string, limit: number): string {
   const line = text.replace(/\s+/gu, " ").trim();

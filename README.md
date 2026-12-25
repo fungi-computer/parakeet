@@ -19,8 +19,7 @@ The messages, the Markdown answers and the composer all come from the package
 - Safe for visitors: `markdownPolicy="visitor"` skips images and unsafe links,
   and `visitor` mode hides model, usage and command controls.
 - You keep control: the Session, sign-in and credentials stay with your app, and
-  closing the view never cancels the Agent's work. and take their colours from
-  your theme.
+  closing the view never cancels the Agent's work.
 
 ## Quick start
 
@@ -299,8 +298,7 @@ Run `pnpm run build`, `pnpm run pack` and `pnpm run stranger` in this package.
 The maintained stranger proof installs only package tarballs into a fresh npm
 consumer, checks the exact shipped files, runs the public runtime fixture and
 compiles every JavaScript entrypoint with strict NodeNext and no library-check
-skip. This qualification does not publish npm releases or push a repository
-split.
+skip.
 
 See [LICENSE](LICENSE) for the license and the package manifest for its public
 repository destination.

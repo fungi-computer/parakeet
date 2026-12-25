@@ -284,7 +284,7 @@ try {
     throw new Error("typed failure did not restore composer focus");
   if (
     !(await alert.textContent())?.includes(
-      "Your prompt didn’t make it through.",
+      "Your message wasn’t sent: first typed command failed.",
     )
   )
     throw new Error(
@@ -331,7 +331,7 @@ try {
   await runFailure.waitFor();
   if (
     !(await runFailure.textContent())?.includes(
-      "The run stopped: Run failed without a diagnostic.",
+      "The Agent stopped and the cause wasn't reported.",
     )
   )
     throw new Error(
@@ -513,7 +513,7 @@ try {
     globalThis.__parakeetBrowserProof.terminateLatestRun("failed"),
   );
   await runFailure
-    .getByText(/The run stopped: Run failed without a diagnostic\./u)
+    .getByText(/The Agent stopped and the cause wasn't reported\./u)
     .waitFor();
   await textarea.fill("A newer unsent draft");
   await runFailure.getByRole("button", { name: "Retry prompt" }).click();

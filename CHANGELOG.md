@@ -1,5 +1,68 @@
 # @fungi.computer/parakeet
 
+## 0.30.0
+
+### Minor Changes
+
+- Changes since 0.29.0:
+
+  - fix(hub): answer the review of the plain failure words
+  - fix(hub): keep the open-a-site cause, and align stop and paused words
+  - fix(hub): plain words for failures and styled pages where a person lands
+  - fix(approvals): say a withdrawn request ended with its work
+  - fix(approvals): show the current request after a stale answer
+  - fix(approvals): say which decision stands to the slower answer
+  - fix(parakeet): send a held message only while the press that asked still
+    stands
+  - fix(grove): send the message held for a model once one is connected
+  - fix(apps): say what a new person reads in plain words
+  - fix(graft): shrink an editor's large picture instead of refusing it
+  - fix(parakeet): give an Agent's message row its full height on phones
+  - fix(oyster): tell a visitor when an archived Agent is not available
+  - fix(parakeet): reference a stopped run whose row has no command id
+  - fix(agent): keep the cause when tools can't load
+  - fix: name the cause and a next step that works in refusals
+  - fix(parakeet): describe when the boot curtain fades in
+  - fix(parakeet): fade the boot curtain in over the page
+  - fix(parakeet): say why a message was not sent or not paid for
+  - fix(parakeet): fix a broken sentence in the README
+  - fix(apps): use one plain name for things in buttons, menus and hints
+  - fix(parakeet): keep the model key's place while models load
+  - feat(hub): connect a model from the chat and go on with the message
+  - fix(grove): wait with one line until the first message is there
+  - feat(spore): show what is left of a subscription in /usage
+  - fix(parakeet): keep raw input under Details where the host wrote the rows
+
+### Patch Changes
+
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar@0.52.0
+  - @fungi.computer/approvals@0.7.2
+  - @fungi.computer/cairn@0.1.3
+  - @fungi.computer/caps@0.28.0
+  - @fungi.computer/knapsack@0.6.9
+  - @fungi.computer/mule@0.7.0
+  - @fungi.computer/puffball@0.29.0
+  - @fungi.computer/session-wire@0.1.1
+  - @fungi.computer/shiitake@0.31.1
+  - @fungi.computer/sigils@0.5.0
+  - @fungi.computer/sprite-zdog@0.3.8
+  - @fungi.computer/sprite@0.2.7
+  - @fungi.computer/whistle@0.7.1
+  - @fungi.computer/bird-dog@0.3.31
+
 ## 0.29.0
 
 ### Minor Changes

@@ -427,8 +427,21 @@ export function createApprovalCard(
       if (result.kind === "refused") {
         unanswered = result.reason === "expired";
         options.onRefusal(
-          approvalRefusal(result.reason ?? "unknown", effect.decision),
+          approvalRefusal(
+            result.reason ?? "unknown",
+            effect.decision,
+            result.stands,
+          ),
         );
+        // The card on screen named an older request. Show the current one, so
+        // the next press answers what the person then sees.
+        if (result.reason === "stale-revision")
+          await source.reread?.().catch((cause: unknown) => {
+            reportCatchFailure(cause);
+            options.onRefusal(
+              "Couldn't read the request again. Press again to retry.",
+            );
+          });
       } else {
         answered = true;
         options.onAnswered();
