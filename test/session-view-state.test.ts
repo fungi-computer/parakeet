@@ -1,11 +1,13 @@
-import type {
-  SessionActivity,
-  SessionProgress,
-  SessionTerminal,
+import {
+  heldCreditReason,
+  type SessionActivity,
+  type SessionProgress,
+  type SessionTerminal,
 } from "@fungi.computer/session-wire";
 import { expect, it } from "vitest";
 
 import {
+  creditWaitLine,
   sameSessionViewState,
   sessionActivityStatus,
   sessionStateLabel,
@@ -277,6 +279,33 @@ it("derives the coarse composer status from the view state", () => {
   );
   expect(status(facts(runningFacts(), [], progress("Hi")))).toBe("streaming");
   expect(status(facts(runningFacts({ retry })))).toBe("retrying");
+  expect(
+    sessionStateLabel(
+      sessionViewState(
+        facts(
+          runningFacts({ retry: { ...retry, errorMessage: heldCreditReason } }),
+        ),
+      ),
+    ),
+  ).toBe("waiting for credit");
+  const waits = sessionViewState(
+    facts(
+      runningFacts({
+        retry: {
+          ...retry,
+          errorMessage: heldCreditReason,
+          longestWaitMs: 1_680_000,
+        },
+      }),
+    ),
+  );
+  expect(creditWaitLine(waits, retry.scheduledAt + 59_999)).toBe(
+    heldCreditReason,
+  );
+  expect(creditWaitLine(waits, retry.scheduledAt + 60_000)).toBe(
+    "Still waiting for credit that an earlier call holds. This can take up to 28 minutes. Your message is kept.",
+  );
+  expect(creditWaitLine({ kind: "thinking" }, 0)).toBeUndefined();
   expect(status(facts(runningFacts({ cancellationRequested: true })))).toBe(
     "cancelling",
   );

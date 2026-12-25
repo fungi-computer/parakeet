@@ -47,6 +47,13 @@ export type UserMessageItem = Readonly<{
   status: "pending" | "accepted" | "queued" | "failed" | "confirmed";
   /** Delivery intent while this accepted input waits for consumption. */
   delivery?: PromptDelivery;
+  /**
+   * Whether the running Agent can read this waiting message now: `newest` is
+   * the one the shortcut sends, `sent` one the person already sent now.
+   */
+  sendNow?: "offered" | "newest" | "sent";
+  /** A steer message the run reads once its running command ends. */
+  readAfterCommand?: true;
   /** Admission failure presented by the headless composer. */
   error?: string;
   /** When the prompt was sent, in milliseconds since the epoch, once known. */

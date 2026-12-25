@@ -1,6 +1,7 @@
-import type {
-  SessionMessage,
-  SessionTerminal,
+import {
+  heldCreditReason,
+  type SessionMessage,
+  type SessionTerminal,
 } from "@fungi.computer/session-wire";
 import { describe, expect, it } from "vitest";
 import type { ModelFailure } from "@fungi.computer/mule";
@@ -796,6 +797,24 @@ it("does not fold different typed causes or providers even when display text mat
     },
   }));
   expect(buildDurableTimeline(failures).items).toHaveLength(3);
+});
+
+it("shows no failed row for a reply that only waits for credit", () => {
+  const assistant = messages.find(
+    (message) => message.value.role === "assistant",
+  );
+  if (assistant?.value.role !== "assistant")
+    throw new Error("Missing assistant fixture");
+  const refused = {
+    ...assistant,
+    value: {
+      ...assistant.value,
+      content: [],
+      stopReason: "error" as const,
+      errorMessage: heldCreditReason,
+    },
+  };
+  expect(buildDurableTimeline([refused]).items).toEqual([]);
 });
 
 it("folds consecutive matching provider errors without losing command or committed-position anchors", () => {

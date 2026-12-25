@@ -181,6 +181,13 @@ function sameExtensionSlots(
   return next === current || JSON.stringify(next) === JSON.stringify(current);
 }
 
+/** The call a message ends; one that goes on keeps its live output. */
+const finishedToolCall = ({
+  value,
+  continues,
+}: SessionMessage): readonly string[] =>
+  value.role === "toolResult" && continues !== true ? [value.toolCallId] : [];
+
 /** Apply one already-decoded Shiitake frame to its authoritative projection. */
 export function applySessionFrame(
   current: SessionSnapshot,
@@ -204,11 +211,7 @@ export function applySessionFrame(
       : { ...current, activity: frame.activity };
 
   if (frame.kind === "tool_output") {
-    const completed = new Set(
-      current.messages.flatMap((message) =>
-        message.value.role === "toolResult" ? [message.value.toolCallId] : [],
-      ),
-    );
+    const completed = new Set(current.messages.flatMap(finishedToolCall));
     const toolOutput = frame.toolOutput
       .filter((slot) => !completed.has(slot.toolCallId))
       .map((slot) => {
@@ -252,11 +255,7 @@ export function applySessionFrame(
     ? current.pending
     : frame.pending;
   const messages = mergeMessages(current.messages, frame.messages);
-  const completedTools = new Set(
-    messages.flatMap((message) =>
-      message.value.role === "toolResult" ? [message.value.toolCallId] : [],
-    ),
-  );
+  const completedTools = new Set(messages.flatMap(finishedToolCall));
   const toolOutput = current.toolOutput.filter(
     (slot) =>
       frame.activity.queue.state !== "idle" &&

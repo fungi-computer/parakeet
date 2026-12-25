@@ -92,6 +92,11 @@ export type SlashCommandController = Readonly<{
   dismiss: () => boolean;
   /** Run the highlighted row, a command draft, or send a prompt. */
   submit: (delivery?: PromptDelivery) => void;
+  /**
+   * Like `submit`, and the running Agent reads the message now. With nothing
+   * typed it is the newest waiting message.
+   */
+  submitNow: () => void;
   /** Run one completion row (pointer choice). */
   choose: (index: number) => void;
   /** Whether a registered command answers this slash alias and can run now. */
@@ -289,10 +294,14 @@ export function useSlashCommands(
   });
 
   const run = useCallback(
-    (delivery: PromptDelivery, replacement?: string) => {
+    (delivery: PromptDelivery | "now", replacement?: string) => {
       const current = composerRef.current;
-      if (!enabled) {
-        current.send(delivery);
+      const send = () => {
+        if (delivery === "now") current.sendNow();
+        else current.send(delivery);
+      };
+      if (!enabled || (delivery === "now" && current.draft === "")) {
+        send();
         return;
       }
       if (replacement !== undefined) current.setDraft(replacement);
@@ -301,15 +310,7 @@ export function useSlashCommands(
       setDismissed(submitted);
       void current
         .submitCommand((captured, consumeDraft) =>
-          runSlashDraft(
-            captured,
-            commands,
-            () => {
-              current.send(delivery);
-            },
-            origin,
-            consumeDraft,
-          ),
+          runSlashDraft(captured, commands, send, origin, consumeDraft),
         )
         .then((outcome) => {
           const message = failureMessage(outcome);
@@ -336,6 +337,14 @@ export function useSlashCommands(
     const insert = insertAt(index);
     if (insert === undefined) return;
     run(options.busy ? "followUp" : "steer", insert.trimEnd());
+  };
+  const submit = (delivery: PromptDelivery | "now") => {
+    // A bare `/alias ` runs the alias; a typed word prefix runs its word.
+    const accepts =
+      completion.kind === "commands" ||
+      (completion.kind === "arguments" && completion.query.length > 0);
+    const insert = accepts && rowCount > 0 ? insertAt(selected) : undefined;
+    run(delivery, insert?.trimEnd());
   };
   return {
     completion,
@@ -382,12 +391,10 @@ export function useSlashCommands(
       return false;
     },
     submit: (delivery = options.busy ? "followUp" : "steer") => {
-      // A bare `/alias ` runs the alias; a typed word prefix runs its word.
-      const accepts =
-        completion.kind === "commands" ||
-        (completion.kind === "arguments" && completion.query.length > 0);
-      const insert = accepts && rowCount > 0 ? insertAt(selected) : undefined;
-      run(delivery, insert?.trimEnd());
+      submit(delivery);
+    },
+    submitNow: () => {
+      submit("now");
     },
     choose,
     available: (alias) =>

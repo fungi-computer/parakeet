@@ -11,6 +11,7 @@ export type {
   ParakeetDraftStorage,
 } from "./core/draft-storage.js";
 export { hasSavedDraft } from "./core/draft-storage.js";
+export { waitingMessageStatus } from "./core/build-timeline.js";
 export { sanitizeDisplayText } from "./core/display-text.js";
 export {
   humanizedCode,
@@ -45,6 +46,7 @@ export {
   type StatusController,
   type TimelineController,
 } from "./conversation.js";
+export { useCreditWaitLine } from "./use-credit-wait-line.js";
 export {
   sessionViewState,
   sessionStateLabel,

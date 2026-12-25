@@ -256,6 +256,7 @@ function slashFor(
     complete: () => false,
     dismiss: () => false,
     submit: () => undefined,
+    submitNow: () => undefined,
     choose: () => undefined,
     available: (alias) => registered.has(alias),
     runCommand: () => undefined,

@@ -1,5 +1,38 @@
 # @fungi.computer/parakeet
 
+## 0.29.0
+
+### Minor Changes
+
+- Changes since 0.28.0:
+
+  - feat(parakeet): say when a waiting message will be read
+  - fix(parakeet): keep a failed send now and a credit wait clear to the type
+    checker
+  - fix(mule): do not count a refused credit wait as a failure of the model
+  - fix(shiitake): keep a wait for credit apart from a failed model attempt
+  - feat(shiitake): wait for the credit a cut answer still holds
+  - feat(parakeet): send a waiting message now from the chat
+  - feat(agents): send a waiting message now
+
+### Patch Changes
+
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar@0.51.0
+  - @fungi.computer/knapsack@0.6.8
+  - @fungi.computer/mule@0.6.0
+  - @fungi.computer/puffball@0.28.0
+  - @fungi.computer/session-wire@0.1.0
+  - @fungi.computer/shiitake@0.31.0
+  - @fungi.computer/caps@0.27.9
+  - @fungi.computer/approvals@0.7.1
+  - @fungi.computer/bird-dog@0.3.30
+
 ## 0.28.0
 
 ### Minor Changes

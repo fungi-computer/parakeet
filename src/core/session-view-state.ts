@@ -1,7 +1,8 @@
-import type {
-  AgentRunningWork,
-  SessionCompactionTrigger,
-  SessionSnapshot,
+import {
+  heldCreditReason,
+  type AgentRunningWork,
+  type SessionCompactionTrigger,
+  type SessionSnapshot,
 } from "@fungi.computer/session-wire";
 import { boundedDiagnostic } from "@fungi.computer/bird-dog/effect";
 import stripAnsi from "strip-ansi";
@@ -54,6 +55,13 @@ export type SessionViewState =
       cause: string;
       /** Scheduled retry time, in milliseconds since the epoch. */
       nextRetryAt: number;
+      /** Set while the run only waits for credit its own earlier call holds. */
+      creditWait?: Readonly<{
+        /** When the wait began, in milliseconds since the epoch. */
+        since: number;
+        /** The longest the wait can take, when the host says so. */
+        longestMs?: number;
+      }>;
     }>
   | Readonly<{
       /** One tool is running. */
@@ -158,6 +166,14 @@ export function sessionViewState(facts: SessionViewFacts): SessionViewState {
       maxAttempts: activity.retry.maxAttempts,
       cause: retryCause(activity.retry.errorMessage),
       nextRetryAt: activity.retry.scheduledAt + activity.retry.delayMs,
+      ...(activity.retry.errorMessage === heldCreditReason && {
+        creditWait: {
+          since: activity.retry.scheduledAt,
+          ...(activity.retry.longestWaitMs !== undefined && {
+            longestMs: activity.retry.longestWaitMs,
+          }),
+        },
+      }),
     };
   if (activity.activeTool !== null)
     return { kind: "running_tool", tool: activity.activeTool };
@@ -182,6 +198,31 @@ const occupancyLabels = {
   cancelling: "cancelling",
 } as const satisfies Record<AgentRunningWork["phase"], string>;
 
+/** Whether a retry only waits for credit that the run's own earlier call holds. */
+export function waitsForCredit(
+  retry: Extract<SessionViewState, { kind: "retrying" }>,
+): boolean {
+  return retry.creditWait !== undefined;
+}
+
+/** From here on a wait for credit says how long it can take. */
+export const longCreditWaitMs = 60_000;
+
+/** What a person reads while the run waits for credit; else undefined. */
+export function creditWaitLine(
+  state:
+    | Pick<Extract<SessionViewState, { kind: "retrying" }>, "creditWait">
+    | Readonly<{ kind: string }>,
+  now: number,
+): string | undefined {
+  const wait = "creditWait" in state ? state.creditWait : undefined;
+  if (wait === undefined) return undefined;
+  const { since, longestMs } = wait;
+  return longestMs === undefined || now - since < longCreditWaitMs
+    ? heldCreditReason
+    : `Still waiting for credit that an earlier call holds. This can take up to ${String(Math.ceil(longestMs / 60_000))} minutes. Your message is kept.`;
+}
+
 /** Activity only: queued messages belong in the transcript, never in this label. */
 export function sessionStateLabel(
   state: SessionViewState,
@@ -192,6 +233,7 @@ export function sessionStateLabel(
   | "executing"
   | "idle"
   | "waiting on you"
+  | "waiting for credit"
   | "cancelling"
   | "failed"
   | "unknown" {
@@ -202,8 +244,9 @@ export function sessionStateLabel(
         : occupancyLabels[state.runningWork.phase];
     case "thinking":
     case "compacting":
-    case "retrying":
       return "thinking";
+    case "retrying":
+      return waitsForCredit(state) ? "waiting for credit" : "thinking";
     case "cancelling":
       return "cancelling";
     case "responding":

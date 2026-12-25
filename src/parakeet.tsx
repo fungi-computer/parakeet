@@ -1,4 +1,5 @@
 import type { ClientEntryV1 } from "@fungi.computer/shiitake/client-entry";
+import { useCreditWaitLine } from "./use-credit-wait-line.js";
 import { Button } from "@fungi.computer/caps/components/button";
 import { boundedDiagnostic } from "@fungi.computer/bird-dog/effect";
 import { FailureLine } from "@fungi.computer/caps/components/failure-line";
@@ -472,6 +473,12 @@ function ConversationTimeline({
     },
     [timelineController.cancelQueued],
   );
+  const sendNow = useCallback(
+    (commandId: string) => {
+      void timelineController.sendNow(commandId);
+    },
+    [timelineController.sendNow],
+  );
   const authorNames = useMemo(
     () =>
       authorDisplayNames(
@@ -526,6 +533,7 @@ function ConversationTimeline({
   }, []);
   const sessionStatus = useStatus();
   const { viewState } = sessionStatus;
+  const creditWait = useCreditWaitLine(viewState);
   const liveTurnRunning = turnIsRunning(viewState.kind);
   const retriedCalls = useMemo(
     () => retriedCallsFor(timelineController, liveTurnRunning),
@@ -981,6 +989,7 @@ function ConversationTimeline({
                           : undefined
                       }
                       onCancelQueued={cancelQueued}
+                      onSendNow={sendNow}
                       cancellingQueued={timelineController.cancellingQueued}
                       onToggleTool={toggleTool}
                       renderToolActions={renderToolActions}
@@ -1045,6 +1054,7 @@ function ConversationTimeline({
                 ? retryLine(
                     viewState,
                     count === 0 ? undefined : itemAt(count - 1),
+                    creditWait,
                   )
                 : viewState.kind === "cancelling"
                   ? "Stopping…"
@@ -1094,7 +1104,9 @@ function turnIsRunning(kind: ParakeetSessionViewState["kind"]): boolean {
 function retryLine(
   retry: Extract<ParakeetSessionViewState, { kind: "retrying" }>,
   lastItem: ReturnType<typeof useTimeline>["settled"][number] | undefined,
+  creditWait: string | undefined,
 ): string {
+  if (creditWait !== undefined) return `${creditWait} Stop ends the wait.`;
   const progress = `Trying again (${String(retry.attempt)} of ${String(retry.maxAttempts)})…`;
   if (lastItem?.kind === "assistant_message" && lastItem.isError)
     return progress;
@@ -1309,6 +1321,7 @@ function ConversationComposer({
     onAbort: abort,
     onChange: composer.setDraft,
     onSend: slash.submit,
+    onSendNow: visitor === undefined ? slash.submitNow : undefined,
     slash: visitor === undefined ? slash : undefined,
     placeholder:
       visitor === undefined ? placeholder : `Ask ${visitor.agentName}…`,

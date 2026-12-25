@@ -13,6 +13,7 @@ import {
   type ForkedSession,
   type CompactCommand,
   type PromptCommand,
+  type SendNowCommand,
   type SessionCommand,
   type SessionActivity,
   type SessionExtensionSlots,
@@ -201,7 +202,9 @@ export function accepted(commandId: string): Accepted {
 export function commandResult(
   input: PromptCommand | CompactCommand,
 ): Promise<Accepted>;
-export function commandResult(input: CancelCommand): Promise<CancelResult>;
+export function commandResult(
+  input: CancelCommand | SendNowCommand,
+): Promise<CancelResult>;
 export function commandResult(
   input: AbortCommand | BranchCommand | OperatorCommand | TitleCommand,
 ): Promise<undefined>;
@@ -214,7 +217,7 @@ export function commandResult(
 ): Promise<Accepted | CancelResult | ForkedSession | undefined> {
   if (input.type === "prompt" || input.type === "compact")
     return Promise.resolve(accepted(input.requestId));
-  if (input.type === "cancel")
+  if (input.type === "cancel" || input.type === "send_now")
     return Promise.resolve(accepted(input.commandId));
   if (input.type === "fork") return Promise.resolve({ sessionId: "fork-1" });
   return Promise.resolve(undefined);
@@ -232,11 +235,13 @@ export function commandHandler(
     commandResult(input),
   onCompact: (input: CompactCommand) => Promise<Accepted> = (input) =>
     commandResult(input),
+  onSendNow: (input: SendNowCommand) => Promise<CancelResult> = (input) =>
+    commandResult(input),
 ): ParakeetSessionCommand {
   function handle(
     input: PromptCommand | CompactCommand,
   ): Promise<ParakeetPromptResult>;
-  function handle(input: CancelCommand): Promise<CancelResult>;
+  function handle(input: CancelCommand | SendNowCommand): Promise<CancelResult>;
   function handle(
     input: AbortCommand | BranchCommand | OperatorCommand | TitleCommand,
   ): Promise<undefined>;
@@ -248,6 +253,7 @@ export function commandHandler(
     if (input.type === "prompt") return onPrompt(input);
     if (input.type === "compact") return onCompact(input);
     if (input.type === "cancel") return onCancel(input);
+    if (input.type === "send_now") return onSendNow(input);
     if (input.type === "fork") return onFork(input);
     return onAbort(input);
   }

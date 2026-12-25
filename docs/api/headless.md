@@ -472,6 +472,7 @@ type SlashCommandController = Readonly<{
   complete: () => boolean;
   dismiss: () => boolean;
   submit: (delivery?) => void;
+  submitNow: () => void;
   choose: (index) => void;
   available: (alias) => boolean;
   runCommand: (alias) => void;
@@ -1160,6 +1161,10 @@ type ParakeetOwnerViewState =
       maxAttempts: number;
       cause: string;
       nextRetryAt: number;
+      creditWait?: Readonly<{
+        since: number;
+        longestMs?: number;
+      }>;
     }>
   | Readonly<{
       kind: "running_tool";
@@ -2328,6 +2333,27 @@ readonly `string`[]
 
 ---
 
+### waitingMessageStatus()
+
+```ts
+function waitingMessageStatus(item): string;
+```
+
+What a waiting message waits for, in the same words on every surface. Like Pi, a
+run reads a steer message only after its running commands end.
+
+#### Parameters
+
+| Parameter | Type                                                                                                                                                                 |
+| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `item`    | `Readonly`\<\{ `offline?`: `boolean`; `sendNow?`: [`ParakeetUserMessageItem`](index.md#parakeetusermessageitem)\[`"sendNow"`\]; `readAfterCommand?`: `boolean`; \}\> |
+
+#### Returns
+
+`string`
+
+---
+
 ### placeClientTimeline()
 
 ```ts
@@ -2518,6 +2544,7 @@ function sessionQueryOptions(session): OmitKeyof<UseQueryOptions<Readonly<{
         sequence: ...;
         commandId: ...;
         value: ...;
+        continues?: ...;
      }>[];
      terminals: readonly Readonly<{
         commandId: ...;
@@ -2586,6 +2613,7 @@ function sessionQueryOptions(session): OmitKeyof<UseQueryOptions<Readonly<{
         sequence: ...;
         commandId: ...;
         value: ...;
+        continues?: ...;
      }>[];
      terminals: readonly Readonly<{
         commandId: ...;
@@ -2654,6 +2682,7 @@ function sessionQueryOptions(session): OmitKeyof<UseQueryOptions<Readonly<{
         sequence: number;
         commandId: ... | ...;
         value: ModelMessage;
+        continues?: ... | ...;
      }>[];
      terminals: readonly Readonly<{
         commandId: string;
@@ -2733,66 +2762,66 @@ One shared TanStack observation keyed by Shiitake's logical Session address.
 `string`; \}; `sessionId`: `string`; `cursor`: `string` \| `null`; `hasMore`:
 `boolean`; `oldestCursor?`: `string` \| `null`; `messages`: readonly
 `Readonly`\<\{ `requestId?`: ...; `meta?`: ...; `data?`: ...; `origin?`: ...;
-`id`: ...; `sequence`: ...; `commandId`: ...; `value`: ...; \}\>[]; `terminals`:
-readonly `Readonly`\<\{ `commandId`: ...; `outcome`: ...; `sequence`: ...;
-`diagnostic`: ...; `meta?`: ...; \}\>[]; `compactions?`: readonly
-`Readonly`\<...\>[]; `compactionNotices?`: readonly `Readonly`\<...\>[];
-`sandboxFailures?`: readonly `object`[]; `pending`: `SessionPendingPrompts`;
-`activity`: `SessionActivity`; `progress`: \| `Readonly`\<\{ `messageId`: ...;
-`revision`: ...; `text`: ...; `thinking`: ...; `textOffset`: ...;
-`thinkingOffset`: ...; `textTruncated`: ...; `thinkingTruncated`: ...; \}\> \|
-`null`; `toolOutput`: readonly `Readonly`\<\{ `toolCallId`: ...; `revision`:
-...; `tail`: ...; `droppedBytes`: ...; `totalBytes`: ...; \}\>[]; `extensions`:
-`SessionExtensionSlots`; `attention`: readonly `object`[]; `context?`:
-`Readonly`\<\{ `tokens`: ...; `window`: ...; \}\>; \}\> \| `undefined`;
-`lastReplyAt`: `number` \| `undefined`; `latestPrompt`: \| `Readonly`\<\{
-`commandId`: `string`; `text`: `string`; `images`: readonly `object`[] \|
-`undefined`; \}\> \| `undefined`; \}\>, `Error`, `Readonly`\<\{ `observation`:
-`"live"` \| `"connecting"` \| `"lost"`; `lostReason?`: `string`; `snapshot`: \|
-`Readonly`\<\{ `parent?`: \{ `agentId`: `string`; `sessionId`: `string`; `name`:
-`string`; \}; `sessionId`: `string`; `cursor`: `string` \| `null`; `hasMore`:
-`boolean`; `oldestCursor?`: `string` \| `null`; `messages`: readonly
-`Readonly`\<\{ `requestId?`: ...; `meta?`: ...; `data?`: ...; `origin?`: ...;
-`id`: ...; `sequence`: ...; `commandId`: ...; `value`: ...; \}\>[]; `terminals`:
-readonly `Readonly`\<\{ `commandId`: ...; `outcome`: ...; `sequence`: ...;
-`diagnostic`: ...; `meta?`: ...; \}\>[]; `compactions?`: readonly
-`Readonly`\<...\>[]; `compactionNotices?`: readonly `Readonly`\<...\>[];
-`sandboxFailures?`: readonly `object`[]; `pending`: `SessionPendingPrompts`;
-`activity`: `SessionActivity`; `progress`: \| `Readonly`\<\{ `messageId`: ...;
-`revision`: ...; `text`: ...; `thinking`: ...; `textOffset`: ...;
-`thinkingOffset`: ...; `textTruncated`: ...; `thinkingTruncated`: ...; \}\> \|
-`null`; `toolOutput`: readonly `Readonly`\<\{ `toolCallId`: ...; `revision`:
-...; `tail`: ...; `droppedBytes`: ...; `totalBytes`: ...; \}\>[]; `extensions`:
-`SessionExtensionSlots`; `attention`: readonly `object`[]; `context?`:
-`Readonly`\<\{ `tokens`: ...; `window`: ...; \}\>; \}\> \| `undefined`;
-`lastReplyAt`: `number` \| `undefined`; `latestPrompt`: \| `Readonly`\<\{
-`commandId`: `string`; `text`: `string`; `images`: readonly `object`[] \|
-`undefined`; \}\> \| `undefined`; \}\>, readonly \[`"shiitake-session"`,
-`string`\]\>, `"queryFn"`\> & `object` & `QueryKeyWithDataTag`\<readonly
-\[`"shiitake-session"`, `string`\], `Readonly`\<\{ `observation`: `"live"` \|
-`"connecting"` \| `"lost"`; `lostReason?`: `string`; `snapshot`: \|
-`Readonly`\<\{ `parent?`: \{ `agentId`: `string`; `sessionId`: `string`; `name`:
-`string`; \}; `sessionId`: `string`; `cursor`: `string` \| `null`; `hasMore`:
-`boolean`; `oldestCursor?`: `string` \| `null`; `messages`: readonly
-`Readonly`\<\{ `requestId?`: ... \| ...; `meta?`: ... \| ...; `data?`: ... \|
-...; `origin?`: ... \| ...; `id`: `string`; `sequence`: `number`; `commandId`:
-... \| ...; `value`: `ModelMessage`; \}\>[]; `terminals`: readonly
-`Readonly`\<\{ `commandId`: `string`; `outcome`: ... \| ... \| ... \| ...;
-`sequence`: `number`; `diagnostic`: ... \| ...; `meta?`: ... \| ...; \}\>[];
-`compactions?`: readonly `Readonly`\<\{ `id`: ...; `sequence`: ...; `at`: ...;
-`tokensBefore`: ...; `tokensAfter`: ...; `trigger`: ...; \}\>[];
-`compactionNotices?`: readonly `Readonly`\<\{ `id`: ...; `sequence`: ...; `at`:
-...; `trigger`: ...; `result`: ...; `diagnostic`: ...; \}\>[];
-`sandboxFailures?`: readonly `object`[]; `pending`: `SessionPendingPrompts`;
-`activity`: `SessionActivity`; `progress`: \| `Readonly`\<\{ `messageId`:
-`string`; `revision`: `number`; `text`: `string`; `thinking`: `string`;
-`textOffset`: `number`; `thinkingOffset`: `number`; `textTruncated`: `boolean`;
-`thinkingTruncated`: `boolean`; \}\> \| `null`; `toolOutput`: readonly
-`Readonly`\<\{ `toolCallId`: `string`; `revision`: `number`; `tail`: `string`;
-`droppedBytes`: `number`; `totalBytes`: `number`; \}\>[]; `extensions`:
-`SessionExtensionSlots`; `attention`: readonly `object`[]; `context?`:
-`Readonly`\<\{ `tokens`: `number`; `window`: ... \| ...; \}\>; \}\> \|
-`undefined`; `lastReplyAt`: `number` \| `undefined`; `latestPrompt`: \|
+`id`: ...; `sequence`: ...; `commandId`: ...; `value`: ...; `continues?`: ...;
+\}\>[]; `terminals`: readonly `Readonly`\<\{ `commandId`: ...; `outcome`: ...;
+`sequence`: ...; `diagnostic`: ...; `meta?`: ...; \}\>[]; `compactions?`:
+readonly `Readonly`\<...\>[]; `compactionNotices?`: readonly
+`Readonly`\<...\>[]; `sandboxFailures?`: readonly `object`[]; `pending`:
+`SessionPendingPrompts`; `activity`: `SessionActivity`; `progress`: \|
+`Readonly`\<\{ `messageId`: ...; `revision`: ...; `text`: ...; `thinking`: ...;
+`textOffset`: ...; `thinkingOffset`: ...; `textTruncated`: ...;
+`thinkingTruncated`: ...; \}\> \| `null`; `toolOutput`: readonly `Readonly`\<\{
+`toolCallId`: ...; `revision`: ...; `tail`: ...; `droppedBytes`: ...;
+`totalBytes`: ...; \}\>[]; `extensions`: `SessionExtensionSlots`; `attention`:
+readonly `object`[]; `context?`: `Readonly`\<\{ `tokens`: ...; `window`: ...;
+\}\>; \}\> \| `undefined`; `lastReplyAt`: `number` \| `undefined`;
+`latestPrompt`: \| `Readonly`\<\{ `commandId`: `string`; `text`: `string`;
+`images`: readonly `object`[] \| `undefined`; \}\> \| `undefined`; \}\>,
+`Error`, `Readonly`\<\{ `observation`: `"live"` \| `"connecting"` \| `"lost"`;
+`lostReason?`: `string`; `snapshot`: \| `Readonly`\<\{ `parent?`: \{ `agentId`:
+`string`; `sessionId`: `string`; `name`: `string`; \}; `sessionId`: `string`;
+`cursor`: `string` \| `null`; `hasMore`: `boolean`; `oldestCursor?`: `string` \|
+`null`; `messages`: readonly `Readonly`\<\{ `requestId?`: ...; `meta?`: ...;
+`data?`: ...; `origin?`: ...; `id`: ...; `sequence`: ...; `commandId`: ...;
+`value`: ...; `continues?`: ...; \}\>[]; `terminals`: readonly `Readonly`\<\{
+`commandId`: ...; `outcome`: ...; `sequence`: ...; `diagnostic`: ...; `meta?`:
+...; \}\>[]; `compactions?`: readonly `Readonly`\<...\>[]; `compactionNotices?`:
+readonly `Readonly`\<...\>[]; `sandboxFailures?`: readonly `object`[];
+`pending`: `SessionPendingPrompts`; `activity`: `SessionActivity`; `progress`:
+\| `Readonly`\<\{ `messageId`: ...; `revision`: ...; `text`: ...; `thinking`:
+...; `textOffset`: ...; `thinkingOffset`: ...; `textTruncated`: ...;
+`thinkingTruncated`: ...; \}\> \| `null`; `toolOutput`: readonly `Readonly`\<\{
+`toolCallId`: ...; `revision`: ...; `tail`: ...; `droppedBytes`: ...;
+`totalBytes`: ...; \}\>[]; `extensions`: `SessionExtensionSlots`; `attention`:
+readonly `object`[]; `context?`: `Readonly`\<\{ `tokens`: ...; `window`: ...;
+\}\>; \}\> \| `undefined`; `lastReplyAt`: `number` \| `undefined`;
+`latestPrompt`: \| `Readonly`\<\{ `commandId`: `string`; `text`: `string`;
+`images`: readonly `object`[] \| `undefined`; \}\> \| `undefined`; \}\>,
+readonly \[`"shiitake-session"`, `string`\]\>, `"queryFn"`\> & `object` &
+`QueryKeyWithDataTag`\<readonly \[`"shiitake-session"`, `string`\],
+`Readonly`\<\{ `observation`: `"live"` \| `"connecting"` \| `"lost"`;
+`lostReason?`: `string`; `snapshot`: \| `Readonly`\<\{ `parent?`: \{ `agentId`:
+`string`; `sessionId`: `string`; `name`: `string`; \}; `sessionId`: `string`;
+`cursor`: `string` \| `null`; `hasMore`: `boolean`; `oldestCursor?`: `string` \|
+`null`; `messages`: readonly `Readonly`\<\{ `requestId?`: ... \| ...; `meta?`:
+... \| ...; `data?`: ... \| ...; `origin?`: ... \| ...; `id`: `string`;
+`sequence`: `number`; `commandId`: ... \| ...; `value`: `ModelMessage`;
+`continues?`: ... \| ...; \}\>[]; `terminals`: readonly `Readonly`\<\{
+`commandId`: `string`; `outcome`: ... \| ... \| ... \| ...; `sequence`:
+`number`; `diagnostic`: ... \| ...; `meta?`: ... \| ...; \}\>[]; `compactions?`:
+readonly `Readonly`\<\{ `id`: ...; `sequence`: ...; `at`: ...; `tokensBefore`:
+...; `tokensAfter`: ...; `trigger`: ...; \}\>[]; `compactionNotices?`: readonly
+`Readonly`\<\{ `id`: ...; `sequence`: ...; `at`: ...; `trigger`: ...; `result`:
+...; `diagnostic`: ...; \}\>[]; `sandboxFailures?`: readonly `object`[];
+`pending`: `SessionPendingPrompts`; `activity`: `SessionActivity`; `progress`:
+\| `Readonly`\<\{ `messageId`: `string`; `revision`: `number`; `text`: `string`;
+`thinking`: `string`; `textOffset`: `number`; `thinkingOffset`: `number`;
+`textTruncated`: `boolean`; `thinkingTruncated`: `boolean`; \}\> \| `null`;
+`toolOutput`: readonly `Readonly`\<\{ `toolCallId`: `string`; `revision`:
+`number`; `tail`: `string`; `droppedBytes`: `number`; `totalBytes`: `number`;
+\}\>[]; `extensions`: `SessionExtensionSlots`; `attention`: readonly `object`[];
+`context?`: `Readonly`\<\{ `tokens`: `number`; `window`: ... \| ...; \}\>; \}\>
+\| `undefined`; `lastReplyAt`: `number` \| `undefined`; `latestPrompt`: \|
 `Readonly`\<\{ `commandId`: `string`; `text`: `string`; `images`: readonly
 `object`[] \| `undefined`; \}\> \| `undefined`; \}\>, `Error`\>
 
@@ -2884,7 +2913,8 @@ function sessionStateLabel(
   | "streaming"
   | "cancelling"
   | "executing"
-  | "waiting on you";
+  | "waiting on you"
+  | "waiting for credit";
 ```
 
 Activity only: queued messages belong in the transcript, never in this label.
@@ -2899,7 +2929,7 @@ Activity only: queued messages belong in the transcript, never in this label.
 #### Returns
 
 \| `"unknown"` \| `"idle"` \| `"thinking"` \| `"failed"` \| `"streaming"` \|
-`"cancelling"` \| `"executing"` \| `"waiting on you"`
+`"cancelling"` \| `"executing"` \| `"waiting on you"` \| `"waiting for credit"`
 
 ---
 
@@ -3695,6 +3725,26 @@ another card: only the request on screen can be answered.
 #### Returns
 
 `void`
+
+---
+
+### useCreditWaitLine()
+
+```ts
+function useCreditWaitLine(state): string | undefined;
+```
+
+The line for a wait for credit; it says how long that can take once it is long.
+
+#### Parameters
+
+| Parameter | Type                                                    |
+| --------- | ------------------------------------------------------- |
+| `state`   | [`ParakeetSessionViewState`](#parakeetsessionviewstate) |
+
+#### Returns
+
+`string` \| `undefined`
 
 ---
 

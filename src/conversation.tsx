@@ -187,6 +187,8 @@ export type ParakeetObservation =
 export type TimelineController = Readonly<{
   /** Remove one owner-admitted queued prompt, never the running turn or draft. */
   cancelQueued: (commandId: string) => Promise<void>;
+  /** Have the running Agent read one waiting message now. */
+  sendNow: (commandId: string) => Promise<void>;
   /** A queued-input gesture is waiting for its owner. */
   cancellingQueued: boolean;
   /** Durable-backed rows whose identity is stable across progress revisions. */
@@ -270,6 +272,11 @@ export type ComposerController = Readonly<{
    * request ID once.
    */
   send: (delivery?: PromptDelivery, requestId?: string) => void;
+  /**
+   * Send the draft and have the running Agent read it now, or without a draft
+   * the newest message that waits. A running command goes on meanwhile.
+   */
+  sendNow: () => void;
   /**
    * Send `text` as its own prompt under `requestId`, text only, with the
    * default delivery. The composer's draft, its images and its stored delivery
@@ -1083,6 +1090,29 @@ function createConversationAtoms(
     },
   );
 
+  // Kept while the message waits; its row leaves once the Agent has read it.
+  const sentNowAtom = atom<ReadonlySet<string>>(new Set<string>());
+  const sendNowAtom = atom(
+    null,
+    async (get, set, commandId: string): Promise<void> => {
+      if (!mounted || get(sentNowAtom).has(commandId)) return;
+      set(sentNowAtom, new Set(get(sentNowAtom)).add(commandId));
+      const sending = session.command({ type: "send_now", commandId });
+      // "Too late" means the Agent is reading it already.
+      await sending.catch((cause: unknown) => {
+        reportFailure("send message now", cause);
+        if (!mounted) return;
+        const kept = new Set(get(sentNowAtom));
+        kept.delete(commandId);
+        set(sentNowAtom, kept);
+        interactions.toast({
+          variant: "error",
+          message: `Not sent now, it still waits its turn: ${errorMessage(cause)}`,
+        });
+      });
+    },
+  );
+
   const tailAtom = atom((get) => {
     if (get(hasNewerHistoryAtom)) return [];
     const snapshot = get(snapshotAtom);
@@ -1096,6 +1126,7 @@ function createConversationAtoms(
       snapshot?.activity.queue.state === "running"
         ? snapshot.activity.queue.commandId
         : undefined,
+      get(sentNowAtom),
     );
   });
   const timelineAtom = atom<
@@ -1106,6 +1137,7 @@ function createConversationAtoms(
       | "jumpToLatest"
       | "pinVisibleHistory"
       | "cancelQueued"
+      | "sendNow"
     >
   >((get) => {
     const durable = get(durableAtom);
@@ -1255,6 +1287,8 @@ function createConversationAtoms(
     return next;
   });
 
+  // Drafts to be read now, until the Agent has admitted them.
+  const nowOnAdmission = new Set<string>();
   const dispatchAdmissionAtom = atom(
     null,
     (
@@ -1317,6 +1351,7 @@ function createConversationAtoms(
             return;
           const stopRequested = stopOnAdmission === admission.requestId;
           if (stopRequested) stopOnAdmission = undefined;
+          const readNow = nowOnAdmission.delete(admission.requestId);
           resendFailures = 0;
           if (accepted.status === "recorded") {
             set(rawAdmissionsAtom, (current) =>
@@ -1348,6 +1383,8 @@ function createConversationAtoms(
           );
           set(reconcileAdmissionsAtom);
           set(persistAtom);
+          if (readNow && !stopRequested)
+            void set(sendNowAtom, accepted.commandId);
           if (stopRequested)
             // No caller waits on a stop deferred until admission; say it here.
             stopWork(get, accepted.commandId).catch((cause: unknown) => {
@@ -1750,6 +1787,23 @@ function createConversationAtoms(
       set(dispatchAdmissionAtom, { admission, consumeDraft: true });
     },
   );
+  const sendDraftNowAtom = atom(null, (get, set): void => {
+    if (
+      get(draftAtom).trim() !== "" ||
+      (get(draftImagesAtom)?.length ?? 0) > 0
+    ) {
+      const requestId = nanoid();
+      if (get(snapshotAtom)?.activity.queue.state !== "idle")
+        nowOnAdmission.add(requestId);
+      set(sendAtom, "steer", requestId);
+      return;
+    }
+    const newest = get(tailAtom).find(
+      (item) => item.kind === "user_message" && item.sendNow === "newest",
+    );
+    if (newest?.kind === "user_message" && newest.commandId !== undefined)
+      void set(sendNowAtom, newest.commandId);
+  });
   const sendPromptAtom = atom(
     null,
     (get, set, text: string, requestId: string) => {
@@ -2021,6 +2075,8 @@ function createConversationAtoms(
 
   return {
     cancelQueuedAtom,
+    sendDraftNowAtom,
+    sendNowAtom,
     reconcileQueuedCancellationAtom,
     draftImagesAtom,
     recallStateAtom,
@@ -2258,6 +2314,7 @@ export function useTimeline(): TimelineController {
   const jumpToLatest = useStoreSetter(atoms.jumpToLatestAtom);
   const pinVisibleHistory = useStoreSetter(atoms.pinVisibleHistoryAtom);
   const cancelQueued = useStoreSetter(atoms.cancelQueuedAtom);
+  const sendNow = useStoreSetter(atoms.sendNowAtom);
   const { shown } = useConversationScope();
   // View-only: stored prompts, queue counts and fork stay as loaded.
   const settled = useMemo(
@@ -2287,6 +2344,7 @@ export function useTimeline(): TimelineController {
     () => ({
       ...view,
       cancelQueued,
+      sendNow,
       jumpToLatest,
       loadNewerHistory,
       loadOlderHistory,
@@ -2295,6 +2353,7 @@ export function useTimeline(): TimelineController {
     [
       view,
       cancelQueued,
+      sendNow,
       jumpToLatest,
       loadNewerHistory,
       loadOlderHistory,

@@ -1,20 +1,41 @@
 import { hasVisibleReasoning } from "../core/assistant-visibility.js";
+import { waitingMessageStatus } from "../core/build-timeline.js";
 import { MarkdownRenderer } from "./MarkdownRenderer.js";
+import type { ReactNode } from "react";
+import type { UserMessageItem } from "../store/types.js";
 import { ThinkingBlock } from "./ThinkingBlock.js";
 
 /** User-message admission state, shared by full and compact transcript rows. */
 export function PendingMessageStatus({
   pending,
   offline,
+  sendNow,
+  readAfterCommand,
+  actions,
 }: Readonly<{
   pending: boolean | undefined;
   /** Held on this device until the connection is back. */
   offline?: boolean | undefined;
+  /** Whether the running Agent can read it, or was told to, before its turn. */
+  sendNow?: UserMessageItem["sendNow"] | undefined;
+  readAfterCommand?: UserMessageItem["readAfterCommand"] | undefined;
+  /** What the person can do with it while it waits, on the same line. */
+  actions?: ReactNode;
 }>) {
   return pending ? (
-    <span className="block pt-1 text-xs text-dim" role="status">
-      {offline === true ? "Reconnecting… sends when back" : "Waiting to send"}
-    </span>
+    <div className="flex items-center gap-sm text-xs text-dim">
+      <div className="min-w-0 flex-1 py-1">
+        <span role="status">
+          {waitingMessageStatus({ offline, sendNow, readAfterCommand })}
+        </span>
+        {sendNow === "newest" ? (
+          <span className="pointer-coarse:hidden">
+            {" · Ctrl+Enter sends it now · Up to edit"}
+          </span>
+        ) : null}
+      </div>
+      {actions}
+    </div>
   ) : null;
 }
 
@@ -23,6 +44,9 @@ export function ChatMessage({
   isError,
   pending,
   offline,
+  sendNow,
+  readAfterCommand,
+  actions,
   speaker,
   thinking,
   markdownPolicy,
@@ -31,6 +55,9 @@ export function ChatMessage({
   isError?: boolean;
   pending?: boolean;
   offline?: boolean;
+  sendNow?: UserMessageItem["sendNow"] | undefined;
+  readAfterCommand?: UserMessageItem["readAfterCommand"] | undefined;
+  actions?: ReactNode;
   speaker: "agent" | "user";
   thinking?: string;
   markdownPolicy?: "session" | "visitor";
@@ -50,7 +77,13 @@ export function ChatMessage({
         }}
       >
         <div className="message-body text-base-content">{content}</div>
-        <PendingMessageStatus pending={pending} offline={offline} />
+        <PendingMessageStatus
+          pending={pending}
+          offline={offline}
+          sendNow={sendNow}
+          readAfterCommand={readAfterCommand}
+          actions={actions}
+        />
       </div>
     );
   }

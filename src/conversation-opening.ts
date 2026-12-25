@@ -10,6 +10,7 @@ import {
   type AbortCommand,
   type BranchCommand,
   type CancelCommand,
+  type SendNowCommand,
   type CancelResult,
   type CompactCommand,
   type ForkCommand,
@@ -128,7 +129,9 @@ function trackSends<Session extends ParakeetSession>(
   function command(
     input: PromptCommand | CompactCommand,
   ): Promise<ParakeetPromptResult>;
-  function command(input: CancelCommand): Promise<CancelResult>;
+  function command(
+    input: CancelCommand | SendNowCommand,
+  ): Promise<CancelResult>;
   function command(
     input: AbortCommand | BranchCommand | OperatorCommand | TitleCommand,
   ): Promise<undefined>;

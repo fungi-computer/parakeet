@@ -6,6 +6,7 @@ import type {
   PromptCommand,
   CompactCommand,
   CancelCommand,
+  SendNowCommand,
   AbortCommand,
   BranchCommand,
   OperatorCommand,
@@ -27,7 +28,7 @@ export type ParakeetSessionCommand = {
   /** Admit Agent work or record a prompt held for a human reply. */
   (input: PromptCommand | CompactCommand): Promise<ParakeetPromptResult>;
   /** Cancel the named queued or running command. */
-  (input: CancelCommand): Promise<CancelResult>;
+  (input: CancelCommand | SendNowCommand): Promise<CancelResult>;
   /** Forward an owner-supported Session control command. */
   (
     input: AbortCommand | BranchCommand | OperatorCommand | TitleCommand,

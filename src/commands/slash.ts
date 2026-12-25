@@ -70,9 +70,11 @@ export function keyLabel(
               : "Ctrl"
             : part === "escape"
               ? "Esc"
-              : part.length === 1
-                ? part.toUpperCase()
-                : part.charAt(0).toUpperCase() + part.slice(1),
+              : part === "return"
+                ? "Enter"
+                : part.length === 1
+                  ? part.toUpperCase()
+                  : part.charAt(0).toUpperCase() + part.slice(1),
         );
       return parts.join(chord === "ctrl+k" || chord === "mod+k" ? " " : "+");
     })

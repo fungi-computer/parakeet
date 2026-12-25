@@ -5,13 +5,14 @@ import {
 } from "./author-labels.js";
 import { messageNotice } from "@fungi.computer/agar/agents";
 import { assistantTextBlocks } from "@fungi.computer/mule/assistant-text";
-import type {
-  SessionActivity,
-  SessionCompactionMarker,
-  SessionCompactionNotice,
-  SessionMessage,
-  SessionPendingPrompt,
-  SessionProgress,
+import {
+  heldCreditReason,
+  type SessionActivity,
+  type SessionCompactionMarker,
+  type SessionCompactionNotice,
+  type SessionMessage,
+  type SessionPendingPrompt,
+  type SessionProgress,
 } from "@fungi.computer/session-wire";
 
 import type {
@@ -115,6 +116,8 @@ export type DurableTimelineProjection = TimelineProjection &
     requestIds: ReadonlySet<string>;
     positionAnchors: ReadonlyMap<number, string | null>;
     commandAnchors: ReadonlyMap<string, string>;
+    /** The active run waits for a tool call and reads nothing until it ends. */
+    awaitsCommand: boolean;
   }>;
 
 function userText(
@@ -203,6 +206,9 @@ function assistantMessageItem(
   value: Extract<SessionMessage["value"], { role: "assistant" }>,
   blocks: AssistantBlocks,
 ): AssistantMessageItem | undefined {
+  // The status says the run waits; the thread has nothing to say about it.
+  if (value.stopReason === "error" && value.errorMessage === heldCreditReason)
+    return undefined;
   const chargedInFull =
     value.stopReason === "aborted" && creditProviders.has(value.provider);
   if (
@@ -335,6 +341,18 @@ function appendAssistant(
   }
 }
 
+/** A call the Agent was told goes on: its result is still to come. */
+function continueTool(
+  items: ProjectedItem[],
+  toolIndexes: ReadonlyMap<string, number>,
+  toolCallId: string,
+): void {
+  const toolIndex = toolIndexes.get(toolCallId);
+  if (toolIndex === undefined) return;
+  const tool = items[toolIndex];
+  if (tool?.kind === "tool") items[toolIndex] = { ...tool, status: "running" };
+}
+
 function completeTool(
   items: ProjectedItem[],
   toolIndexes: ReadonlyMap<string, number>,
@@ -375,6 +393,7 @@ export function buildDurableTimeline(
   const commandIds = new Set<string>();
   const itemSequences = new Map<string, number>();
   const itemCommands = new Map<string, Set<string>>();
+  let awaitsCommand = false;
   let model: TimelineProjection["model"];
   let modelSequence: number | undefined;
   let tokens = 0;
@@ -444,7 +463,14 @@ export function buildDurableTimeline(
         break;
       }
       case "toolResult":
-        completeTool(items, toolIndexes, value, message.data);
+        if (message.continues !== true)
+          completeTool(items, toolIndexes, value, message.data);
+        // Without its run the call is over, and its result never arrived.
+        else if (
+          activity?.queue.state === "running" &&
+          activity.queue.commandId === message.commandId
+        )
+          continueTool(items, toolIndexes, value.toolCallId);
         if (message.commandId !== null) {
           const commands =
             itemCommands.get(value.toolCallId) ?? new Set<string>();
@@ -490,8 +516,10 @@ export function buildDurableTimeline(
     const passed = items
       .slice(toolIndex + 1)
       .some((item) => item.kind === "tool" && item.result !== undefined);
-    if (active?.kind === "tool" && !passed)
+    if (active?.kind === "tool" && !passed) {
       items[toolIndex] = { ...active, status: "running" };
+      awaitsCommand = true;
+    }
   }
   // Later calls must not grow a tool group across a committed event.
   const breakBefore = new Set<string>();
@@ -545,6 +573,7 @@ export function buildDurableTimeline(
     commandAnchors,
     positionAnchors,
     completedMessageIds: completedMessageIds(messages),
+    awaitsCommand,
     items: collapsed.items,
     commandIds,
     requestIds: new Set(
@@ -558,6 +587,50 @@ export function buildDurableTimeline(
     : { ...base, model, modelSequence, usage: { cost, tokens } };
 }
 
+/**
+ * While a run works, a person can have it read a message that still waits.
+ * An Agent's or an extension's message keeps its own turn.
+ */
+function offerSendNow(
+  waiting: UserMessageItem[],
+  sentNow: ReadonlySet<string>,
+): void {
+  const newest = waiting.map(sendable).lastIndexOf(true);
+  for (const [index, item] of waiting.entries())
+    if (sendable(item))
+      waiting[index] = {
+        ...item,
+        sendNow:
+          item.commandId !== undefined && sentNow.has(item.commandId)
+            ? "sent"
+            : index === newest
+              ? "newest"
+              : "offered",
+      };
+}
+
+/**
+ * What a waiting message waits for, in the same words on every surface. Like
+ * Pi, a run reads a steer message only after its running commands end.
+ */
+export function waitingMessageStatus(
+  item: Readonly<{
+    offline?: boolean | undefined;
+    sendNow?: UserMessageItem["sendNow"] | undefined;
+    readAfterCommand?: boolean | undefined;
+  }>,
+): string {
+  if (item.offline === true) return "Reconnecting… sends when back";
+  if (item.sendNow === "sent") return "Sending now…";
+  if (item.readAfterCommand === true)
+    return "Will be read when the running command ends";
+  return "Waiting to send";
+}
+
+function sendable(item: UserMessageItem): boolean {
+  return item.origin === undefined && item.author?.kind !== "agent";
+}
+
 /** Project replaceable live work without copying settled history. */
 export function buildTimelineTail(
   durable: DurableTimelineProjection,
@@ -567,6 +640,8 @@ export function buildTimelineTail(
   authorOf: ParakeetAuthorOf = noAuthor,
   /** The command the owner is running now, when it is: live progress is its output. */
   runCommandId?: string,
+  /** Messages this client already sent now. */
+  sentNow: ReadonlySet<string> = new Set(),
 ): readonly TimelineItem[] {
   const visibleProgress =
     progress === null ||
@@ -598,9 +673,12 @@ export function buildTimelineTail(
     const waiting: UserMessageItem =
       prompt.delivery === "unknown"
         ? queuedItem
-        : { ...queuedItem, delivery: prompt.delivery };
+        : prompt.delivery === "steer" && durable.awaitsCommand
+          ? { ...queuedItem, delivery: "steer", readAfterCommand: true }
+          : { ...queuedItem, delivery: prompt.delivery };
     items.push(withRequestId(waiting, prompt.requestId));
   }
+  if (runCommandId !== undefined) offerSendNow(items, sentNow);
   for (const admission of admissions) {
     if (
       durable.requestIds.has(admission.requestId) ||

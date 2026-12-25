@@ -31,6 +31,7 @@ export const TimelineItem = memo(function TimelineItem({
   onRetry,
   onCancelQueued,
   cancellingQueued = false,
+  onSendNow,
   renderToolActions,
   claimsToolMedia,
   renderAssistantAttachment,
@@ -44,6 +45,7 @@ export const TimelineItem = memo(function TimelineItem({
   onRetry?: (() => void) | undefined;
   onCancelQueued?: ((commandId: string) => void) | undefined;
   cancellingQueued?: boolean | undefined;
+  onSendNow?: ((commandId: string) => void) | undefined;
   renderToolActions?: ((item: ToolItem) => ReactNode) | undefined;
   claimsToolMedia?: ((item: ToolItem) => boolean) | undefined;
   renderAssistantAttachment?: ((text: string) => ReactNode) | undefined;
@@ -61,11 +63,25 @@ export const TimelineItem = memo(function TimelineItem({
       const offline = item.status === "queued" && item.commandId === undefined;
       const requestId = item.requestId;
       const commandId = item.commandId;
-      const cancelAction =
+      const actions =
         item.status === "queued" &&
         commandId !== undefined &&
         onCancelQueued !== undefined ? (
-          <div className="flex justify-end px-3">
+          <div className="flex shrink-0 items-center gap-xs">
+            {item.sendNow === undefined ||
+            item.sendNow === "sent" ||
+            onSendNow === undefined ? null : (
+              <Button
+                aria-label="Send queued message now"
+                size="sm"
+                variant="ghost"
+                onClick={() => {
+                  onSendNow(commandId);
+                }}
+              >
+                Send now
+              </Button>
+            )}
             <Button
               aria-label="Cancel queued message"
               disabled={cancellingQueued}
@@ -125,18 +141,20 @@ export const TimelineItem = memo(function TimelineItem({
             {/* Another Agent's message: a compact block, like a tool result,
                 collapsed to one line until the reader opens it. */}
             <div
-              className={
-                item.status === "confirmed"
-                  ? "px-3 text-xs"
-                  : "px-3 text-xs opacity-60"
-              }
+              className="px-3 text-xs"
               data-agent-message={item.author.id}
               data-author={item.author.id}
             >
-              <PendingMessageStatus pending={pending} offline={offline} />
+              <PendingMessageStatus
+                pending={pending}
+                offline={offline}
+                sendNow={item.sendNow}
+                readAfterCommand={item.readAfterCommand}
+                actions={actions}
+              />
               <button
                 aria-expanded={open}
-                className="text-dim flex w-full min-w-0 items-center gap-sm text-left pointer-coarse:min-h-(--caps-touch-target)"
+                className={`text-dim flex w-full min-w-0 items-center gap-sm text-left pointer-coarse:min-h-(--caps-touch-target)${item.status === "confirmed" ? "" : " opacity-60"}`}
                 onClick={() => {
                   onToggleTool(item.id, false);
                 }}
@@ -157,7 +175,6 @@ export const TimelineItem = memo(function TimelineItem({
               ) : null}
             </div>
             {failed}
-            {cancelAction}
           </>
         );
       }
@@ -184,11 +201,17 @@ export const TimelineItem = memo(function TimelineItem({
             </div>
           ) : null}
           {/* Awaiting admission and owner-queued prompts share the same fade. */}
-          <ChatMessage pending={pending} offline={offline} speaker="user">
+          <ChatMessage
+            pending={pending}
+            offline={offline}
+            sendNow={item.sendNow}
+            readAfterCommand={item.readAfterCommand}
+            actions={actions}
+            speaker="user"
+          >
             {item.text}
           </ChatMessage>
           {failed}
-          {cancelAction}
         </>
       );
     }

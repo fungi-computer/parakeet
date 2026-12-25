@@ -1,4 +1,5 @@
 import type { ModelPreference } from "@fungi.computer/session-wire/model-preference";
+import { waitsForCredit } from "../core/session-view-state.js";
 import {
   fitPromptImages,
   PromptImageError,
@@ -157,6 +158,8 @@ export type ChatComposerProps = {
   onChange: (value: string) => void;
   /** Submit the draft; `followUp` while a run is active, otherwise `steer`. */
   onSend: (delivery: PromptDelivery) => void;
+  /** Send so that a running Agent reads it now; undefined where it cannot. */
+  onSendNow?: (() => void) | undefined;
   admissionError?: ComposerController["admissionError"];
   status: ParakeetStatus;
   /** Session owner readout, separate from local prompt admission. */
@@ -179,6 +182,7 @@ function HostComposerTextarea({
   placeholder,
   onChange,
   onSend,
+  onSendNow,
   onAbort,
   slash,
   slashListId,
@@ -191,6 +195,7 @@ function HostComposerTextarea({
   placeholder: string | undefined;
   onChange: (value: string) => void;
   onSend: () => void;
+  onSendNow: (() => void) | undefined;
   /** What Esc stops; undefined leaves Esc to the browser. */
   onAbort: (() => void) | undefined;
   slash: SlashCommandController | undefined;
@@ -215,16 +220,15 @@ function HostComposerTextarea({
 
   useComposerTextareaSize(textareaRef, value);
 
-  const saveAndSend = useCallback(() => {
+  const saveAndSend = useCallback((send: () => void) => {
     const draft = latestValue.current.trim();
-    if (!draft && (queuedRecall?.images?.length ?? 0) === 0) return;
-    onSend();
+    send();
     if (draft)
       setHistory((previous) =>
         previous.at(-1) === draft ? previous : [...previous, draft],
       );
     setHistoryIndex(-1);
-  }, [onSend, queuedRecall?.images?.length]);
+  }, []);
 
   const onKeyDown = useCallback(
     (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -287,12 +291,26 @@ function HostComposerTextarea({
         return;
       }
       if (
+        onSendNow !== undefined &&
+        event.key === "Enter" &&
+        !event.repeat &&
+        (event.ctrlKey || event.metaKey)
+      ) {
+        event.preventDefault();
+        saveAndSend(onSendNow);
+        return;
+      }
+      if (
         event.key === "Enter" &&
         !event.shiftKey &&
         !window.matchMedia("(pointer: coarse)").matches
       ) {
         event.preventDefault();
-        saveAndSend();
+        if (
+          latestValue.current.trim() !== "" ||
+          (queuedRecall?.images?.length ?? 0) > 0
+        )
+          saveAndSend(onSend);
         return;
       }
       if (
@@ -327,6 +345,8 @@ function HostComposerTextarea({
       historyIndex,
       onAbort,
       onChange,
+      onSend,
+      onSendNow,
       saveAndSend,
       slash,
       textareaRef,
@@ -408,6 +428,7 @@ export function sessionReadout(
     case "running_tool":
       return "executing";
     case "retrying":
+      if (waitsForCredit(view)) return "waiting for credit";
       return `retrying ${String(view.attempt)}/${String(view.maxAttempts)}`;
     case "error":
       return "failed";
@@ -656,6 +677,7 @@ export const ChatComposer = memo(function ChatComposer({
   onAbort,
   onChange,
   onSend,
+  onSendNow,
   status,
   viewState,
   waitingOnYou,
@@ -829,13 +851,18 @@ export const ChatComposer = memo(function ChatComposer({
     queueWhileBusy: true,
     blocked: recallBusy,
   });
-  const sendFromComposer = (delivery: PromptDelivery) => {
+  const withImages = (send: () => void) => {
     if (fitting.current) return;
-    if (images.length === 0) onSend(delivery);
+    if (images.length === 0) send();
     else
       void prepareImages().then((ready) => {
-        if (ready) onSend(delivery);
+        if (ready) send();
       });
+  };
+  const sendFromComposer = (delivery: PromptDelivery) => {
+    withImages(() => {
+      onSend(delivery);
+    });
   };
   // Esc stops only a turn already running; queued work or a send still being
   // admitted is stopped by the explicit Stop key. A state this version does not
@@ -1014,6 +1041,13 @@ export const ChatComposer = memo(function ChatComposer({
                   onSend={() => {
                     sendFromComposer(busy ? "followUp" : "steer");
                   }}
+                  onSendNow={
+                    onSendNow === undefined
+                      ? undefined
+                      : () => {
+                          withImages(onSendNow);
+                        }
+                  }
                   slash={slash}
                   slashListId={slashListId}
                   textareaId={textareaId}
