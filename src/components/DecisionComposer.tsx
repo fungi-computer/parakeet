@@ -88,7 +88,8 @@ export function DecisionPanel({
   const refusal = toasted === refused ? refused : undefined;
   const list = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
-    if (takeFocus) list.current?.focus();
+    // A long question stays at its start: focus must not scroll the card.
+    if (takeFocus) list.current?.focus({ preventScroll: true });
   }, [takeFocus]);
   const rows = view.rows;
   const otherInput = useRef<HTMLInputElement>(null);

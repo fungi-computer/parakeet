@@ -3,7 +3,7 @@ import {
   type ParakeetAuthor,
   type ParakeetAuthorOf,
 } from "./author-labels.js";
-import { messageNotice } from "@fungi.computer/agar/agents";
+import { messageMedia, messageNotice } from "@fungi.computer/agar/agents";
 import { assistantTextBlocks } from "@fungi.computer/mule/assistant-text";
 import {
   heldCreditReason,
@@ -442,6 +442,7 @@ export function buildDurableTimeline(
           text: messageNotice(message.meta) ?? userText(value.content),
           author: authorOf(message.meta),
           origin: message.origin,
+          media: messageMedia(message.meta),
         };
         items.push(
           withRequestId(confirmed, message.requestId ?? requestIdOf(commandId)),
@@ -668,6 +669,7 @@ export function buildTimelineTail(
       text: messageNotice(prompt.meta) ?? prompt.text,
       origin: prompt.origin,
       author: authorOf(prompt.meta),
+      media: messageMedia(prompt.meta),
     };
     // A delivery of a later host is not named; the message still waits.
     const waiting: UserMessageItem =

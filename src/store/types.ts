@@ -1,4 +1,5 @@
 import type { ParakeetAuthor } from "../core/author-labels.js";
+import type { FungiMessageMedia } from "@fungi.computer/agar/agents";
 import type { ModelFailure } from "@fungi.computer/mule";
 import type {
   PromptDelivery,
@@ -22,6 +23,8 @@ export type UserMessageItem = Readonly<{
   author?: ParakeetAuthor | undefined;
   /** Durable extension producer, separate from host author attribution. */
   origin?: SessionMessage["origin"];
+  /** The saved file a host update is about, as the message metadata names it. */
+  media?: FungiMessageMedia | undefined;
   /**
    * The text is a short reading of an extension's message, not the message:
    * `own` when the person said it themselves, `system` when it describes what

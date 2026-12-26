@@ -628,6 +628,7 @@ type ParakeetProps = Readonly<{
   renderToolActions?: (item) => ReactNode;
   claimsToolMedia?: (item) => boolean;
   renderAssistantAttachment?: (text) => ReactNode;
+  renderUserAttachment?: (item) => ReactNode;
   formatAssistantText?: (text) => string;
   onLink?: (href) => boolean;
   onToast?: (toast) => void;
@@ -656,6 +657,7 @@ type ParakeetViewProps = Readonly<{
   renderToolActions?: (item) => ReactNode;
   claimsToolMedia?: (item) => boolean;
   renderAssistantAttachment?: (text) => ReactNode;
+  renderUserAttachment?: (item) => ReactNode;
   formatAssistantText?: (text) => string;
   onLink?: (href) => boolean;
   onOpen?: (target) => void;
@@ -865,6 +867,7 @@ The exact Shiitake operations consumed by the retained conversation UI.
 type ParakeetUserMessageItem = Readonly<{
   author?: ParakeetAuthor;
   origin?: SessionMessage["origin"];
+  media?: FungiMessageMedia;
   outcome?: "own" | "system";
   id: string;
   kind: "user_message";

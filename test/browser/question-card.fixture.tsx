@@ -103,12 +103,8 @@ const slots = (phase: Phase): SessionExtensionSlots => ({
 
 const decisionPrompt = {
   type: "decision",
-  ...(search.has("long")
-    ? {
-        message: "The Agent has a question",
-        body: questionTitle,
-        details: [{ label: "Question", value: questionTitle }],
-      }
+  ...(questionTitle.length > 60
+    ? { message: "First thing", summary: questionTitle }
     : { message: questionTitle }),
   options: [
     {

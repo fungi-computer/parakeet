@@ -1,5 +1,25 @@
 # @fungi.computer/parakeet
 
+## 0.30.2
+
+### Patch Changes
+
+- Changes since 0.30.1:
+
+  - fix(shiitake-extensions): keep released clients able to open a long question
+  - fix(approvals): satisfy lint, types and API docs for waiting work
+  - fix(approvals): tell a visitor's Agent that sent work did not finish
+  - fix(approvals): keep asking a pending app method until it settles
+  - fix(shiitake-extensions): show a long question as the card's title
+
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar@0.53.0
+  - @fungi.computer/approvals@0.7.3
+  - @fungi.computer/knapsack@0.6.10
+  - @fungi.computer/session-wire@0.1.2
+  - @fungi.computer/shiitake@0.31.2
+
 ## 0.30.1
 
 ### Patch Changes

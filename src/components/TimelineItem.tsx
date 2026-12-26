@@ -10,7 +10,11 @@ import {
 import { assistantMessageVisible } from "../core/assistant-visibility.js";
 import { formatTokenCount } from "../core/format-context.js";
 import { unsentSentence } from "../core/stop-cause.js";
-import type { TimelineItem as TimelineRow, ToolItem } from "../store/types.js";
+import type {
+  TimelineItem as TimelineRow,
+  ToolItem,
+  UserMessageItem,
+} from "../store/types.js";
 import { SetupNotice } from "@fungi.computer/caps/blocks/setup-notice";
 import { FailureLine } from "@fungi.computer/caps/components/failure-line";
 import {
@@ -40,6 +44,7 @@ export const TimelineItem = memo(function TimelineItem({
   renderToolActions,
   claimsToolMedia,
   renderAssistantAttachment,
+  renderUserAttachment,
   formatAssistantText,
   toolDisclosure = initialToolDisclosure,
   onToggleTool = ignoreToggle,
@@ -54,6 +59,7 @@ export const TimelineItem = memo(function TimelineItem({
   renderToolActions?: ((item: ToolItem) => ReactNode) | undefined;
   claimsToolMedia?: ((item: ToolItem) => boolean) | undefined;
   renderAssistantAttachment?: ((text: string) => ReactNode) | undefined;
+  renderUserAttachment?: ((item: UserMessageItem) => ReactNode) | undefined;
   formatAssistantText?: ((text: string) => string) | undefined;
   /** View-only open state for tool groups and calls. */
   toolDisclosure?: ToolDisclosureState | undefined;
@@ -219,6 +225,7 @@ export const TimelineItem = memo(function TimelineItem({
           >
             {item.text}
           </ChatMessage>
+          {renderUserAttachment?.(item)}
           {failed}
         </>
       );

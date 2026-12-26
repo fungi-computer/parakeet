@@ -458,3 +458,22 @@ describe("approval safety after backing out", () => {
     expect(run([{ type: "enter" }], approval, restored).effects).toEqual([]);
   });
 });
+
+describe("a question longer than a title", () => {
+  it("is the view's title, with its header under it", () => {
+    const question = `Which store should hold the notes? ${"Think about it. ".repeat(8)}`;
+    const long = parsePrompt({
+      type: "decision",
+      message: "Store",
+      summary: question,
+      options: [{ value: "sqlite", label: "SQLite" }],
+    });
+    if (long.type !== "decision") throw new Error("expected a decision");
+    const view = decisionView(initialDecisionState(), long, {
+      position: 1,
+      total: 1,
+    });
+    expect(view.title).toBe(question);
+    expect(view.summary).toBe("Store");
+  });
+});

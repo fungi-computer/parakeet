@@ -1,4 +1,7 @@
-import type { WhistlePromptOf } from "@fungi.computer/whistle/wire";
+import {
+  interactionTitleLimit,
+  type WhistlePromptOf,
+} from "@fungi.computer/whistle/wire";
 import type { WhistleInteractionHost } from "@fungi.computer/whistle/interaction";
 
 import type { KeyHint } from "../commands/hints.js";
@@ -610,14 +613,20 @@ export function decisionView(
             priority: 2,
           },
         ];
+  // A question longer than a title travels in `summary`, under its header.
+  const question =
+    prompt.summary !== undefined &&
+    prompt.summary.length > interactionTitleLimit
+      ? prompt.summary
+      : undefined;
   return {
     label: `Agent question ${String(context.position)} of ${String(context.total)}`,
-    title: prompt.message,
+    title: question ?? prompt.message,
     counter:
       context.total > 1
         ? `${String(context.position)} of ${String(context.total)}`
         : undefined,
-    summary: prompt.summary,
+    summary: question === undefined ? prompt.summary : prompt.message,
     facts: prompt.facts ?? [],
     body: prompt.body,
     bodyLabel: prompt.bodyLabel,

@@ -53,7 +53,7 @@ import {
   authorDisplayNames,
   type ParakeetAuthorOf,
 } from "./core/author-labels.js";
-import type { ToolItem } from "./store/types.js";
+import type { ToolItem, UserMessageItem } from "./store/types.js";
 import { useTimelineItemKey } from "./core/use-timeline-item-key.js";
 import type { ParakeetSession } from "./session.js";
 import {
@@ -122,6 +122,8 @@ export type ParakeetProps = Readonly<{
   claimsToolMedia?: ((item: ToolItem) => boolean) | undefined;
   /** Optional caller-owned attachment below a settled assistant reply. */
   renderAssistantAttachment?: ((text: string) => ReactNode) | undefined;
+  /** Optional caller-owned attachment below a person's or host's message. */
+  renderUserAttachment?: ((item: UserMessageItem) => ReactNode) | undefined;
   /** Optional display text; attachments still receive the original reply. */
   formatAssistantText?: ((text: string) => string) | undefined;
   /** Host navigation for transcript links; true prevents browser navigation. */
@@ -166,6 +168,8 @@ export type ParakeetViewProps = Readonly<{
   claimsToolMedia?: ((item: ToolItem) => boolean) | undefined;
   /** Optional caller-owned attachment below a settled assistant reply. */
   renderAssistantAttachment?: ((text: string) => ReactNode) | undefined;
+  /** Optional caller-owned attachment below a person's or host's message. */
+  renderUserAttachment?: ((item: UserMessageItem) => ReactNode) | undefined;
   /** Optional display text; attachments still receive the original reply. */
   formatAssistantText?: ((text: string) => string) | undefined;
   /** Host navigation for transcript links; true prevents browser navigation. */
@@ -206,6 +210,7 @@ export function ParakeetView({
   renderToolActions,
   claimsToolMedia,
   renderAssistantAttachment,
+  renderUserAttachment,
   formatAssistantText,
   onLink,
   onOpen,
@@ -299,6 +304,7 @@ export function ParakeetView({
               renderToolActions={renderToolActions}
               claimsToolMedia={claimsToolMedia}
               renderAssistantAttachment={renderAssistantAttachment}
+              renderUserAttachment={renderUserAttachment}
               formatAssistantText={formatAssistantText}
             />
           </AnswerWaitContext.Provider>
@@ -447,6 +453,7 @@ function ConversationTimeline({
   renderToolActions,
   claimsToolMedia,
   renderAssistantAttachment,
+  renderUserAttachment,
   formatAssistantText,
 }: Pick<
   ParakeetViewProps,
@@ -455,6 +462,7 @@ function ConversationTimeline({
   | "renderToolActions"
   | "claimsToolMedia"
   | "renderAssistantAttachment"
+  | "renderUserAttachment"
   | "formatAssistantText"
   | "disambiguateAuthors"
 > & {
@@ -996,6 +1004,7 @@ function ConversationTimeline({
                       renderToolActions={renderToolActions}
                       claimsToolMedia={claimsToolMedia}
                       renderAssistantAttachment={renderAssistantAttachment}
+                      renderUserAttachment={renderUserAttachment}
                       formatAssistantText={formatAssistantText}
                       toolDisclosure={toolDisclosure}
                     />
@@ -1407,6 +1416,7 @@ export function Parakeet({
   renderToolActions,
   claimsToolMedia,
   renderAssistantAttachment,
+  renderUserAttachment,
   formatAssistantText,
   commands,
   onLink,
@@ -1433,6 +1443,7 @@ export function Parakeet({
           renderToolActions={renderToolActions}
           claimsToolMedia={claimsToolMedia}
           renderAssistantAttachment={renderAssistantAttachment}
+          renderUserAttachment={renderUserAttachment}
           formatAssistantText={formatAssistantText}
           commands={commands}
           onLink={onLink}

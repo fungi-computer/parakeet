@@ -1687,3 +1687,22 @@ describe("a stopped answer", () => {
     expect(stopped("openai", "Half an")).not.toHaveProperty("errorDetail");
   });
 });
+
+it("carries the saved file of a host update to its row", () => {
+  const media = {
+    computerId: "computer-a",
+    path: "/home/agent/media/song.mp3",
+    format: "mp3",
+    printId: "media_request_song",
+  } as const;
+  const [item] = buildDurableTimeline([
+    {
+      id: "update-2",
+      commandId: "command-10",
+      sequence: 1,
+      meta: { author: { kind: "app", id: "prints", name: "Prints" }, media },
+      value: { role: "user", content: "It has finished.", timestamp: 1 },
+    },
+  ]).items;
+  expect(item).toMatchObject({ kind: "user_message", media });
+});
