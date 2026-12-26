@@ -10,10 +10,12 @@ import {
   useId,
   useLayoutEffect,
   useRef,
+  useState,
   useSyncExternalStore,
   type KeyboardEvent,
 } from "react";
 
+import type { ParakeetWork } from "../commands/interactions.js";
 import type { ApprovalCardController } from "../core/approval-card.js";
 import type { ApprovalEntry } from "../core/approval-decision.js";
 
@@ -445,5 +447,74 @@ export function ApprovalCard({
         </div>
       )}
     </Card>
+  );
+}
+
+/** Cards of running work shown at once; the rest are only counted. */
+const shownWork = 3;
+const secondMs = 1000;
+
+/** Whole seconds, then minutes and seconds. */
+function duration(ms: number): string {
+  const seconds = Math.max(0, Math.floor(ms / secondMs));
+  if (seconds < 60) return `${String(seconds)}s`;
+  const rest = String(seconds % 60).padStart(2, "0");
+  return `${String(Math.floor(seconds / 60))}m ${rest}s`;
+}
+
+function Elapsed({ since }: Readonly<{ since: number }>) {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setNow(Date.now());
+    }, secondMs);
+    return () => {
+      clearInterval(timer);
+    };
+  }, []);
+  return <span className="parakeet-work-time">{duration(now - since)}</span>;
+}
+
+/** An approved request, on the card's frame, from the answer to its result. */
+function WorkCard({ name, since, ended }: Omit<ParakeetWork, "key">) {
+  return (
+    <Card
+      aria-label={name}
+      className="parakeet-work"
+      data-kind="work"
+      role="group"
+    >
+      <div className="parakeet-approval-head">
+        <Status
+          aria-hidden="true"
+          glyph="dot"
+          motion={ended === undefined ? "bounce" : "none"}
+          size="compact"
+          tone={ended?.tone ?? "info"}
+        />
+        <strong className="parakeet-work-name" title={name}>
+          {name}
+        </strong>
+        {ended === undefined ? <Elapsed since={since} /> : null}
+      </div>
+      {ended === undefined ? null : (
+        <p className="parakeet-work-words">{ended.words}</p>
+      )}
+    </Card>
+  );
+}
+
+/** The approved work waiting on its result; nothing when there is none. */
+export function WorkCards({
+  work,
+}: Readonly<{ work: readonly ParakeetWork[] }>) {
+  const more = work.length - shownWork;
+  return (
+    <>
+      {work.slice(0, shownWork).map(({ key, ...card }) => (
+        <WorkCard key={key} {...card} />
+      ))}
+      {more > 0 ? <p className="parakeet-work-more">+{more} more</p> : null}
+    </>
   );
 }

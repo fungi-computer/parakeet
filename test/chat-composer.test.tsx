@@ -941,3 +941,153 @@ it.each(["paste", "drop"] as const)(
     expect(logged.mock.calls[0]?.[0]).toContain("fit prompt images");
   },
 );
+
+function renderBusy(
+  viewState: import("../src/conversation.js").ParakeetSessionViewState,
+  work: readonly import("../src/headless.js").ParakeetWork[] = [],
+) {
+  const store = createParakeetInteractions();
+  store.showWork(work);
+  const slash: SlashCommandController = {
+    completion: { kind: "none" },
+    open: false,
+    selected: 0,
+    hints: [],
+    interactions: store.snapshot(),
+    store,
+    awaiting: { items: [], position: 0, total: 0 },
+    move: () => false,
+    highlight: () => undefined,
+    complete: () => false,
+    dismiss: () => false,
+    submit: () => undefined,
+    submitNow: () => undefined,
+    choose: () => undefined,
+    available: () => false,
+    registered: () => false,
+    runCommand: () => undefined,
+  };
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  roots.add(root);
+  act(() => {
+    root.render(
+      <ChatComposer
+        queuedRecall={undefined}
+        draft=""
+        onAbort={vi.fn()}
+        onChange={vi.fn()}
+        onSend={vi.fn()}
+        status="idle"
+        viewState={viewState}
+        textareaRef={createRef<HTMLTextAreaElement>()}
+        slash={slash}
+      />,
+    );
+  });
+  return {
+    cards: () => [...container.querySelectorAll('[data-kind="work"]')],
+    text: () => container.textContent,
+    busy: () => container.querySelector(".parakeet-composer-busy"),
+    said: () =>
+      container.querySelector("[data-busy-announcement]")?.textContent,
+  };
+}
+
+it("renders nothing of the busy sign when nothing runs", () => {
+  const idle = renderBusy({ kind: "idle" });
+  expect(idle.busy()).toBeNull();
+  expect(idle.said()).toBe("");
+});
+
+it("shows a running turn as a dot with words only for screen readers", () => {
+  const turn = renderBusy({ kind: "thinking" });
+  expect(turn.busy()?.textContent).toBe("");
+  expect(turn.busy()?.closest(".parakeet-composer-trailing")).not.toBeNull();
+  expect(turn.said()).toBe("Agent is busy");
+});
+
+const approved = (key: string, since = 0) => ({
+  key,
+  name: `Prints: make picture ${key}`,
+  since,
+});
+
+it("draws approved work as a card with its time, and only a dot below", () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(100_000);
+  const active = renderBusy({ kind: "idle" }, [approved("one", 88_000)]);
+  const [card] = active.cards();
+  expect(card?.textContent).toBe("Prints: make picture one12s");
+  expect(card?.querySelector("button")).toBeNull();
+  expect(active.busy()?.textContent).toBe("");
+  act(() => {
+    vi.advanceTimersByTime(1000);
+  });
+  expect(card?.textContent).toBe("Prints: make picture one13s");
+  expect(active.said()).toBe("Approved work running: Prints: make picture one");
+  vi.useRealTimers();
+});
+
+it("reads minutes once work has run past a minute", () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(2_000_000);
+  const active = renderBusy({ kind: "idle" }, [
+    approved("one", 2_000_000 - 59_000),
+    approved("two", 2_000_000 - 65_000),
+    approved("three", 2_000_000 - 1_500_000),
+  ]);
+  expect(
+    active.cards().map((card) => card.textContent.split("picture ")[1]),
+  ).toEqual(["one59s", "two1m 05s", "three25m 00s"]);
+  vi.useRealTimers();
+});
+
+it("stacks three cards of work and counts the rest", () => {
+  const active = renderBusy(
+    { kind: "idle" },
+    ["1", "2", "3", "4", "5"].map((key) => approved(key)),
+  );
+  expect(active.cards()).toHaveLength(3);
+  expect(active.text()).toContain("+2 more");
+});
+
+it("keeps the cause of failed work on its card, with no time or busy dot", () => {
+  const failed = renderBusy({ kind: "idle" }, [
+    {
+      ...approved("one"),
+      ended: { tone: "error", words: "Did not run. Prints said: no credit" },
+    },
+  ]);
+  expect(failed.cards()[0]?.textContent).toBe(
+    "Prints: make picture oneDid not run. Prints said: no credit",
+  );
+  expect(failed.busy()).toBeNull();
+  expect(failed.said()).toBe(
+    "Prints: make picture one: Did not run. Prints said: no credit",
+  );
+});
+
+it("keeps the busy dot beside Send where there is no footer", () => {
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  roots.add(root);
+  act(() => {
+    root.render(
+      <ChatComposer
+        queuedRecall={undefined}
+        draft=""
+        onAbort={vi.fn()}
+        onChange={vi.fn()}
+        onSend={vi.fn()}
+        status="streaming"
+        viewState={{ kind: "responding" }}
+        showFooter={false}
+        textareaRef={createRef<HTMLTextAreaElement>()}
+      />,
+    );
+  });
+  expect(
+    container.querySelector(".caps-composer-bar > .parakeet-composer-busy"),
+  ).not.toBeNull();
+});

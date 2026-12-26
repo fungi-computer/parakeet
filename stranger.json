@@ -40,6 +40,8 @@
     "package/dist/components/CodeBlock.js",
     "package/dist/components/CompletionMenu.d.ts",
     "package/dist/components/CompletionMenu.js",
+    "package/dist/components/ComposerBusy.d.ts",
+    "package/dist/components/ComposerBusy.js",
     "package/dist/components/ComposerModelKey.d.ts",
     "package/dist/components/ComposerModelKey.js",
     "package/dist/components/ComposerShell.d.ts",

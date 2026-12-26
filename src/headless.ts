@@ -137,6 +137,7 @@ export {
   type ParakeetNotice,
   type ParakeetOpenInteraction,
   type ParakeetToast,
+  type ParakeetWork,
   type ParakeetToastAction,
 } from "./commands/interactions.js";
 export {
@@ -236,6 +237,7 @@ export {
 export {
   approvalCardCopy,
   approvalRefusal,
+  approvalWorkName,
   type ApprovalAnswerInput,
   type ApprovalAnswerResult,
   type ApprovalCardCopy,

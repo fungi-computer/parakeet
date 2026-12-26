@@ -423,6 +423,40 @@
   opacity: 0.7;
   font-size: var(--text-sm);
 }
+/* Approved work keeps the card's frame, folded to one line. */
+.parakeet-work {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  min-width: 0;
+  margin-bottom: var(--spacing-sm);
+  /* With the frame's border, one running line is 32px. */
+  padding: 3px 12px;
+}
+.parakeet-work-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.parakeet-work-time {
+  flex: none;
+  margin-left: auto;
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  opacity: 0.7;
+}
+.parakeet-work-words {
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+  padding-bottom: 4px;
+}
+.parakeet-work-more {
+  flex: none;
+  margin-bottom: var(--spacing-sm);
+  font-size: var(--text-sm);
+  opacity: 0.7;
+}
 .parakeet-approval-queue {
   display: flex;
   flex: none;
@@ -723,7 +757,7 @@ pre.th-code {
   margin-block-end: 0;
 }
 
-/* One live turn state, from admission until the reply finishes. */
+/* What a running turn is doing, when there is more to say than the dot. */
 .parakeet-turn-progress {
   flex-shrink: 0;
   color: var(--stipe-fg-muted);

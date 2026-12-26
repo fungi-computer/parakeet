@@ -215,6 +215,20 @@ function actionWords(label: string): string | undefined {
     : `${action.charAt(0).toLowerCase()}${action.slice(1)}`;
 }
 
+/** The App and the action of one request, in the words its card uses. */
+export function approvalWorkName(
+  record: Pick<ApprovalFacts["record"], "module" | "operation" | "description">,
+): string {
+  const app = record.description.subject;
+  return visibleApprovalText(
+    oneApprovalLine(
+      app === undefined
+        ? `${record.module}.${record.operation}`
+        : `${app.displayName}: ${actionWords(app.operationLabel) ?? app.operationLabel}`,
+    ),
+  );
+}
+
 function connectedToolCard(
   view: ApprovalFacts,
   inputJson: string,

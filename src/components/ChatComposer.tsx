@@ -1,5 +1,5 @@
 import type { ModelPreference } from "@fungi.computer/session-wire/model-preference";
-import { waitsForCredit } from "../core/session-view-state.js";
+import { turnIsRunning, waitsForCredit } from "../core/session-view-state.js";
 import {
   fitPromptImages,
   PromptImageError,
@@ -54,7 +54,8 @@ import { emptyApprovalQueue } from "../core/approval-card.js";
 import { cardKeysDelay } from "../core/awaiting-answer.js";
 import { useAskedTakeover } from "../use-asked-takeover.js";
 import { completionFieldProps, completionKeyAction } from "./CompletionMenu.js";
-import { ApprovalCard, focusApprovalCard } from "./ApprovalCard.js";
+import { ApprovalCard, focusApprovalCard, WorkCards } from "./ApprovalCard.js";
+import { busyAnnouncement, ComposerBusy } from "./ComposerBusy.js";
 import { DecisionComposer } from "./DecisionComposer.js";
 import { SlashMenu } from "./SlashMenu.js";
 import {
@@ -524,6 +525,8 @@ function useComposerRow({
   const commands = settingsCommands.filter(
     ({ alias }) => slash?.available(alias) === true,
   );
+  const work = slash?.interactions.work ?? [];
+  const running = turnIsRunning(viewState.kind);
   const items: StatusTrayItem[] =
     usageText === undefined &&
     contextText === undefined &&
@@ -627,14 +630,19 @@ function useComposerRow({
         ))}
       </>
     ),
-    status: needsAttention ? (
-      <Status
-        className="parakeet-composer-status"
-        label={<span className="composer-attention-label">{label}</span>}
-        title={label}
-        tone={tone}
-      />
-    ) : null,
+    status: (
+      <>
+        {needsAttention ? (
+          <Status
+            className="parakeet-composer-status"
+            label={<span className="composer-attention-label">{label}</span>}
+            title={label}
+            tone={tone}
+          />
+        ) : null}
+        <ComposerBusy running={running} work={work} />
+      </>
+    ),
     readout:
       usageText === undefined ? undefined : (
         <span title="Tokens · cost">{usageText}</span>
@@ -991,6 +999,14 @@ export const ChatComposer = memo(function ChatComposer({
       <div aria-live="polite" className="sr-only">
         {announced.current?.text ?? ""}
       </div>
+      <div aria-live="polite" className="sr-only" data-busy-announcement>
+        {busyAnnouncement(
+          turnIsRunning(viewState.kind),
+          slash?.interactions.work ?? [],
+        )}
+      </div>
+      {/* Above the question, so it never moves under a hand. */}
+      <WorkCards work={slash?.interactions.work ?? []} />
       {approval === undefined ? null : (
         <ApprovalCard
           key={approval.key}
@@ -1024,7 +1040,18 @@ export const ChatComposer = memo(function ChatComposer({
       !field.keepsField ? null : (
         <ComposerShell
           aria-label="Message composer"
-          action={row === undefined ? sendAction : undefined}
+          action={
+            row === undefined ? (
+              // A visitor has no footer row: the dot stands beside Send.
+              <>
+                <ComposerBusy
+                  running={turnIsRunning(viewState.kind)}
+                  work={[]}
+                />
+                {sendAction}
+              </>
+            ) : undefined
+          }
           menu={
             slash === undefined ? undefined : (
               <SlashMenu slash={slash} listId={slashListId} />

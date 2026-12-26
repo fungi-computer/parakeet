@@ -61,3 +61,18 @@ it("a decision reached through a dialog moves to the composer queue", async () =
   expect(answers).toEqual([{ selected: ["main"] }]);
   expect(store.snapshot().awaiting.items).toEqual([]);
 });
+
+it("holds the approved work a host shows, and stays quiet when there is none", () => {
+  const store = createParakeetInteractions();
+  let told = 0;
+  store.subscribe(() => (told += 1));
+  expect(store.snapshot().work).toEqual([]);
+  store.showWork([]);
+  expect(told).toBe(0);
+  const work = [{ key: "one", name: "Prints: make a picture", since: 0 }];
+  store.showWork(work);
+  expect(store.snapshot().work).toBe(work);
+  store.showWork([]);
+  expect(store.snapshot().work).toEqual([]);
+  expect(told).toBe(2);
+});

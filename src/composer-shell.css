@@ -137,6 +137,12 @@
   white-space: nowrap;
 }
 
+.parakeet-composer-busy {
+  display: flex;
+  flex: none;
+  padding-inline: var(--spacing-xs);
+}
+
 .parakeet-composer-row .composer-attention-label {
   @apply sr-only;
 }

@@ -56,6 +56,7 @@ import {
 import type { ToolItem, UserMessageItem } from "./store/types.js";
 import { useTimelineItemKey } from "./core/use-timeline-item-key.js";
 import type { ParakeetSession } from "./session.js";
+import { turnIsRunning } from "./core/session-view-state.js";
 import {
   ChatComposer,
   sessionReadout,
@@ -1066,7 +1067,7 @@ function ConversationTimeline({
             </div>
           ) : null}
         </div>
-        {liveTurnRunning ? (
+        {liveTurnRunning && turnStepSaysMore(viewState.kind) ? (
           <div
             role="status"
             data-turn-step={viewState.kind}
@@ -1082,9 +1083,7 @@ function ConversationTimeline({
                   )
                 : viewState.kind === "cancelling"
                   ? "Stopping…"
-                  : viewState.kind === "queued"
-                    ? "Waiting to start…"
-                    : "Working…"}
+                  : "Waiting to start…"}
           </div>
         ) : null}
         {count > 0 ? (
@@ -1101,27 +1100,14 @@ function ConversationTimeline({
   );
 }
 
-/** Whether a view state is the Agent working; connecting and disconnected are not. */
-function turnIsRunning(kind: ParakeetSessionViewState["kind"]): boolean {
-  switch (kind) {
-    case "thinking":
-    case "responding":
-    case "running_tool":
-    case "retrying":
-    case "compacting":
-    case "queued":
-    case "cancelling":
-      return true;
-    case "idle":
-    case "waiting_for_you":
-    case "unknown":
-    case "error":
-    case "connecting":
-    case "disconnected":
-      return false;
-    default:
-      return kind satisfies never;
-  }
+/** A plain running turn is the composer's dot; only these steps add words. */
+function turnStepSaysMore(kind: ParakeetSessionViewState["kind"]): boolean {
+  return (
+    kind === "compacting" ||
+    kind === "retrying" ||
+    kind === "cancelling" ||
+    kind === "queued"
+  );
 }
 
 /** The wait before another try. The failed reply above it already says why. */

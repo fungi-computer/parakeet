@@ -1,5 +1,17 @@
 # @fungi.computer/parakeet
 
+## 0.30.3
+
+### Patch Changes
+
+- Changes since 0.30.2:
+
+  - fix(grove): show how approved work ended even when no read saw it run
+  - fix(grove): keep the approval card as running work until the result
+  - fix(grove): show approved work as running until its result arrives
+
+- @fungi.computer/shiitake@0.31.3
+
 ## 0.30.2
 
 ### Patch Changes

@@ -315,3 +315,29 @@ export function sessionActivityStatus(
       return "idle";
   }
 }
+
+/** Whether a view state is the Agent working; connecting and disconnected are not. */
+export function turnIsRunning(
+  /** A view's kind, or one a host adds while it has no connection. */
+  kind: SessionViewState["kind"] | "connecting" | "disconnected",
+): boolean {
+  switch (kind) {
+    case "thinking":
+    case "responding":
+    case "running_tool":
+    case "retrying":
+    case "compacting":
+    case "queued":
+    case "cancelling":
+      return true;
+    case "idle":
+    case "waiting_for_you":
+    case "unknown":
+    case "error":
+    case "connecting":
+    case "disconnected":
+      return false;
+    default:
+      return kind satisfies never;
+  }
+}

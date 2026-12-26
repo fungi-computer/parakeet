@@ -66,12 +66,33 @@ export type ParakeetAwaiting = Readonly<{
   requests: number;
 }>;
 
+/** Work a person approved, from the answer until its result. */
+export type ParakeetWork = Readonly<{
+  /** Stable identity of the approved request. */
+  key: string;
+  /** The App and the action, named as the approval card names them. */
+  name: string;
+  /** When it was approved, in epoch milliseconds, for the elapsed time. */
+  since: number;
+  /** Set for the moment after it failed or its result was lost. */
+  ended?:
+    | Readonly<{
+        /** A lost result warns; a refusal is an error. */
+        tone: "warning" | "error";
+        /** What the card says happened, in place of the time. */
+        words: string;
+      }>
+    | undefined;
+}>;
+
 /** Everything a renderer draws for command conversations. */
 export type ParakeetInteractionState = Readonly<{
   /** Decisions that take over the composer instead of opening a dialog. */
   awaiting: ParakeetAwaiting;
   /** The requests that wait for approval, and the one on the card. */
   approvals: ApprovalQueue;
+  /** Approved work that still runs, drawn as cards where the question was. */
+  work: readonly ParakeetWork[];
   /** The interaction that needs the human, when one does. */
   open?: ParakeetOpenInteraction | undefined;
   /** A manually opened, live panel row from an admitted client entry. */
@@ -118,6 +139,8 @@ export type ParakeetInteractions = Readonly<{
     /** Bring back the earliest postponed decision, even over a draft. */
     focus: () => void;
   }>;
+  /** Replace the approved work that still runs; empty shows nothing. */
+  showWork: (work: readonly ParakeetWork[]) => void;
   /** The requests the approval card shows, one at a time. */
   approvals: Readonly<{
     /** Join the queue; the returned function leaves it. */
@@ -142,6 +165,7 @@ export function createParakeetInteractions(): ParakeetInteractions {
       requests: 0,
     },
     approvals: emptyApprovalQueue,
+    work: [],
   };
   let sequence = 0;
   let lastEnd: WhistleInteractionEnd["status"] | undefined;
@@ -300,6 +324,10 @@ export function createParakeetInteractions(): ParakeetInteractions {
       publish({ ...state, notice });
     },
     toast,
+    showWork: (work) => {
+      if (work.length === 0 && state.work.length === 0) return;
+      publish({ ...state, work });
+    },
     subscribeToasts: (listener) => {
       toastListeners.add(listener);
       return () => {

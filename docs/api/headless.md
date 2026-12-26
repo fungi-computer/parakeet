@@ -382,12 +382,31 @@ The decisions waiting on the person; the current one shows above the composer.
 
 ---
 
+### ParakeetWork
+
+```ts
+type ParakeetWork = Readonly<{
+  key: string;
+  name: string;
+  since: number;
+  ended?: Readonly<{
+    tone: "warning" | "error";
+    words: string;
+  }>;
+}>;
+```
+
+Work a person approved, from the answer until its result.
+
+---
+
 ### ParakeetInteractionState
 
 ```ts
 type ParakeetInteractionState = Readonly<{
   awaiting: ParakeetAwaiting;
   approvals: ApprovalQueue;
+  work: readonly ParakeetWork[];
   open?: ParakeetOpenInteraction;
   inspection?: Readonly<{
     entryId: string;
@@ -420,6 +439,7 @@ type ParakeetInteractions = Readonly<{
     later: (key) => void;
     focus: () => void;
   }>;
+  showWork: (work) => void;
   approvals: Readonly<{
     add: (card) => () => void;
     move: (delta) => void;
@@ -2157,6 +2177,26 @@ fingerprint that were shown, and is sent only while the source still has them.
 #### Returns
 
 [`ApprovalCardController`](#approvalcardcontroller)
+
+---
+
+### approvalWorkName()
+
+```ts
+function approvalWorkName(record): string;
+```
+
+The App and the action of one request, in the words its card uses.
+
+#### Parameters
+
+| Parameter | Type                                                                                                      |
+| --------- | --------------------------------------------------------------------------------------------------------- |
+| `record`  | `Pick`\<[`ApprovalFacts`](#approvalfacts)\[`"record"`\], `"module"` \| `"operation"` \| `"description"`\> |
+
+#### Returns
+
+`string`
 
 ---
 
