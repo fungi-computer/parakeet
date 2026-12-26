@@ -338,8 +338,10 @@ it("offers Add credit, never Retry, for a refusal typed insufficient_credit", ()
     <TimelineItem item={{ ...run, text: "insufficient_balance" }} />,
   );
   expect(coded.textContent).toContain(
-    "Your Team doesn’t have enough credit for this message. Add credit, or pick a cheaper model such as Luna.",
+    "Your Team doesn’t have enough credit for this message. Add credit to keep going.",
   );
+  // The saved code does not say which model ran, so none is suggested.
+  expect(coded.textContent).not.toMatch(/cheaper model|Luna/u);
   expect(coded.textContent).not.toContain("insufficient");
 });
 

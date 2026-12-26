@@ -1,5 +1,17 @@
 # @fungi.computer/parakeet
 
+## 0.30.1
+
+### Patch Changes
+
+- Changes since 0.30.0:
+
+  - fix(agents): fit the first conversation to memes, music and sites
+  - fix(parakeet): check a named /model against the live list while the captured
+    one loads
+  - fix(parakeet): read the live model list when /model or /thinking runs before
+    it loads
+
 ## 0.30.0
 
 ### Minor Changes

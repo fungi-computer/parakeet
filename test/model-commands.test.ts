@@ -182,6 +182,54 @@ it("uses the host-admitted Agent list without a browser credential owner", async
   }
 });
 
+it("accepts a named model that the list its command was built with does not hold yet", async () => {
+  const set = vi.fn(() => Promise.resolve());
+  const refreshModels = vi.fn(() =>
+    Promise.resolve([
+      {
+        providerId: "provider",
+        providerName: "Provider",
+        id: "Zeta",
+        name: "Zeta",
+        reasoning: [],
+      },
+    ]),
+  );
+  const commands = createWhistle();
+  contributeAdmittedModelCommands(
+    commands,
+    { modelPreference: { read: () => Promise.resolve(null), set } },
+    {
+      account,
+      effectiveModel: () => Promise.resolve(null),
+      sourceId: "loading-named-model",
+      namespace: "session",
+      models: [],
+      refreshModels,
+    },
+  );
+  const choose = (modelId: string) =>
+    commands.execute(
+      { namespace: "session", id: "model" },
+      { origin: "agent", arguments: { providerId: "provider", modelId } },
+    );
+  try {
+    expect(await choose("Zeta")).toMatchObject({ status: "handled" });
+    expect(refreshModels).toHaveBeenCalledExactlyOnceWith(
+      expect.any(AbortSignal),
+      "provider",
+    );
+    expect(set).toHaveBeenCalledExactlyOnceWith({
+      providerId: "provider",
+      modelId: "Zeta",
+    });
+    expect(await choose("Omega")).toMatchObject({ status: "failed" });
+    expect(set).toHaveBeenCalledTimes(1);
+  } finally {
+    commands.close();
+  }
+});
+
 it("opens a provider's models smartest first without pinning the most recently used one", async () => {
   let preference: ModelPreference | null = null;
   const commands = createWhistle();
@@ -888,6 +936,127 @@ it("thinking uses the effective inherited model when the session has no override
       providerId: "provider",
       modelId: "Zeta",
       reasoning: "high",
+    });
+  } finally {
+    commands.close();
+  }
+});
+
+it("thinking reads the live catalog when its command predates the model list", async () => {
+  const set = vi.fn(() => Promise.resolve());
+  const refreshModels = vi.fn(() =>
+    Promise.resolve([
+      {
+        providerId: "provider",
+        providerName: "Provider",
+        id: "Zeta",
+        name: "Zeta",
+        reasoning: ["high" as const],
+      },
+    ]),
+  );
+  const prompts: ReturnType<typeof parsePrompt>[] = [];
+  const interaction: WhistleInteraction = {
+    run: (operation) => operation(),
+    signal: new AbortController().signal,
+    prompt: (prompt) => {
+      prompts.push(parsePrompt(prompt));
+      return Promise.resolve(parsePromptAnswer(prompt, "high"));
+    },
+    notify: () => undefined,
+  };
+  const commands = createWhistle();
+  contributeAdmittedModelCommands(
+    commands,
+    { modelPreference: { read: () => Promise.resolve(null), set } },
+    {
+      sourceId: "loading-thinking",
+      namespace: "session",
+      models: [],
+      refreshModels,
+      effectiveModel: () =>
+        Promise.resolve({ providerId: "provider", modelId: "Zeta" }),
+    },
+  );
+  try {
+    const result = await commands.execute(
+      { namespace: "session", id: "thinking" },
+      { origin: "slash", interaction },
+    );
+    expect(result.status).toBe("handled");
+    expect(refreshModels).toHaveBeenCalledExactlyOnceWith(
+      interaction.signal,
+      "provider",
+    );
+    expect(prompts).toMatchObject([{ message: "Thinking level for Zeta" }]);
+    expect(set).toHaveBeenCalledWith({
+      providerId: "provider",
+      modelId: "Zeta",
+      reasoning: "high",
+    });
+  } finally {
+    commands.close();
+  }
+});
+
+it("model offers a catalog-only provider when its command predates the model list", async () => {
+  const prompts: ReturnType<typeof parsePrompt>[] = [];
+  const interaction: WhistleInteraction = {
+    run: (operation) => operation(),
+    signal: new AbortController().signal,
+    prompt: (prompt) => {
+      prompts.push(parsePrompt(prompt));
+      return Promise.resolve(
+        parsePromptAnswer(prompt, prompts.length === 1 ? "custom" : "0"),
+      );
+    },
+    notify: () => undefined,
+  };
+  const set = vi.fn(() => Promise.resolve());
+  const commands = createWhistle();
+  contributeAdmittedModelCommands(
+    commands,
+    { modelPreference: { read: () => Promise.resolve(null), set } },
+    {
+      account: {
+        ...account,
+        owner: {
+          ...account.owner,
+          access: () =>
+            Promise.resolve([
+              { providerId: "custom", providerName: "Custom", type: "api_key" },
+            ]),
+        },
+      },
+      sourceId: "loading-model",
+      namespace: "session",
+      models: [],
+      refreshModels: () =>
+        Promise.resolve([
+          {
+            providerId: "custom",
+            providerName: "Custom",
+            id: "Zeta",
+            name: "Zeta",
+            reasoning: [],
+          },
+        ]),
+      effectiveModel: () => Promise.resolve(null),
+    },
+  );
+  try {
+    const result = await commands.execute(
+      { namespace: "session", id: "model" },
+      { origin: "slash", interaction },
+    );
+    expect(result.status).toBe("handled");
+    expect(prompts).toMatchObject([
+      { message: "Choose a provider" },
+      { message: "Choose a model" },
+    ]);
+    expect(set).toHaveBeenCalledWith({
+      providerId: "custom",
+      modelId: "Zeta",
     });
   } finally {
     commands.close();

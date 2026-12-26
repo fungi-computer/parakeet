@@ -68,8 +68,12 @@ export async function goOnOnceConnected(
 /** Provided by the conversation view; read by the failure and empty states. */
 export const ParakeetHostFactsContext = createContext<ParakeetHostFacts>({});
 
+/**
+ * Names no model: this may already be the cheapest one. A cheaper model that
+ * would work arrives as the `cheaper` fact and gets its own button.
+ */
 const outOfCredit =
-  "Your Team doesn’t have enough credit for this message. Add credit, or pick a cheaper model such as Luna.";
+  "Your Team doesn’t have enough credit for this message. Add credit to keep going.";
 
 /**
  * Why the credit does not cover a message, as the host saved it: too little is

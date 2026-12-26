@@ -385,9 +385,17 @@ export function sessionModelCommandDefinitions(
             return session.modelPreference.read();
           const saved = await session.modelPreference.read();
           remember(saved);
+          // A command built before the list loaded would hide the providers
+          // that only the catalog names.
+          const listed =
+            options.models.length > 0
+              ? options.models
+              : await interaction.run(() =>
+                  options.refreshModels(interaction.signal),
+                );
           const providerModels = await chooseProviderModels(
             interaction,
-            options.models,
+            listed,
             options.account,
             options.refreshModels,
             saved?.providerId,
@@ -467,17 +475,21 @@ export function sessionModelCommandDefinitions(
         }
         if (preference !== null) {
           const selected = preference;
-          const offered =
-            options.account === undefined
-              ? await options.refreshModels(
-                  input.signal ?? new AbortController().signal,
-                )
-              : options.models;
-          const model = offered.find(
-            (choice) =>
-              choice.providerId === selected.providerId &&
-              choice.id === selected.modelId,
-          );
+          const chosen = (choice: SessionModelChoice) =>
+            choice.providerId === selected.providerId &&
+            choice.id === selected.modelId;
+          // A hosted list is always read live. A local one is too when this
+          // command was built before the list loaded, or predates a sign-in.
+          const model =
+            (options.account === undefined
+              ? undefined
+              : options.models.find(chosen)) ??
+            (
+              await options.refreshModels(
+                input.signal ?? new AbortController().signal,
+                selected.providerId,
+              )
+            ).find(chosen);
           if (model === undefined)
             throw new WhistleActionError(
               "model_unavailable",
@@ -516,11 +528,6 @@ export function sessionModelCommandDefinitions(
             "Choosing a thinking level needs a person.",
           );
         const current = await options.effectiveModel(interaction.signal);
-        const model = options.models.find(
-          (choice) =>
-            choice.providerId === current?.providerId &&
-            choice.id === current.modelId,
-        );
         if (current === null)
           throw new WhistleActionError(
             "model_required",
@@ -528,6 +535,18 @@ export function sessionModelCommandDefinitions(
               ? "No model provider is connected. Connect one in Model keys in Settings, then try /thinking again."
               : "No model provider is connected. Use /login to connect one, then try /thinking again.",
           );
+        const answering = (choice: SessionModelChoice) =>
+          choice.providerId === current.providerId &&
+          choice.id === current.modelId;
+        // The list this command was built with may still be loading, or predate
+        // a sign-in: read it live before calling the selected model unavailable.
+        const model =
+          options.models.find(answering) ??
+          (
+            await interaction.run(() =>
+              options.refreshModels(interaction.signal, current.providerId),
+            )
+          ).find(answering);
         if (model === undefined)
           throw new WhistleActionError(
             "model_unavailable",
