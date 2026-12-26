@@ -1,5 +1,16 @@
 # @fungi.computer/parakeet
 
+## 0.30.5
+
+### Patch Changes
+
+- Updated dependencies
+  - @fungi.computer/agar@0.54.1
+  - @fungi.computer/knapsack@0.6.12
+  - @fungi.computer/session-wire@0.1.4
+  - @fungi.computer/shiitake@0.31.5
+  - @fungi.computer/caps@0.28.0
+
 ## 0.30.4
 
 ### Patch Changes
