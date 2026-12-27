@@ -1,5 +1,29 @@
 # @fungi.computer/parakeet
 
+## 0.31.0
+
+### Minor Changes
+
+- Changes since 0.30.5:
+
+  - fix(parakeet): keep both model tags on a phone
+  - fix(parakeet): keep the model picker within a phone's width
+  - fix(hub): finish the longer model list's rows, proofs and tags
+  - feat(hub): more models from Fungi, each with a brain level, open models
+    recommended
+  - feat(parakeet): give every model a four-level brain
+
+### Patch Changes
+
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/shiitake@0.32.0
+  - @fungi.computer/whistle@0.8.0
+  - @fungi.computer/agar@0.54.2
+  - @fungi.computer/caps@0.28.1
+  - @fungi.computer/knapsack@0.6.13
+  - @fungi.computer/session-wire@0.1.5
+
 ## 0.30.5
 
 ### Patch Changes

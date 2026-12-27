@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { BrainMark } from "../src/components/ModelMarks.js";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createWhistle, type WhistlePrompt } from "@fungi.computer/whistle";
 import {
@@ -280,7 +281,7 @@ const sortedPicker = (current: string | undefined): WhistlePrompt => ({
       ranks: { smartest: 0, newest: 2, cheapest: 1 },
       marks: {
         cost: { level: 3, label: "Cost 3 of 3" },
-        smarts: { level: 3, label: "Smarts 3 of 3" },
+        smarts: { level: 4, label: "Ultra giga brain, level 4 of 4" },
       },
     },
     {
@@ -342,11 +343,36 @@ it("keeps the check, coin and brain slots in the same place on every row", () =>
     ),
   );
   expect(marks).toEqual([
-    ["Cost 3 of 3", "Smarts 3 of 3"],
+    ["Cost 3 of 3", "Ultra giga brain, level 4 of 4"],
     ["Cost 1 of 3"],
     [],
   ]);
 });
+
+it("draws a row's tags after its name", () => {
+  const { container } = mountPrompt({
+    type: "choice",
+    message: "Choose a model",
+    options: [{ value: "a", label: "Alpha", tags: ["Open", "Recommended"] }],
+  });
+  expect(
+    [...container.querySelectorAll('[role="option"] .badge')].map(
+      (node) => node.textContent,
+    ),
+  ).toEqual(["Open", "Recommended"]);
+});
+
+it.each([1, 2, 3, 4] as const)(
+  "draws brain level %s, with a sheen only on Ultra giga",
+  (level) => {
+    const html = renderToStaticMarkup(<BrainMark level={level} />);
+    expect(html).toContain(`data-brain="${String(level)}"`);
+    expect(html.includes("parakeet-brain-sheen")).toBe(level === 4);
+    // Coral fills Light, Full and Giga; foil only Giga and Ultra giga.
+    expect(html.includes("stipe-art-coral")).toBe(level !== 4);
+    expect(html.includes("linearGradient")).toBe(level >= 3);
+  },
+);
 
 it("keeps prompt titles, summaries, bodies and App facts literal", () => {
   const message = "Allow echo `rm -rf ~/w`?";

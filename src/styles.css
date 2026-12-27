@@ -810,3 +810,23 @@ pre.th-code {
     padding-block: var(--spacing-xs);
   }
 }
+
+/* The Ultra giga brain's sheen runs only on a picker row under the hand, the
+ * keyboard or the current choice. A resting list and the composer stay still. */
+@media (prefers-reduced-motion: no-preference) {
+  [role="option"]:is(:hover, [data-active], [aria-selected="true"])
+    .parakeet-brain-sheen {
+    animation: parakeet-brain-sheen 2.6s ease-in-out infinite;
+  }
+}
+@keyframes parakeet-brain-sheen {
+  0% {
+    transform: translateX(-16px);
+    opacity: 1;
+  }
+  55%,
+  100% {
+    transform: translateX(96px);
+    opacity: 1;
+  }
+}

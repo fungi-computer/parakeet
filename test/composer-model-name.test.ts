@@ -64,3 +64,28 @@ it("names a chosen or answering model as the host's picker does", () => {
   });
   expect(composerModel({ model }, chosen)).not.toHaveProperty("name");
 });
+
+it("gives the composer the brain of the listed or answering model", () => {
+  const models = [
+    {
+      providerId: "@fungi",
+      id: "trip",
+      name: "Kimi K3",
+      upstream: "moonshotai/kimi-k3",
+    },
+  ];
+  const model = { providerId: "@fungi", modelId: "trip" };
+  const chosen = { model: undefined, modelAfterChoice: false };
+  // The short id names no model until the host's list is read.
+  expect(composerModel({ model }, chosen)).not.toHaveProperty("brain");
+  expect(composerModel({ model, models }, chosen)).toMatchObject({ brain: 3 });
+  expect(
+    composerModel(
+      {},
+      {
+        model: { provider: "openai", model: "gpt-6.3-astra" },
+        modelAfterChoice: false,
+      },
+    ),
+  ).toMatchObject({ brain: 4 });
+});

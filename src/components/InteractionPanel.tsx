@@ -1,5 +1,6 @@
 import { Check } from "lucide-react";
 import { Alert } from "@fungi.computer/caps/components/alert";
+import { Badge } from "@fungi.computer/caps/components/badge";
 import { Button } from "@fungi.computer/caps/components/button";
 import { DataList, DataRow } from "@fungi.computer/caps/components/data-list";
 import { Disclosure } from "@fungi.computer/caps/components/disclosure";
@@ -18,7 +19,7 @@ import type {
   WhistlePendingPrompt,
 } from "@fungi.computer/whistle/interaction";
 import type { WhistlePromptOption } from "@fungi.computer/whistle";
-import { CostMark, SmartsMark } from "./ModelMarks.js";
+import { BrainMark, CostMark } from "./ModelMarks.js";
 import {
   useMemo,
   useState,
@@ -127,12 +128,12 @@ export function PromptHeader({
 }
 
 /** A fixed 16px slot so the coin and brain columns stay put on every row. */
-function MarkSlot({
+function MarkSlot<Level extends number>({
   mark,
   children,
 }: Readonly<{
-  mark: { level: 1 | 2 | 3; label: string } | undefined;
-  children: (level: 1 | 2 | 3) => ReactNode;
+  mark: { level: Level; label: string } | undefined;
+  children: (level: Level) => ReactNode;
 }>) {
   return (
     <span
@@ -217,14 +218,33 @@ function PromptView({
                 <span className="size-4 shrink-0">
                   {selected ? <Check aria-hidden="true" size={16} /> : null}
                 </span>
-                <span className="min-w-0 flex-1 truncate">{option.label}</span>
+                {/* A phone has no room beside a whole name: tags go under it. */}
+                <span className="flex min-w-0 flex-1 items-center gap-xs max-sm:-my-xs max-sm:flex-col max-sm:items-start max-sm:gap-0">
+                  <span className="min-w-0 flex-1 truncate max-sm:w-full max-sm:flex-none max-sm:leading-4">
+                    {option.label}
+                  </span>
+                  {option.tags === undefined ? null : (
+                    <span className="flex shrink-0 gap-2xs">
+                      {option.tags.map((tag) => (
+                        <Badge
+                          key={tag}
+                          size="sm"
+                          variant="quiet"
+                          className="-my-2xs shrink-0 max-sm:my-0 max-sm:min-h-0! max-sm:py-0! max-sm:leading-[0.875rem]!"
+                        >
+                          {tag}
+                        </Badge>
+                      ))}
+                    </span>
+                  )}
+                </span>
                 {marked ? (
                   <>
                     <MarkSlot mark={option.marks?.cost}>
                       {(level) => <CostMark level={level} />}
                     </MarkSlot>
                     <MarkSlot mark={option.marks?.smarts}>
-                      {(level) => <SmartsMark level={level} />}
+                      {(level) => <BrainMark level={level} />}
                     </MarkSlot>
                   </>
                 ) : null}

@@ -50,9 +50,10 @@ A model label on the shared native key; callers own selection and menus.
 
 #### Type Declaration
 
-| Name    | Type     | Description                                                              |
-| ------- | -------- | ------------------------------------------------------------------------ |
-| `label` | `string` | Friendly catalog name, or the real model identity when no name is known. |
+| Name     | Type         | Description                                                              |
+| -------- | ------------ | ------------------------------------------------------------------------ |
+| `label`  | `string`     | Friendly catalog name, or the real model identity when no name is known. |
+| `brain?` | `BrainLevel` | The model's brain, drawn still before its name; absent draws none.       |
 
 ---
 

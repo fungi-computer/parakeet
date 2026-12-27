@@ -1,4 +1,8 @@
 import type { ModelPreference } from "@fungi.computer/session-wire/model-preference";
+import {
+  brainNames,
+  type BrainLevel,
+} from "@fungi.computer/shiitake/model-list";
 import { turnIsRunning, waitsForCredit } from "../core/session-view-state.js";
 import {
   fitPromptImages,
@@ -125,6 +129,7 @@ export type ChatComposerModel = Readonly<{
   /** The host's own name for it; absent, the maintained catalog's. */
   name?: string;
   reasoning?: ModelPreference["reasoning"] | "default";
+  brain?: BrainLevel | undefined;
 }>;
 export type ChatComposerUsage = Readonly<{ cost: number; tokens: number }>;
 type ComposerFooterProps = {
@@ -516,6 +521,8 @@ function useComposerRow({
       ? undefined
       : `${model.name ?? composerModelName(model)}${model.reasoning === undefined ? "" : ` · ${model.reasoning}`}`;
   const canPickModel = slash?.available("model") === true;
+  const brainName =
+    model?.brain === undefined ? "" : `, ${brainNames[model.brain]}`;
   const contextText =
     context === undefined ? undefined : formatContextUsage(context);
   const usageText =
@@ -608,7 +615,8 @@ function useComposerRow({
           ) : null
         ) : (
           <ComposerModelKey
-            aria-label={`Model: ${modelName}. ${canPickModel ? "Change model" : "Open settings"}`}
+            aria-label={`Model: ${modelName}${brainName}. ${canPickModel ? "Change model" : "Open settings"}`}
+            brain={model?.brain}
             aria-haspopup="dialog"
             {...(canPickModel ? {} : { expanded: openId === "settings" })}
             label={modelName}

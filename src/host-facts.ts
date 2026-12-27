@@ -1,3 +1,4 @@
+import { brainLevel } from "@fungi.computer/shiitake/model-list";
 import type { ChatComposerModel } from "./components/ChatComposer.js";
 import type { TimelineController } from "./conversation.js";
 import type { ModelPreference } from "@fungi.computer/session-wire/model-preference";
@@ -172,12 +173,20 @@ export function composerModel(
   const model = nextTurnModel(host, timeline);
   if (model === undefined) return undefined;
   // A choice carries the host's id; a recorded reply, the gateway's address.
-  const name = models?.find(
+  const listed = models?.find(
     (offered) =>
       (offered.providerId === model.provider && offered.id === model.model) ||
       offered.upstream === model.model,
-  )?.name;
-  return name === undefined ? model : { ...model, name };
+  );
+  // Only the listed entry says which model a host's short id stands for.
+  const brain = brainLevel(
+    listed ?? { providerId: model.provider, id: model.model },
+  );
+  return {
+    ...model,
+    ...(listed !== undefined && { name: listed.name }),
+    ...(brain !== undefined && { brain }),
+  };
 }
 
 /** A recorded reply wins until a newer choice; before a reply, show the inherited selection. */

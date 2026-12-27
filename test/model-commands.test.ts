@@ -1125,10 +1125,11 @@ it.each(["saved", "inherited"])(
         { namespace: "session", id: "model" },
         { origin: "slash", interaction },
       );
-      // Luna is the only scored model; the rest follow newest, then by name.
+      // Brains first: hosted Sol is Giga with no score, then Luna. The rest
+      // follow newest, then by name.
       expect(labels.slice(0, 6)).toEqual([
-        "GPT-6 Luna",
         "GPT-6 Sol",
+        "GPT-6 Luna",
         "GPT-5.4",
         "GPT-4o",
         "Alpha",
@@ -1142,7 +1143,7 @@ it.each(["saved", "inherited"])(
   },
 );
 
-it("offers each model's cost and smarts marks, unscored models no brain, and every sort's rank", async () => {
+it("offers each model's cost and brain marks, unscored models no brain, and every sort's rank", async () => {
   const commands = createWhistle();
   const models = [
     ["openai", "gpt-6.2-sol", "Sol", 5, 25],
@@ -1155,6 +1156,7 @@ it("offers each model's cost and smarts marks, unscored models no brain, and eve
     name: String(name),
     reasoning: [] as const,
     cost: { input: Number(input), output: Number(output) },
+    ...(id === "gpt-4o" && { open: true, recommended: true }),
   }));
   contributeAdmittedModelCommands(
     commands,
@@ -1196,28 +1198,33 @@ it("offers each model's cost and smarts marks, unscored models no brain, and eve
     "Newest",
     "Cheapest",
   ]);
+  // A recommended model leads every order.
   expect(picker.options.map((option) => option.label)).toEqual([
+    "Four",
     "Sol",
     "Luna",
-    "Four",
   ]);
-  const [sol, luna, four] = picker.options;
-  // Sol: $4 + $5 = $9 a job (3), score 53.8 (3). Luna: $0.60 (1), 24.4 (1).
+  const [four, sol, luna] = picker.options;
+  expect(four?.tags).toEqual(["Open", "Recommended"]);
+  expect(sol?.tags).toBeUndefined();
+  // Sol: $4 + $5 = $9 a job (3), a Giga brain. Luna: $0.60 (1), a Full brain.
   expect(sol?.marks?.cost?.level).toBe(3);
   expect(sol?.marks?.smarts?.level).toBe(3);
   expect(sol?.marks?.cost?.label).toContain(
     "$5 in, $25 out per million tokens",
   );
-  expect(sol?.marks?.smarts?.label).toContain("53.8");
+  expect(sol?.marks?.smarts?.label).toMatch(
+    /^Giga brain, level 3 of 4\. Scores 53\.8 on the Artificial Analysis/u,
+  );
   expect(luna?.marks).toMatchObject({
     cost: { level: 1 },
-    smarts: { level: 1 },
+    smarts: { level: 2 },
   });
   // GPT-4o has no published score: a cost mark, never a guessed brain.
   expect(four?.marks?.cost?.level).toBe(2);
   expect(four?.marks?.smarts).toBeUndefined();
   expect(picker.options.map((option) => option.ranks?.cheapest)).toEqual([
-    2, 0, 1,
+    0, 2, 1,
   ]);
   expect(picker.options.map((option) => option.ranks?.newest)).toEqual([
     0, 1, 2,

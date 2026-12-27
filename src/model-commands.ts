@@ -1,13 +1,15 @@
 import {
   costLevel,
+  brainLevel,
+  brainNames,
   jobCost,
-  type MarkLevel,
+  type BrainLevel,
+  type CostLevel,
   modelScore,
   modelScoreSource,
   modelSortOrder,
   modelSorts,
   providerOrder,
-  smartsLevel,
   typicalJob,
 } from "@fungi.computer/shiitake/model-list";
 import { modelPreferenceJsonSchema } from "@fungi.computer/shiitake/model-preference";
@@ -95,16 +97,20 @@ const dollars = (usd: number) =>
     ? `$${String(Math.round(usd))}`
     : `$${String(Number(usd.toFixed(2)))}`;
 
-type OptionMark = Readonly<{ level: MarkLevel; label: string }>;
-type OptionMarks = { cost?: OptionMark; smarts?: OptionMark };
+type OptionMark<Level> = Readonly<{ level: Level; label: string }>;
+type OptionMarks = {
+  cost?: OptionMark<CostLevel>;
+  smarts?: OptionMark<BrainLevel>;
+};
 type ModelOption = {
   value: string;
   label: string;
   ranks: Record<string, number>;
   marks?: OptionMarks;
+  tags?: string[];
 };
 
-/** Cost and smarts marks with the exact figures behind each level. */
+/** Cost and brain marks, with the exact figures behind them. */
 function modelMarks(model: SessionModelChoice) {
   const marks: OptionMarks = {};
   const usd = jobCost(model);
@@ -114,13 +120,19 @@ function modelMarks(model: SessionModelChoice) {
       level: cost,
       label: `Cost ${String(cost)} of 3: about ${dollars(usd)} for a typical job of ${String(typicalJob.inputTokens / 1000)}k tokens in and ${String(typicalJob.outputTokens / 1000)}k out (${dollars(model.cost.input)} in, ${dollars(model.cost.output)} out per million tokens)`,
     };
-  const score = modelScore(model);
-  const smarts = smartsLevel(score);
-  if (smarts !== undefined && score !== undefined)
+  const level = brainLevel(model);
+  if (level !== undefined) {
+    const score = modelScore(model);
+    const name = `${brainNames[level]}, level ${String(level)} of 4`;
     marks.smarts = {
-      level: smarts,
-      label: `Smarts ${String(smarts)} of 3: ${String(score)} on the Artificial Analysis Intelligence Index, as of ${modelScoreSource.asOf}`,
+      level,
+      // A level we named ourselves is not the index's claim; the score is.
+      label:
+        score === undefined
+          ? name
+          : `${name}. Scores ${String(score)} on the Artificial Analysis Intelligence Index, as of ${modelScoreSource.asOf}`,
     };
+  }
   return marks;
 }
 
@@ -140,6 +152,11 @@ function modelOptions(smartest: readonly SessionModelChoice[]) {
     };
     const marks = modelMarks(model);
     if (Object.keys(marks).length > 0) option.marks = marks;
+    const tags = [
+      ...(model.open === true ? ["Open"] : []),
+      ...(model.recommended === true ? ["Recommended"] : []),
+    ];
+    if (tags.length > 0) option.tags = tags;
     return option;
   });
 }
