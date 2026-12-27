@@ -149,8 +149,7 @@ it.each([
   [
     "another message is sent",
     (composer: ComposerController) => {
-      composer.sendPrompt("Something else", "other-request");
-      composer.setDraft("x");
+      composer.setDraft("Something else");
       composer.send();
     },
   ],

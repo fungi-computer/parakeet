@@ -268,9 +268,8 @@ export type ComposerController = Readonly<{
   dismissFailed: (requestId: string) => void;
   /**
    * Submit the current draft with the requested delivery intent. A caller that
-   * must send a prompt once however often it asks (such as a Team's setup
-   * prompt, from any tab) names the prompt's `requestId`: the Agent admits one
-   * request ID once.
+   * must send a prompt once however often it asks names the prompt's
+   * `requestId`: the Agent admits one request ID once.
    */
   send: (delivery?: PromptDelivery, requestId?: string) => void;
   /**
@@ -278,13 +277,6 @@ export type ComposerController = Readonly<{
    * the newest message that waits. A running command goes on meanwhile.
    */
   sendNow: () => void;
-  /**
-   * Send `text` as its own prompt under `requestId`, text only, with the
-   * default delivery. The composer's draft, its images and its stored delivery
-   * are never read, replaced or consumed, so a person's unsent work is safe
-   * and the Agent replays the same request ID as the same work.
-   */
-  sendPrompt: (text: string, requestId: string) => void;
   /**
    * Run a host command, such as Whistle slash dispatch, for the current draft.
    * Parakeet clears the draft only when the command handled it without
@@ -1829,37 +1821,6 @@ function createConversationAtoms(
     if (newest?.kind === "user_message" && newest.commandId !== undefined)
       void set(sendNowAtom, newest.commandId);
   });
-  const sendPromptAtom = atom(
-    null,
-    (get, set, text: string, requestId: string) => {
-      if (text.trim() === "") return;
-      const admissions = get(admissionsAtom);
-      if (
-        admissions.some((candidate) => candidate.requestId === requestId) ||
-        admissions.filter(({ status }) => status !== "failed").length >=
-          MAX_UNRESOLVED_LOCAL_ADMISSIONS
-      )
-        return;
-      const offline =
-        get(observationAtom).status !== "live" ||
-        admissions.some(
-          ({ status, requestId: id }) =>
-            status === "queued-local" ||
-            (status === "admitting" && fromQueue.has(id)),
-        );
-      const admission: SubmittedPromptAdmission = {
-        content: text,
-        delivery: "steer",
-        images: undefined,
-        requestId,
-        submittedDraft: "",
-        restoreDraft: false,
-        status: offline ? "queued-local" : "admitting",
-      };
-      set(rawAdmissionsAtom, [...admissions, admission]);
-      set(dispatchAdmissionAtom, { admission, consumeDraft: false });
-    },
-  );
   const submitCommandAtom = atom(
     null,
     async (
@@ -2137,7 +2098,6 @@ function createConversationAtoms(
     sendAtom,
     unsentPromptsAtom,
     restoreUnsentAtom,
-    sendPromptAtom,
     snapshotAtom,
     statusAtom,
     viewStateAtom,

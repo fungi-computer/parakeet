@@ -1,5 +1,28 @@
 # @fungi.computer/parakeet
 
+## 0.32.0
+
+### Minor Changes
+
+- Changes since 0.31.0:
+
+  - feat(hub): open a new Team's first chat with one question
+
+### Patch Changes
+
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar@0.55.0
+  - @fungi.computer/gills@0.4.3
+  - @fungi.computer/knapsack@0.6.14
+  - @fungi.computer/puffball@0.29.1
+  - @fungi.computer/session-wire@0.2.0
+  - @fungi.computer/shiitake@0.33.0
+
 ## 0.31.0
 
 ### Minor Changes

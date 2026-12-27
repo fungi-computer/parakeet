@@ -89,19 +89,6 @@ it("sends a prompt under the request ID the caller names, and under a fresh one 
     });
     expect(sent[1]).not.toBe("setup-request-1");
     expect(sent[1]).toMatch(/\S/u);
-    // A prompt sent as its own delivery never touches the person's draft.
-    await act(async () => {
-      composer?.setDraft("Half-typed answer");
-      await Promise.resolve();
-    });
-    await act(async () => {
-      composer?.sendPrompt("Set me up", "setup-request-2");
-      await Promise.resolve();
-    });
-    await vi.waitFor(() => {
-      expect(sent).toContain("setup-request-2");
-    });
-    expect(composer?.draft).toBe("Half-typed answer");
   } finally {
     act(() => {
       root.unmount();
