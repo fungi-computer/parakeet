@@ -303,6 +303,9 @@ export function ApprovalCard({
           {copy.beginning === undefined ? null : (
             <p className="text-sm">{copy.beginning}</p>
           )}
+          {copy.summary === undefined ? null : (
+            <p className="text-sm">{copy.summary}</p>
+          )}
           {copy.unshowable !== undefined ? (
             <p id={contentId} className="text-sm text-error">
               {copy.unshowable}
@@ -326,9 +329,6 @@ export function ApprovalCard({
                 <div aria-hidden="true">…</div>
               )}
             </div>
-          )}
-          {copy.summary === undefined ? null : (
-            <p className="text-sm">{copy.summary}</p>
           )}
           {state.ruleOn && copy.rule?.active !== undefined ? (
             <p className="text-sm" role="status">

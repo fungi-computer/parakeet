@@ -176,6 +176,12 @@
   }
 }
 
+/* Before a name is known the key holds about a name's width, so Settings
+   does not jump when one arrives. */
+.parakeet-composer-row .parakeet-composer-model-key-unnamed {
+  min-width: 8rem;
+}
+
 /* A split phone pane has room for the model menu key, not a partial name.
    Keep its accessible model label and the ordinary picker action. */
 @container (max-width: 16rem) {

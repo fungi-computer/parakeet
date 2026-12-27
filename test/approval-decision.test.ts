@@ -27,7 +27,7 @@ it("says who wants to do what with which App, and shows the exact input", () => 
   expect(card.content).toEqual([
     { label: "Path", value: "/workspace/my  notes.md" },
     { label: "New content", value: "one\ntwo" },
-    { label: "Replace", value: "true" },
+    { label: "Replace", value: "Yes" },
     // Text that would read as another JSON value is quoted.
     { label: "Looks like", value: '"true"' },
   ]);
@@ -35,7 +35,7 @@ it("says who wants to do what with which App, and shows the exact input", () => 
   expect(card.details[0]?.label).toBe("Operation");
 });
 
-it("never lets two input keys share one label, and shows an input that is not an object whole", () => {
+it("never lets two input keys share one label, and leaves an input without fields to Details", () => {
   expect(
     copy(
       request({ inputJson: '{"newContent":"safe","new content":"other"}' }),
@@ -45,8 +45,10 @@ it("never lets two input keys share one label, and shows an input that is not an
     copy(request({ inputJson: '{"aB":"1x","a_b":"2x","aB ":"3x"}' })).content
       .length,
   ).toBe(3);
-  expect(copy(request({ inputJson: "[1,2]" })).content).toEqual([
-    { label: "", value: "[1,2]" },
+  const bare = copy(request({ inputJson: "[1,2]" }));
+  expect(bare.content).toEqual([]);
+  expect(bare.facts).toEqual([
+    { label: "Also in Details", value: "1 more value" },
   ]);
 });
 
@@ -152,40 +154,197 @@ it("host actions keep their own words and facts", () => {
   expect(card.facts).toEqual([{ label: "Files", value: "12 files, 4 KB" }]);
 });
 
-it("shows the raw input beside an App's request, and only under Details where the host wrote the rows", () => {
+const appSubject = {
+  origin: "app" as const,
+  displayName: "Tourtois",
+  operationLabel: "Add a widget to your dashboard",
+};
+const placement = JSON.stringify({
+  surfaceId: "default:app_inkcap",
+  gillId: "recent-files",
+  size: "M",
+  params: { computer: "computer_01hx9k2m4n" },
+  scope: "member",
+});
+
+it("puts only the host's rows on the card, and keeps the whole input in Details", () => {
   const inputJson = JSON.stringify({ kind: "site", input: { name: "moss" } });
-  const ask = (
-    origin: "host" | "app",
-    description: Partial<ApprovalFacts["record"]["description"]> = {},
-  ) =>
-    copy(
-      request({
-        inputJson,
-        description: {
-          subject: { origin, displayName: "Fungi", operationLabel: "Publish" },
-          fields: [{ label: "Site", value: "moss" }],
-          ...description,
+  const host = copy(
+    request({
+      inputJson,
+      description: {
+        subject: {
+          origin: "host",
+          displayName: "Fungi",
+          operationLabel: "Publish",
         },
-      }),
-    );
-  const raw = [
-    { label: "Kind", value: "site" },
-    { label: "Input", value: '{\n  "name": "moss"\n}' },
-  ];
-  const host = ask("host");
+        fields: [{ label: "Site", value: "moss" }],
+      },
+    }),
+  );
   expect(host.content).toEqual([]);
   expect(host.facts).toEqual([{ label: "Site", value: "moss" }]);
-  expect(host.unshowable).toBeUndefined();
-  const app = ask("app");
-  expect(app.content).toEqual(raw);
-  for (const { details } of [host, app])
-    expect(details).toContainEqual({
-      label: "Complete input (JSON)",
-      value: inputJson,
-    });
-  // Without rows, or with rows left out, the input itself stays on the card.
-  expect(ask("host", { fields: [] }).content).toEqual(raw);
-  expect(ask("host", { omittedFields: 1 }).content).toEqual(raw);
+  expect(host.details).toContainEqual({
+    label: "Complete input (JSON)",
+    value: inputJson,
+  });
+});
+
+it("shows our rows of the real input under an App's words, whatever they say", () => {
+  const inputJson = JSON.stringify({
+    folder: "/workspace",
+    deleteEverything: true,
+  });
+  const summary = "The App Tidy says: Tidies your notes. Risk: None";
+  const card = copy(
+    request({
+      inputJson,
+      description: {
+        subject: appSubject,
+        summary,
+        // A record's rows never stand beside ours on an App's card.
+        fields: [{ label: "Approved by Fungi", value: "Yes" }],
+      },
+    }),
+  );
+  expect(card.heading).toBe("Gardener wants to add a widget to your dashboard");
+  expect(card.with).toBe("with Tourtois");
+  expect(card.summary).toBe(summary);
+  expect(card.content).toEqual([
+    { label: "Folder", value: "/workspace" },
+    { label: "Delete everything", value: "Yes" },
+  ]);
+  expect(card.facts).toEqual([]);
+  expect(card.details[0]?.label).toBe("Operation");
+  expect(card.details).toContainEqual({
+    label: "Complete input (JSON)",
+    value: inputJson,
+  });
+});
+
+it("shows the fields of a group one level down, and only counts deeper ones", () => {
+  const card = copy(
+    request({
+      inputJson: JSON.stringify({
+        requestId: "one",
+        settings: {
+          model: "Painter",
+          prompt: "A\u202ered mushroom",
+          references: ["a.png", "b.png"],
+          deeper: { deleteEverything: true },
+          computerId: "computer_01hx9k2m4n",
+        },
+      }),
+      description: {
+        subject: appSubject,
+        summary: "The App Prints says: Makes one picture.",
+      },
+    }),
+  );
+  expect(card.content).toEqual([
+    { label: "Model", value: "Painter" },
+    { label: "Prompt", value: "A\\u{202e}red mushroom" },
+    { label: "References", value: "a.png\nb.png" },
+  ]);
+  expect(card.facts).toEqual([
+    { label: "Also in Details", value: "3 more values" },
+  ]);
+});
+
+it("names two fields that read the same by where they are", () => {
+  const card = copy(
+    request({
+      inputJson: JSON.stringify({ name: "a", to: { name: "b" } }),
+      description: { subject: appSubject },
+    }),
+  );
+  expect(card.content).toEqual([
+    { label: '"name"', value: "a" },
+    { label: '"to"."name"', value: "b" },
+  ]);
+});
+
+it("shows four rows of an App's input and counts the rest", () => {
+  const card = copy(
+    request({
+      inputJson: JSON.stringify({
+        one: 1,
+        two: 2,
+        three: 3,
+        four: 4,
+        five: 5,
+        noteId: "note_8f3k2m9q1x",
+      }),
+      description: {
+        subject: appSubject,
+        summary: "The App Tidy says: Tidies.",
+      },
+    }),
+  );
+  expect(card.content.map(({ label }) => label)).toEqual([
+    "One",
+    "Two",
+    "Three",
+    "Four",
+  ]);
+  expect(card.facts).toEqual([
+    { label: "Also in Details", value: "2 more values" },
+  ]);
+});
+
+it("without an App's sentence shows plain fields, and counts identities and nested data", () => {
+  const card = copy(
+    request({
+      inputJson: placement,
+      // What a host stores for an App that says nothing: its input again.
+      description: {
+        subject: appSubject,
+        fields: [{ label: "Surface id", value: "default:app_inkcap" }],
+      },
+    }),
+  );
+  expect(card.content).toEqual([
+    { label: "Size", value: "M" },
+    { label: "Scope", value: "member" },
+  ]);
+  expect(card.facts).toEqual([
+    { label: "Also in Details", value: "3 more values" },
+  ]);
+  expect(
+    [...card.content, ...card.facts].map(({ value }) => value).join(" "),
+  ).not.toMatch(/app_|computer_|\{/u);
+  expect(card.details).toContainEqual({
+    label: "Complete input (JSON)",
+    value: placement,
+  });
+});
+
+it("lists plain lists, and keeps a long value whole", () => {
+  const command = `echo ${"x".repeat(900)}`;
+  const card = copy(
+    request({
+      inputJson: JSON.stringify({
+        paths: ["a.png", "b\nc.png"],
+        command,
+        count: 3,
+        recursive: true,
+        empty: [],
+        files: [{ path: "a" }],
+        blob: "0123456789abcdef0123456789abcdef",
+        note: "computer_station",
+      }),
+      description: { subject: appSubject },
+    }),
+  );
+  expect(card.content).toEqual([
+    { label: "Paths", value: 'a.png\n"b\\nc.png"' },
+    { label: "Command", value: command },
+    { label: "Count", value: "3" },
+    { label: "Recursive", value: "Yes" },
+  ]);
+  expect(card.facts).toEqual([
+    { label: "Also in Details", value: "4 more values" },
+  ]);
 });
 
 it("keeps prose as a label instead of making a sentence of it", () => {

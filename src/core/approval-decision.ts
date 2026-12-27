@@ -1,5 +1,6 @@
 import {
   approvalInputFields,
+  approvalPlainFields,
   approvalTooLong,
   oneApprovalLine,
   visibleApprovalLines,
@@ -53,7 +54,7 @@ export type ApprovalFacts = Readonly<{
       }>[];
       /** Fields omitted by the bounded ledger description. */
       omittedFields?: number;
-      /** Host-authored consequence of this action. */
+      /** The consequence of this action: the host's words, or words that name the App saying them. */
       summary?: string;
       /** Size of the input in bytes. */
       inputBytes: number;
@@ -134,7 +135,7 @@ export type ApprovalCardCopy = Readonly<{
   heading: string;
   /** With which App, beside the heading. */
   with?: string | undefined;
-  /** The host's own sentence about the consequence. */
+  /** One sentence about the consequence: the host's own, or one naming the App that says it. */
   summary?: string | undefined;
   /**
    * The exact command, file or change, in full. Renderers clip it by lines.
@@ -229,6 +230,9 @@ export function approvalWorkName(
   );
 }
 
+/** How many rows of an App's input a card shows before Details. */
+const appRows = 4;
+
 function connectedToolCard(
   view: ApprovalFacts,
   inputJson: string,
@@ -241,10 +245,22 @@ function connectedToolCard(
   const facts: (readonly [string, string])[] = [];
   if (app !== undefined && action === undefined)
     facts.push(["What", app.operationLabel]);
-  // The host's own fields say what the input cannot; an App's repeat its input.
+  // Under an App's words come our own rows of the real input, never its words.
+  const plain =
+    app?.origin === "app" ? approvalPlainFields(inputJson) : undefined;
+  const shown = plain?.fields.slice(0, appRows);
   const rows = app?.origin === "host" ? (description.fields ?? []) : [];
   for (const { label, value } of rows) facts.push([label, value]);
   const rowsSayAll = rows.length > 0 && description.omittedFields === undefined;
+  const more =
+    plain === undefined
+      ? 0
+      : plain.more + plain.fields.length - (shown?.length ?? 0);
+  if (more > 0)
+    facts.push([
+      "Also in Details",
+      `${String(more)} more ${more === 1 ? "value" : "values"}`,
+    ]);
   return {
     heading: visibleApprovalText(
       app === undefined
@@ -262,7 +278,7 @@ function connectedToolCard(
         ? undefined
         : visibleApprovalText(description.summary),
     // Details always hold the complete input.
-    content: rowsSayAll ? [] : approvalInputFields(inputJson),
+    content: rowsSayAll ? [] : (shown ?? approvalInputFields(inputJson)),
     facts: entries(facts),
     // The heading is the App's own words; this line is ours.
     details: entries([["Operation", operation], ...recordDetails(view, now)]),

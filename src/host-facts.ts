@@ -28,6 +28,8 @@ export type ParakeetModelSetup = Readonly<{
 export type ParakeetHostFacts = Readonly<{
   /** Effective next-turn model resolved by the host; undefined means unknown, null means none. */
   model?: ModelPreference | null | undefined;
+  /** Named while no model has replied and the host has no next-turn model. */
+  defaultModel?: ModelPreference | undefined;
   /** The models the host offers, by the names it gives them in its picker. */
   models?:
     | readonly Readonly<{
@@ -167,10 +169,18 @@ export function plainModelFailure(
 
 /** The model the composer names, by the host's own name for it when it has one. */
 export function composerModel(
-  { model: host, models }: Pick<ParakeetHostFacts, "model" | "models">,
+  {
+    model: host,
+    defaultModel,
+    models,
+  }: Pick<ParakeetHostFacts, "model" | "defaultModel" | "models">,
   timeline: Pick<TimelineController, "model" | "modelAfterChoice">,
 ): ChatComposerModel | undefined {
-  const model = nextTurnModel(host, timeline);
+  const model =
+    nextTurnModel(host, timeline) ??
+    (host === undefined && defaultModel !== undefined
+      ? { provider: defaultModel.providerId, model: defaultModel.modelId }
+      : undefined);
   if (model === undefined) return undefined;
   // A choice carries the host's id; a recorded reply, the gateway's address.
   const listed = models?.find(

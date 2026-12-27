@@ -6,11 +6,10 @@ const noSubscription = () => () => undefined;
 const noSnapshot = () => undefined;
 
 /**
- * The waiting item the composer may be taken over for: one that has asked its
- * question. A queued item whose conversation has not asked anything has
- * nothing to draw, and taking the composer over for it leaves a blank bar and
- * no way to type. Once an item has asked, it keeps the composer through its
- * answer, whose card shows the sending state.
+ * The waiting item the dock draws a card for: one that has asked its question.
+ * A queued item whose conversation has not asked anything has nothing to draw.
+ * Once an item has asked, it keeps its card through its answer, which shows the
+ * sending state.
  */
 export function useAskedTakeover(
   candidate: AwaitingItem | undefined,

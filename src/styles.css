@@ -306,7 +306,7 @@
   padding: var(--spacing-sm);
   overflow: hidden;
 }
-/* The message field stays below a card while the person is writing in it. */
+/* The message field stays below a card, so a question never blocks typing. */
 .chat-composer > .parakeet-decision + * {
   margin-top: var(--spacing-xs);
 }

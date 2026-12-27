@@ -177,6 +177,46 @@ it("shows a host update's notice to people instead of the data it quotes", () =>
   ]);
 });
 
+it("takes no model from a line the host wrote itself", () => {
+  const hostLine = (id: string, sequence: number): SessionMessage => ({
+    id,
+    sequence,
+    commandId: null,
+    value: {
+      role: "assistant",
+      api: "operator",
+      provider: "operator",
+      model: "operator",
+      content: [{ type: "text", text: "Hi, what would you like to make?" }],
+      usage: { ...usage, totalTokens: 0 },
+      stopReason: "stop",
+      timestamp: sequence,
+    },
+  });
+  const opened = buildDurableTimeline([hostLine("opener", 1)]);
+  expect(opened.items).toHaveLength(1);
+  expect(opened.model).toBeUndefined();
+  const reply: SessionMessage = {
+    id: "reply",
+    sequence: 2,
+    commandId: "command-1",
+    value: {
+      role: "assistant",
+      api: "openai-responses",
+      provider: "openai",
+      model: "gpt-6-luna",
+      content: [{ type: "text", text: "Done." }],
+      usage,
+      stopReason: "stop",
+      timestamp: 2,
+    },
+  };
+  expect(
+    buildDurableTimeline([hostLine("opener", 1), reply, hostLine("late", 3)])
+      .model,
+  ).toEqual({ provider: "openai", model: "gpt-6-luna" });
+});
+
 it("merges ordered projection entries once and preserves no-op references", () => {
   const [firstMessage, secondMessage, thirdMessage] = messages;
   if (!firstMessage || !secondMessage || !thirdMessage)

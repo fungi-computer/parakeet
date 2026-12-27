@@ -10,8 +10,8 @@ import { chromium } from "playwright";
 import { launchIsolatedChromium } from "../../../../tooling/proof-runner/isolated-chromium.mjs";
 import { z } from "zod";
 
-// A setup question card must take the keys the moment it appears (D7), over an
-// empty composer or nothing focused, and the person's answer must read as
+// A setup question card must take the keys the moment it appears (D7) when
+// nothing else has them, and the person's answer must read as
 // their own message (D8). Real Chromium, at desktop and phone widths.
 const packageRoot = resolve(import.meta.dirname, "../..");
 const localState = resolve(packageRoot, "../../.botanical");
@@ -124,7 +124,7 @@ try {
         a.left < b.right &&
         b.left < a.right;
 
-      // 1. Other is answered inside the card that replaces the composer.
+      // 1. Other is answered inside the card, with the composer still there.
       {
         const page = await open();
         await page.getByText("First I would like to know").waitFor();
@@ -140,10 +140,9 @@ try {
           `${label}: a pending question shows no script row`,
         );
         await page.getByText("Waiting for your answer").first().waitFor();
-        assert.equal(
-          await page.locator("textarea").count(),
-          0,
-          `${label}: the question replaces the ordinary composer`,
+        assert.ok(
+          await page.locator("textarea").isVisible(),
+          `${label}: the question leaves the composer usable`,
         );
         const other = card(page).getByRole("textbox", {
           name: "Other…",

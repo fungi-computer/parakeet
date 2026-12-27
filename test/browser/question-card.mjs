@@ -10,8 +10,8 @@ import { chromium } from "playwright";
 import { launchIsolatedChromium } from "../../../../tooling/proof-runner/isolated-chromium.mjs";
 import { z } from "zod";
 
-// A setup question card must take the keys the moment it appears (D7), over an
-// empty composer or nothing focused, and the person's answer must read as
+// A setup question card must take the keys the moment it appears (D7) when
+// nothing else has them, and the person's answer must read as
 // their own message (D8). Real Chromium, at desktop and phone widths.
 const packageRoot = resolve(import.meta.dirname, "../..");
 const localState = resolve(packageRoot, "../../.botanical");
@@ -254,20 +254,17 @@ try {
       await page.close();
     }
 
-    // D7: an empty composer that has the caret hands it to the card.
+    // An empty composer that has the caret keeps it.
     {
       const page = await open();
       await page.locator("textarea").focus();
       await page.evaluate(() => globalThis.setAsking(true));
       await card(page).waitFor();
+      await page.waitForTimeout(1_200);
       assert.equal(
         await focusedRole(page),
         "combobox",
-        `${width}px: keys stay with the message in the card's first second`,
-      );
-      await page.waitForFunction(
-        () =>
-          globalThis.document.activeElement?.getAttribute("role") === "listbox",
+        `${width}px: a question never takes the keys from the message field`,
       );
       await page.close();
     }

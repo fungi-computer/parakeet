@@ -456,8 +456,11 @@ export function buildDurableTimeline(
           authorOf(message.meta),
           message.commandId ?? undefined,
         );
-        model = assistant.model;
-        modelSequence = message.sequence;
+        // The host words some lines itself; no model wrote those.
+        if (value.api !== "operator") {
+          model = assistant.model;
+          modelSequence = message.sequence;
+        }
         tokens += assistant.usage.tokens;
         cost += assistant.usage.cost;
         appendAssistant(items, toolIndexes, assistant);

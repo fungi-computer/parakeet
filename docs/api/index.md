@@ -581,6 +581,7 @@ Whether a model is connected, with the one fix the host offers.
 ```ts
 type ParakeetHostFacts = Readonly<{
   model?: ModelPreference | null;
+  defaultModel?: ModelPreference;
   models?: readonly Readonly<{
     providerId: string;
     id: string;

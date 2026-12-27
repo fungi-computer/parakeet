@@ -1,5 +1,28 @@
 # @fungi.computer/parakeet
 
+## 0.33.0
+
+### Minor Changes
+
+- Changes since 0.32.1:
+
+  - fix(approvals): show an app's grouped input on its card, in an order we set
+  - fix(parakeet): name the default model plainly and hold the row still
+  - fix(approvals): keep the real input on an app's card beside the app's words
+  - feat(approvals): let an app say in plain words what its approval card asks
+  - fix(parakeet): keep the message box while a question waits
+  - fix(grove): name the default model before any reply
+
+### Patch Changes
+
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar@0.57.0
+  - @fungi.computer/approvals@0.8.0
+  - @fungi.computer/knapsack@0.6.16
+  - @fungi.computer/session-wire@0.2.2
+  - @fungi.computer/shiitake@0.33.2
+
 ## 0.32.1
 
 ### Patch Changes

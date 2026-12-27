@@ -55,7 +55,6 @@ import type {
   ParakeetSessionViewState,
 } from "../conversation.js";
 import { emptyApprovalQueue } from "../core/approval-card.js";
-import { cardKeysDelay } from "../core/awaiting-answer.js";
 import { useAskedTakeover } from "../use-asked-takeover.js";
 import { completionFieldProps, completionKeyAction } from "./CompletionMenu.js";
 import { ApprovalCard, focusApprovalCard, WorkCards } from "./ApprovalCard.js";
@@ -605,7 +604,7 @@ function useComposerRow({
             <ComposerModelKey
               aria-label="Choose a model"
               aria-haspopup="dialog"
-              className="min-w-[6.5rem]"
+              className="parakeet-composer-model-key-unnamed"
               label="Model"
               onClick={() => {
                 slash.runCommand("model");
@@ -750,16 +749,14 @@ export const ChatComposer = memo(function ChatComposer({
         "32 messages are already waiting to send, so this one was not added. Wait for some to send, then try again.",
     });
   }, [admissionError, toast]);
-  // A card replaces the field, except while the person is in it: for the first
-  // second the field stays below the card and keeps the keys, and it stays for
-  // good once something is typed. Asking to answer gives them over at once.
+  // A question never takes the message field: a person in it keeps the field
+  // and the keys, and may send as usual while the question waits. The card
+  // takes the keys only when nothing else has them, or when asked to.
   const requests = slash?.interactions.awaiting.requests ?? 0;
   const seenRequests = useRef(requests);
   const seenTakeover = useRef<string | undefined>(undefined);
-  const hadFocus = useRef(false);
+  const restoreFocus = useRef(false);
   const takesFocus = useRef(false);
-  const [arrival, setArrival] = useState({ keepsField: false, typed: false });
-  let field = arrival;
   const asked = takeoverKey !== undefined && seenRequests.current !== requests;
   if (seenTakeover.current !== takeoverKey || asked) {
     if (takeoverKey !== undefined) seenRequests.current = requests;
@@ -768,34 +765,14 @@ export const ChatComposer = memo(function ChatComposer({
     const nowhere =
       document.activeElement === null ||
       document.activeElement === document.body;
-    // A card takes focus from the field it replaces, never from another control.
-    takesFocus.current = takeoverKey !== undefined && (inField || nowhere);
-    field = {
-      keepsField: takeoverKey !== undefined && inField && !asked,
-      typed: false,
-    };
-    if (takeoverKey !== undefined) hadFocus.current = inField;
+    takesFocus.current =
+      takeoverKey !== undefined && (nowhere || (asked && inField));
+    if (takeoverKey !== undefined) restoreFocus.current = inField;
   }
-  if (field.keepsField && !field.typed && draft !== "")
-    field = { ...field, typed: true };
-  if (field !== arrival) setArrival(field);
-  const waits = field.keepsField && !field.typed;
+  const returnsFocus = restoreFocus.current;
   useEffect(() => {
-    if (!waits) return;
-    const timer = setTimeout(() => {
-      // Focus moves only from the field, not from where the person went since.
-      if (document.activeElement !== textareaRef.current)
-        takesFocus.current = false;
-      setArrival({ keepsField: false, typed: false });
-    }, cardKeysDelay);
-    return () => {
-      clearTimeout(timer);
-    };
-  }, [waits, takeoverKey, textareaRef]);
-  const restoreFocus = hadFocus.current;
-  useEffect(() => {
-    if (takeoverKey === undefined && restoreFocus) textareaRef.current?.focus();
-  }, [takeoverKey, restoreFocus, textareaRef]);
+    if (takeoverKey === undefined && returnsFocus) textareaRef.current?.focus();
+  }, [takeoverKey, returnsFocus, textareaRef]);
   const images = queuedRecall?.images ?? noImages;
   const imageNotice = promptImageNotice(images);
   const fitting = useRef(false);
@@ -1039,79 +1016,72 @@ export const ChatComposer = memo(function ChatComposer({
           onLater={() => {
             slash.store.awaiting.later(takeover.key);
           }}
-          takeFocus={takesFocus.current && !field.keepsField}
+          takeFocus={takesFocus.current}
           onRefusal={refuse}
         />
       )}
-      {takeover !== undefined &&
-      slash !== undefined &&
-      !field.keepsField ? null : (
-        <ComposerShell
-          aria-label="Message composer"
-          action={
-            row === undefined ? (
-              // A visitor has no footer row: the dot stands beside Send.
-              <>
-                <ComposerBusy
-                  running={turnIsRunning(viewState.kind)}
-                  work={[]}
-                />
-                {sendAction}
-              </>
-            ) : undefined
-          }
-          menu={
-            slash === undefined ? undefined : (
-              <SlashMenu slash={slash} listId={slashListId} />
-            )
-          }
-          attachments={
-            images.length > 0 ? (
-              <ComposerAttachments
-                images={images}
-                onRemove={
-                  onImagesChange === undefined
+      <ComposerShell
+        aria-label="Message composer"
+        action={
+          row === undefined ? (
+            // A visitor has no footer row: the dot stands beside Send.
+            <>
+              <ComposerBusy running={turnIsRunning(viewState.kind)} work={[]} />
+              {sendAction}
+            </>
+          ) : undefined
+        }
+        menu={
+          slash === undefined ? undefined : (
+            <SlashMenu slash={slash} listId={slashListId} />
+          )
+        }
+        attachments={
+          images.length > 0 ? (
+            <ComposerAttachments
+              images={images}
+              onRemove={
+                onImagesChange === undefined
+                  ? undefined
+                  : (index) => {
+                      onImagesChange(
+                        images.filter((_image, at) => at !== index),
+                      );
+                    }
+              }
+            />
+          ) : undefined
+        }
+        input={
+          <>
+            <div {...(onImagesChange === undefined ? {} : imageDrop)}>
+              <HostComposerTextarea
+                queuedRecall={queuedRecall}
+                placeholder={placeholder}
+                onChange={onChange}
+                onAbort={escapeStops ? onAbort : undefined}
+                onSend={() => {
+                  sendFromComposer(busy ? "followUp" : "steer");
+                }}
+                onSendNow={
+                  onSendNow === undefined
                     ? undefined
-                    : (index) => {
-                        onImagesChange(
-                          images.filter((_image, at) => at !== index),
-                        );
+                    : () => {
+                        withImages(onSendNow);
                       }
                 }
+                slash={slash}
+                slashListId={slashListId}
+                textareaId={textareaId}
+                textareaRef={textareaRef}
+                value={draft}
               />
-            ) : undefined
-          }
-          input={
-            <>
-              <div {...(onImagesChange === undefined ? {} : imageDrop)}>
-                <HostComposerTextarea
-                  queuedRecall={queuedRecall}
-                  placeholder={placeholder}
-                  onChange={onChange}
-                  onAbort={escapeStops ? onAbort : undefined}
-                  onSend={() => {
-                    sendFromComposer(busy ? "followUp" : "steer");
-                  }}
-                  onSendNow={
-                    onSendNow === undefined
-                      ? undefined
-                      : () => {
-                          withImages(onSendNow);
-                        }
-                  }
-                  slash={slash}
-                  slashListId={slashListId}
-                  textareaId={textareaId}
-                  textareaRef={textareaRef}
-                  value={draft}
-                />
-              </div>
-            </>
-          }
-          row={row}
-        />
-      )}
-      {takeover !== undefined || imageNotice === undefined ? null : (
+            </div>
+          </>
+        }
+        row={row}
+      />
+      {imageNotice === undefined ? null : (
         <p className="px-3 pt-1 text-xs text-base-content/70" role="status">
           {imageNotice}
         </p>
