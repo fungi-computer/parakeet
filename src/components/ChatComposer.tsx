@@ -13,6 +13,7 @@ import { reportFailure } from "../lib/failure.js";
 import { formatTokens } from "../core/format-tokens.js";
 import { composerModelName } from "../core/composer-model-name.js";
 import { formatContextUsage } from "../core/format-context.js";
+import { expectsHardwareKeyboard } from "@fungi.computer/caps/lib/hardware-keyboard";
 import { isImeComposing } from "@fungi.computer/caps/lib/ime";
 import { SendAction } from "@fungi.computer/caps/components/send-action";
 import { formatMoney } from "@fungi.computer/caps/lib/format-money";
@@ -308,7 +309,7 @@ function HostComposerTextarea({
       if (
         event.key === "Enter" &&
         !event.shiftKey &&
-        !window.matchMedia("(pointer: coarse)").matches
+        expectsHardwareKeyboard()
       ) {
         event.preventDefault();
         if (

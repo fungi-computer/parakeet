@@ -12,6 +12,8 @@ export type KeyHint = Readonly<{
 
 /** The composer's physical keys, which differ slightly between renderers. */
 export type ComposerKeys = Readonly<{
+  /** False where Enter does not send, as on a touch-only device. */
+  enterSends?: boolean;
   /** Key that inserts a newline, e.g. `Shift+Enter`. */
   newline?: string | undefined;
   /** Optional transcript scroll keys, e.g. `PgUp/PgDn`. */
@@ -39,11 +41,16 @@ export function composerHints(
   context: ComposerHintContext,
 ): readonly KeyHint[] {
   const { completion } = context;
+  // Where Enter does not send it does not run a command either: tap the row.
+  const run: readonly KeyHint[] =
+    context.keys.enterSends === false
+      ? []
+      : [{ keys: "Enter", label: "run", priority: 0 }];
   if (completion.kind === "commands" && completion.items.length > 0)
     return [
       { keys: "↑↓", label: "choose", priority: 1 },
       { keys: "Tab", label: "complete", priority: 0 },
-      { keys: "Enter", label: "run", priority: 0 },
+      ...run,
       { keys: "Esc", label: "dismiss", priority: 2 },
     ];
   if (completion.kind === "arguments")
@@ -51,14 +58,13 @@ export function composerHints(
       ? [
           { keys: "↑↓", label: "choose", priority: 1 },
           { keys: "Tab", label: "complete", priority: 0 },
-          { keys: "Enter", label: "run", priority: 0 },
+          ...run,
           { keys: "Esc", label: "dismiss", priority: 2 },
         ]
-      : [
-          { keys: "Enter", label: "run", priority: 0 },
-          { keys: "Esc", label: "dismiss", priority: 2 },
-        ];
-  const hints: KeyHint[] = [{ keys: "Enter", label: "send", priority: 0 }];
+      : [...run, { keys: "Esc", label: "dismiss", priority: 2 }];
+  const hints: KeyHint[] = [];
+  if (context.keys.enterSends !== false)
+    hints.push({ keys: "Enter", label: "send", priority: 0 });
   if (context.busy && context.keys.queue !== undefined)
     hints.push({ keys: context.keys.queue, label: "queue", priority: 0 });
   if (context.keys.newline !== undefined)

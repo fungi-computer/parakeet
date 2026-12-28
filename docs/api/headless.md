@@ -288,6 +288,7 @@ One key hint: the keys, what they do, and how much it matters (0 first).
 
 ```ts
 type ComposerKeys = Readonly<{
+  enterSends?: boolean;
   newline?: string;
   scroll?: string;
   queue?: string;

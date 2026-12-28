@@ -243,6 +243,33 @@ describe("key hints", () => {
       ),
     ).toBe("Enter send · / commands");
   });
+  it("say Enter makes the new line where it does not send", () => {
+    expect(
+      formatHints(
+        composerHints({
+          completion: { kind: "none" },
+          busy: false,
+          bindings: [],
+          keys: { enterSends: false, newline: "Enter" },
+        }),
+      ),
+    ).toBe("Enter newline · / commands");
+  });
+  it("promise no Enter in the command menu where Enter does not send", () => {
+    expect(
+      formatHints(
+        composerHints({
+          completion: completeSlash(
+            slashRegistry(gardenRuntime().runtime.snapshot()),
+            "/w",
+          ),
+          busy: false,
+          bindings: [],
+          keys: { enterSends: false, newline: "Enter" },
+        }),
+      ),
+    ).toBe("↑↓ choose · Tab complete · Esc dismiss");
+  });
   it("follow the composer state and the live bindings", () => {
     const idle = composerHints({
       completion: { kind: "none" },

@@ -173,9 +173,10 @@ it("keeps IME, normal Enter, and Shift+Enter submission semantics", () => {
   expect(busy.onAbort).toHaveBeenCalledTimes(1);
 });
 
-it("leaves Enter to insert a newline when the primary pointer is coarse", () => {
+/** A device as its media queries describe it; unnamed queries do not match. */
+function device(...matching: string[]) {
   vi.stubGlobal("matchMedia", (media: string) => ({
-    matches: media === "(pointer: coarse)",
+    matches: matching.includes(media),
     media,
     onchange: null,
     addListener: () => undefined,
@@ -184,12 +185,44 @@ it("leaves Enter to insert a newline when the primary pointer is coarse", () => 
     removeEventListener: () => undefined,
     dispatchEvent: () => false,
   }));
+}
+
+const windowsAgent =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36";
+const galaxyAgent =
+  "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36";
+
+function browser(userAgent: string) {
+  vi.spyOn(navigator, "userAgent", "get").mockReturnValue(userAgent);
+}
+
+it("sends on Enter on a touchscreen PC whose primary pointer is coarse", () => {
+  browser(windowsAgent);
+  device("(pointer: coarse)", "(any-pointer: fine)", "(any-hover: hover)");
+
+  const laptop = renderComposer();
+  const enterKey = enter(laptop.textarea);
+
+  expect(enterKey.defaultPrevented).toBe(true);
+  expect(laptop.onSend).toHaveBeenCalledExactlyOnceWith("steer");
+});
+
+it("leaves Enter to insert a newline on a phone that claims a mouse", () => {
+  browser(galaxyAgent);
+  device("(pointer: coarse)", "(any-pointer: fine)", "(any-hover: hover)");
 
   const phone = renderComposer();
   const enterKey = enter(phone.textarea);
 
   expect(phone.onSend).not.toHaveBeenCalled();
   expect(enterKey.defaultPrevented).toBe(false);
+});
+
+it("sends once when Enter is held down", () => {
+  const idle = renderComposer();
+  enter(idle.textarea);
+  enter(idle.textarea, { repeat: true });
+  expect(idle.onSend).toHaveBeenCalledTimes(1);
 });
 
 it("submits the send button as steer without passing its click event", () => {

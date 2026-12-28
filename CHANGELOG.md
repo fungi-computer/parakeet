@@ -1,5 +1,19 @@
 # @fungi.computer/parakeet
 
+## 0.33.4
+
+### Patch Changes
+
+- Changes since 0.33.3:
+
+  - fix(parakeet): keep the new line on phones that claim a mouse
+  - fix(parakeet): send on enter on a touchscreen pc
+
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/caps@0.28.2
+  - @fungi.computer/shiitake@0.33.6
+
 ## 0.33.3
 
 ### Patch Changes

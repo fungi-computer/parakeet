@@ -284,6 +284,8 @@ try {
   );
 
   const phonePage = await browser.newPage({
+    userAgent:
+      "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36",
     hasTouch: true,
     isMobile: true,
     viewport: { height: 844, width: 390 },
@@ -312,6 +314,37 @@ try {
     await phoneComposer.getByTestId("send-count").textContent(),
     "1",
   );
+  // A touchscreen PC: the primary pointer is coarse, yet a mouse or trackpad
+  // is there too. Touch emulation cannot say both, so Blink is told directly.
+  const laptopBrowser = await launchIsolatedChromium(chromium, [address.port], {
+    args: [
+      // Pointer bits: coarse 2, fine 4. Hover bits: none 1, hover 2.
+      "--blink-settings=primaryPointerType=2,availablePointerTypes=6,primaryHoverType=1,availableHoverTypes=3",
+    ],
+  });
+  try {
+    const laptop = await laptopBrowser.newPage();
+    await laptop.goto(`http://127.0.0.1:${address.port}/`, {
+      waitUntil: "load",
+    });
+    assert.deepEqual(
+      await laptop.evaluate(() =>
+        ["(pointer: coarse)", "(any-pointer: fine)"].map(
+          (query) => globalThis.matchMedia(query).matches,
+        ),
+      ),
+      [true, true],
+      "the emulated touch laptop is coarse first and also fine",
+    );
+    const composer = laptop.getByTestId("keyboard-composer");
+    const textarea = composer.locator("textarea");
+    await textarea.fill("Laptop message");
+    await textarea.press("Enter");
+    assert.equal(await composer.getByTestId("send-count").textContent(), "1");
+    assert.equal(await textarea.inputValue(), "");
+  } finally {
+    await laptopBrowser.close();
+  }
   const imageFile = {
     name: "reference.png",
     mimeType: "image/png",
@@ -466,7 +499,7 @@ try {
     }
   }
   process.stdout.write(
-    "desktop Enter sends; touch-primary Enter inserts a newline and Send submits; 390/480/1400px composer controls stay on one row.\n",
+    "desktop and touch-laptop Enter send; touch-primary Enter inserts a newline and Send submits; 390/480/1400px composer controls stay on one row.\n",
   );
 } finally {
   if (browser) await browser.close();

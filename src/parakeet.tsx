@@ -1,5 +1,6 @@
 import type { ClientEntryV1 } from "@fungi.computer/shiitake/client-entry";
 import { useCreditWaitLine } from "./use-credit-wait-line.js";
+import { expectsHardwareKeyboard } from "@fungi.computer/caps/lib/hardware-keyboard";
 import { Button } from "@fungi.computer/caps/components/button";
 import { FailureLine } from "@fungi.computer/caps/components/failure-line";
 import { SetupNotice } from "@fungi.computer/caps/blocks/setup-notice";
@@ -228,7 +229,10 @@ export function ParakeetView({
     enabled: visitor === undefined,
     commands: commands ?? ownCommands,
     origin: "browser",
-    keys: { newline: "Shift+Enter" },
+    // A touch-only keyboard has no Shift+Enter: there Enter makes the new line.
+    keys: expectsHardwareKeyboard()
+      ? { newline: "Shift+Enter" }
+      : { enterSends: false, newline: "Enter" },
     busy: useBusy(),
   });
   const clientActions = useClientActions(commands ?? ownCommands);

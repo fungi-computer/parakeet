@@ -26,6 +26,7 @@ function KeyboardComposerFixture() {
         onChange={setDraft}
         onSend={() => {
           setSends((count) => count + 1);
+          setDraft("");
         }}
         viewState={{ kind: "idle" }}
         status="idle"
