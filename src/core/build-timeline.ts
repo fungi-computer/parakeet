@@ -614,8 +614,8 @@ function offerSendNow(
 }
 
 /**
- * What a waiting message waits for, in the same words on every surface. Like
- * Pi, a run reads a steer message only after its running commands end.
+ * How a waiting message is named, in the same words on every surface. "Queued"
+ * covers a running command too: it sits on one line beside the send-now keys.
  */
 export function waitingMessageStatus(
   item: Readonly<{
@@ -626,8 +626,8 @@ export function waitingMessageStatus(
 ): string {
   if (item.offline === true) return "Reconnecting… sends when back";
   if (item.sendNow === "sent") return "Sending now…";
-  if (item.readAfterCommand === true)
-    return "Will be read when the running command ends";
+  if (item.sendNow !== undefined || item.readAfterCommand === true)
+    return "Queued";
   return "Waiting to send";
 }
 

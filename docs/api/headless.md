@@ -2374,8 +2374,8 @@ readonly `string`[]
 function waitingMessageStatus(item): string;
 ```
 
-What a waiting message waits for, in the same words on every surface. Like Pi, a
-run reads a steer message only after its running commands end.
+How a waiting message is named, in the same words on every surface. "Queued"
+covers a running command too: it sits on one line beside the send-now keys.
 
 #### Parameters
 

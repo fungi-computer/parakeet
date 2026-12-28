@@ -1,5 +1,22 @@
 # @fungi.computer/parakeet
 
+## 0.33.2
+
+### Patch Changes
+
+- Changes since 0.33.1:
+
+  - fix(spore): mark older waiting messages Queued and correct the PATH line
+  - fix(spore): show one line under a queued message
+
+- @fungi.computer/agar@0.57.2
+  - @fungi.computer/approvals@0.8.1
+  - @fungi.computer/bird-dog@0.3.32
+  - @fungi.computer/puffball@0.30.2
+  - @fungi.computer/shiitake@0.33.4
+  - @fungi.computer/knapsack@0.6.18
+  - @fungi.computer/session-wire@0.2.4
+
 ## 0.33.1
 
 ### Patch Changes

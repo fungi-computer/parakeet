@@ -188,7 +188,7 @@ it("offers the running Agent only messages a person sent", () => {
   });
 });
 
-it("says that a steer message is read when the running command ends, and only then", () => {
+it("names a message queued behind a run Queued, with or without a running command", () => {
   const waits = (
     messages: readonly SessionMessage[],
     activity = runningFacts({ activeTool: "execute" }),
@@ -208,12 +208,8 @@ it("says that a steer message is read when the running command ends, and only th
     ).flatMap((item) =>
       item.kind === "user_message" ? [waitingMessageStatus(item)] : [],
     );
-  const plain = ["Waiting to send", "Sending now…", "Waiting to send"];
-  expect(waits([prompt, call])).toEqual([
-    "Will be read when the running command ends",
-    "Sending now…",
-    "Waiting to send",
-  ]);
+  const plain = ["Queued", "Sending now…", "Queued"];
+  expect(waits([prompt, call])).toEqual(plain);
   // The Agent works on beside the command, or after it: it reads soon.
   expect(waits([prompt, call, stillRunning])).toEqual(plain);
   expect(waits([prompt, call, answer(5, "Built")], running)).toEqual(plain);
@@ -342,7 +338,9 @@ const sentIds = (view: Awaited<ReturnType<typeof open>>) =>
 it("Ctrl+Enter in an empty composer sends the newest waiting message now", async () => {
   const view = await open();
   expect(
-    view.container.textContent.split("Ctrl+Enter sends it now · Up to edit"),
+    view.container.textContent.split(
+      "Queued · Ctrl+Enter sends now · Up to edit",
+    ),
   ).toHaveLength(2);
   await view.ctrlEnter();
   expect(sentIds(view)).toEqual(["second"]);
@@ -380,5 +378,5 @@ it("offers the message again and says why when it could not be sent now", async 
   expect(view.toasts).toHaveLength(1);
   expect(view.toasts[0]).toMatchObject({ variant: "error" });
   expect(view.toasts[0]?.message).toContain("still waits its turn");
-  expect(view.container.textContent).toContain("Ctrl+Enter sends it now");
+  expect(view.container.textContent).toContain("Ctrl+Enter sends now");
 });

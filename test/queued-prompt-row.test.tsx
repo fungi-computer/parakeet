@@ -221,14 +221,16 @@ it("keeps one dimmed row per prompt until the Agent takes it, then snaps it in p
     row.querySelector('[data-speaker="user"]')?.getAttribute("data-pending") ===
     "true";
   // Every waiting state keeps the same element and announces its pending state.
-  const expectWaiting = (first: HTMLElement, second: HTMLElement) => {
+  const expectWaiting = (
+    first: HTMLElement,
+    second: HTMLElement,
+    label = "Waiting to send",
+  ) => {
     expect(rowOf("First while busy")).toBe(first);
     expect(rowOf("Second while busy")).toBe(second);
     for (const row of [first, second]) {
       expect(dimmed(row)).toBe(true);
-      expect(row.querySelector('[role="status"]')?.textContent).toBe(
-        "Waiting to send",
-      );
+      expect(row.querySelector('[role="status"]')?.textContent).toBe(label);
     }
   };
 
@@ -274,7 +276,7 @@ it("keeps one dimmed row per prompt until the Agent takes it, then snaps it in p
     await Promise.resolve();
   });
   await settle();
-  expectWaiting(first, second);
+  expectWaiting(first, second, "Queued");
 
   // The Agent takes the first prompt: the same row turns full strength.
   await act(async () => {
@@ -298,9 +300,7 @@ it("keeps one dimmed row per prompt until the Agent takes it, then snaps it in p
   expect(rowOf("Second while busy")).toBe(second);
   expect(dimmed(second)).toBe(true);
   expect(first.querySelector('[role="status"]')).toBeNull();
-  expect(second.querySelector('[role="status"]')?.textContent).toBe(
-    "Waiting to send",
-  );
+  expect(second.querySelector('[role="status"]')?.textContent).toBe("Queued");
 
   // A bounded reconnect can retain the owner's terminal without the older
   // message page. The accepted row must not remain an optimistic ghost.

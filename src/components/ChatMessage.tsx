@@ -30,7 +30,7 @@ export function PendingMessageStatus({
         </span>
         {sendNow === "newest" ? (
           <span className="pointer-coarse:hidden">
-            {" · Ctrl+Enter sends it now · Up to edit"}
+            {" · Ctrl+Enter sends now · Up to edit"}
           </span>
         ) : null}
       </div>
