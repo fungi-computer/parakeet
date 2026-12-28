@@ -252,6 +252,11 @@ it("keeps one dimmed row per prompt until the Agent takes it, then snaps it in p
   expect(rowOf("Second while busy")).toBe(second);
   expect(dimmed(first)).toBe(false);
   expect(dimmed(second)).toBe(false);
+  // The line stays: it must not go and come back between these answers.
+  for (const row of [first, second])
+    expect(row.querySelector('[role="status"]')?.textContent).toBe(
+      "Waiting to send",
+    );
 
   // Reported queued behind the running turn.
   const firstRequestId = requestIds.get("First while busy");

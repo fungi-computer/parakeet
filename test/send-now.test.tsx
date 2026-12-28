@@ -380,3 +380,53 @@ it("offers the message again and says why when it could not be sent now", async 
   expect(view.toasts[0]?.message).toContain("still waits its turn");
   expect(view.container.textContent).toContain("Ctrl+Enter sends now");
 });
+
+it("lets only a message that waits for something else say so", () => {
+  const admission = {
+    requestId: "request-sent",
+    content: "sent",
+    delivery: "steer" as const,
+  };
+  const waiting = (
+    queued: readonly SessionPendingPrompt[],
+    admissions: Parameters<typeof buildTimelineTail>[3] = [],
+    runCommandId?: string,
+    agentOccupied = false,
+  ) =>
+    buildTimelineTail(
+      buildDurableTimeline([]),
+      null,
+      queued,
+      admissions,
+      undefined,
+      runCommandId,
+      new Set(),
+      agentOccupied,
+    ).map((item) => item.kind === "user_message" && item.waits === true);
+  // On its way to a free Agent, at every step until its own run reads it.
+  expect(waiting([], [{ ...admission, status: "admitting" }])).toEqual([false]);
+  expect(
+    waiting([], [{ ...admission, status: "accepted", commandId: "sent" }]),
+  ).toEqual([false]);
+  expect(waiting([waitingPrompt("sent")])).toEqual([false]);
+  expect(waiting([waitingPrompt("sent")], [], "sent")).toEqual([false]);
+  // Held queued by the owner with nothing to wait behind, it says so only late.
+  expect(
+    buildTimelineTail(buildDurableTimeline([]), null, [waitingPrompt("sent")]),
+  ).toMatchObject([{ waits: "late" }]);
+  // Behind an earlier message, a running turn, other work or a lost connection.
+  expect(waiting([waitingPrompt("one"), waitingPrompt("two")])).toEqual([
+    false,
+    true,
+  ]);
+  expect(
+    waiting([], [{ ...admission, status: "admitting" }], "running-command"),
+  ).toEqual([true]);
+  expect(waiting([waitingPrompt("sent")], [], "running-command")).toEqual([
+    true,
+  ]);
+  expect(waiting([waitingPrompt("sent")], [], undefined, true)).toEqual([true]);
+  expect(waiting([], [{ ...admission, status: "queued-local" }])).toEqual([
+    true,
+  ]);
+});

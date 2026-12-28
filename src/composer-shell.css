@@ -137,10 +137,30 @@
   white-space: nowrap;
 }
 
-.parakeet-composer-busy {
+/* The dot's place is kept while it is away, so nothing beside it moves. */
+.parakeet-composer-busy-slot {
   display: flex;
   flex: none;
-  padding-inline: var(--spacing-xs);
+  align-items: center;
+  justify-content: center;
+  width: calc(var(--spacing-xs) * 2 + 0.75rem);
+}
+
+.parakeet-composer-busy {
+  display: flex;
+  animation: parakeet-sign-in 150ms ease-out;
+}
+
+@keyframes parakeet-sign-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .parakeet-composer-busy {
+    animation: none;
+  }
 }
 
 .parakeet-composer-row .composer-attention-label {

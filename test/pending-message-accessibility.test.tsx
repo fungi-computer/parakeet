@@ -40,6 +40,7 @@ function mount() {
 function message(
   status: UserMessageItem["status"],
   author: UserMessageItem["author"],
+  waits = status === "pending" || status === "queued",
 ): UserMessageItem {
   return {
     id: "same-message-row",
@@ -48,6 +49,7 @@ function message(
     text: "Keep these exact words",
     status,
     author,
+    ...(waits && { waits }),
   };
 }
 
@@ -117,6 +119,34 @@ describe.each(authors)("$label", ({ author }) => {
       }
     },
   );
+
+  it("keeps the waiting line's place, but not its words, for a short wait", () => {
+    vi.useFakeTimers();
+    try {
+      const view = mount();
+      view.render(message("pending", author));
+      const line = view.host.querySelector("[data-waiting]");
+      expect(line?.classList.contains("invisible")).toBe(true);
+      act(() => {
+        vi.advanceTimersByTime(399);
+      });
+      expect(line?.classList.contains("invisible")).toBe(true);
+      act(() => {
+        vi.advanceTimersByTime(1);
+      });
+      expect(view.host.querySelector("[data-waiting]")).toBe(line);
+      expect(line?.classList.contains("invisible")).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("says nothing of a message that is only on its way", () => {
+    const view = mount();
+    view.render(message("pending", author, false));
+    expect(view.host.querySelector('[role="status"]')).toBeNull();
+    expect(view.host.textContent).toContain("Keep these exact words");
+  });
 
   it("clears the pending announcement when the same row becomes confirmed", () => {
     const view = mount();

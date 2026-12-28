@@ -1120,6 +1120,8 @@ function createConversationAtoms(
         ? snapshot.activity.queue.commandId
         : undefined,
       get(sentNowAtom),
+      snapshot?.activity.queue.state === "queued" &&
+        snapshot.activity.queue.runningWork !== null,
     );
   });
   const timelineAtom = atom<

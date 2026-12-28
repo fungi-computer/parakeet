@@ -877,6 +877,7 @@ type ParakeetUserMessageItem = Readonly<{
   status: "pending" | "accepted" | "queued" | "failed" | "confirmed";
   delivery?: PromptDelivery;
   sendNow?: "offered" | "newest" | "sent";
+  waits?: true | "late";
   readAfterCommand?: true;
   error?: string;
   at?: number;

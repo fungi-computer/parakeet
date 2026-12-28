@@ -198,18 +198,19 @@ try {
           .locator('[data-speaker="user"]')
           .filter({ hasText: "Hello? We are having some issues" });
         await sent.waitFor();
-        await sent.getByText(/Waiting to send|Reconnecting/u).waitFor();
+        // On its way to a free Agent: the footer's dot says so, not the row.
+        await page.locator(".parakeet-composer-busy").waitFor();
         await page.waitForTimeout(300);
         const message = await rect(sent);
         const rows = page.locator("[data-client-entry]");
         for (let at = 0; at < (await rows.count()); at++)
           assert.ok(
             !overlaps(message, await rect(rows.nth(at))),
-            `${label}: the queued message overlaps footer row ${String(at)}`,
+            `${label}: the sent message overlaps footer row ${String(at)}`,
           );
         assert.ok(
           !overlaps(message, await rect(page.locator(".chat-composer"))),
-          `${label}: the queued message overlaps the composer`,
+          `${label}: the sent message overlaps the composer`,
         );
         const text = await page.locator("body").innerText();
         assert.ok(!text.includes("/goal"), `${label}: no slash-command text`);

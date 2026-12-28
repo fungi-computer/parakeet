@@ -160,7 +160,7 @@ export const TimelineItem = memo(function TimelineItem({
               data-author={item.author.id}
             >
               <PendingMessageStatus
-                pending={pending}
+                waits={item.waits ?? false}
                 offline={offline}
                 sendNow={item.sendNow}
                 readAfterCommand={item.readAfterCommand}
@@ -217,6 +217,7 @@ export const TimelineItem = memo(function TimelineItem({
           {/* Awaiting admission and owner-queued prompts share the same fade. */}
           <ChatMessage
             pending={pending}
+            waits={item.waits}
             offline={offline}
             sendNow={item.sendNow}
             readAfterCommand={item.readAfterCommand}

@@ -598,10 +598,14 @@ export function buildDurableTimeline(
 function offerSendNow(
   waiting: UserMessageItem[],
   sentNow: ReadonlySet<string>,
+  runCommandId: string,
 ): void {
-  const newest = waiting.map(sendable).lastIndexOf(true);
+  // The run's own message is being read already.
+  const offered = (item: UserMessageItem) =>
+    sendable(item) && item.commandId !== runCommandId;
+  const newest = waiting.map(offered).lastIndexOf(true);
   for (const [index, item] of waiting.entries())
-    if (sendable(item))
+    if (offered(item))
       waiting[index] = {
         ...item,
         sendNow:
@@ -631,6 +635,27 @@ export function waitingMessageStatus(
   return "Waiting to send";
 }
 
+/**
+ * Mark the messages, in the order they are shown, that wait for something
+ * else. The first one sent to a free Agent is only on its way.
+ */
+function markWaiting(
+  items: readonly UserMessageItem[],
+  runCommandId: string | undefined,
+  agentOccupied: boolean,
+): readonly UserMessageItem[] {
+  return items.map((item, index) => {
+    const offline = item.status === "queued" && item.commandId === undefined;
+    const ownRun =
+      runCommandId !== undefined && item.commandId === runCommandId;
+    const behind = runCommandId !== undefined || agentOccupied || index > 0;
+    if (offline || (behind && !ownRun)) return { ...item, waits: true };
+    return item.status === "queued" && !ownRun
+      ? { ...item, waits: "late" }
+      : item;
+  });
+}
+
 function sendable(item: UserMessageItem): boolean {
   return item.origin === undefined && item.author?.kind !== "agent";
 }
@@ -646,6 +671,8 @@ export function buildTimelineTail(
   runCommandId?: string,
   /** Messages this client already sent now. */
   sentNow: ReadonlySet<string> = new Set(),
+  /** The Agent is busy with other work than this Session's. */
+  agentOccupied = false,
 ): readonly TimelineItem[] {
   const visibleProgress =
     progress === null ||
@@ -683,7 +710,7 @@ export function buildTimelineTail(
           : { ...queuedItem, delivery: prompt.delivery };
     items.push(withRequestId(waiting, prompt.requestId));
   }
-  if (runCommandId !== undefined) offerSendNow(items, sentNow);
+  if (runCommandId !== undefined) offerSendNow(items, sentNow, runCommandId);
   for (const admission of admissions) {
     if (
       durable.requestIds.has(admission.requestId) ||
@@ -727,11 +754,17 @@ export function buildTimelineTail(
     ...(visibleProgress === undefined
       ? []
       : [progressItem(visibleProgress, runCommandId)]),
-    ...items.filter(
-      (item) => item.status !== "failed" && item.delivery === "steer",
-    ),
-    ...items.filter(
-      (item) => item.status !== "failed" && item.delivery !== "steer",
+    ...markWaiting(
+      [
+        ...items.filter(
+          (item) => item.status !== "failed" && item.delivery === "steer",
+        ),
+        ...items.filter(
+          (item) => item.status !== "failed" && item.delivery !== "steer",
+        ),
+      ],
+      runCommandId,
+      agentOccupied,
     ),
     ...items.filter((item) => item.status === "failed"),
   ];

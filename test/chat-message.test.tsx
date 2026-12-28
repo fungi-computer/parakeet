@@ -4,9 +4,9 @@ import { describe, expect, it } from "vitest";
 import { ChatMessage } from "../src/components/ChatMessage.js";
 
 describe("the simple transcript", () => {
-  it("announces a pending user message without relying on opacity", () => {
+  it("says in words that a user message waits, and nothing while it is only on its way", () => {
     const pending = renderToStaticMarkup(
-      <ChatMessage speaker="user" pending>
+      <ChatMessage speaker="user" pending waits>
         Keep these words
       </ChatMessage>,
     );
@@ -14,7 +14,9 @@ describe("the simple transcript", () => {
     expect(pending).toContain("Waiting to send");
     expect(
       renderToStaticMarkup(
-        <ChatMessage speaker="user">Keep these words</ChatMessage>,
+        <ChatMessage speaker="user" pending>
+          Keep these words
+        </ChatMessage>,
       ),
     ).not.toContain("Waiting to send");
   });

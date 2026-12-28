@@ -1022,19 +1022,42 @@ function renderBusy(
     cards: () => [...container.querySelectorAll('[data-kind="work"]')],
     text: () => container.textContent,
     busy: () => container.querySelector(".parakeet-composer-busy"),
+    slot: () => container.querySelector(".parakeet-composer-busy-slot"),
     said: () =>
       container.querySelector("[data-busy-announcement]")?.textContent,
   };
 }
 
+/** A sign shows once its state has lasted long enough not to flash. */
+function waitForDot() {
+  act(() => {
+    vi.advanceTimersByTime(400);
+  });
+}
+
 it("renders nothing of the busy sign when nothing runs", () => {
   const idle = renderBusy({ kind: "idle" });
+  expect(idle.slot()).not.toBeNull();
   expect(idle.busy()).toBeNull();
   expect(idle.said()).toBe("");
 });
 
-it("shows a running turn as a dot with words only for screen readers", () => {
+it("keeps the dot's place, and shows no dot for a turn too short to see", () => {
+  vi.useFakeTimers();
   const turn = renderBusy({ kind: "thinking" });
+  expect(turn.slot()).not.toBeNull();
+  act(() => {
+    vi.advanceTimersByTime(399);
+  });
+  expect(turn.busy()).toBeNull();
+  vi.useRealTimers();
+});
+
+it("shows a running turn as a dot with words only for screen readers", () => {
+  vi.useFakeTimers();
+  const turn = renderBusy({ kind: "thinking" });
+  waitForDot();
+  vi.useRealTimers();
   expect(turn.busy()?.textContent).toBe("");
   expect(turn.busy()?.closest(".parakeet-composer-trailing")).not.toBeNull();
   expect(turn.said()).toBe("Agent is busy");
@@ -1053,10 +1076,10 @@ it("draws approved work as a card with its time, and only a dot below", () => {
   const [card] = active.cards();
   expect(card?.textContent).toBe("Prints: make picture one12s");
   expect(card?.querySelector("button")).toBeNull();
-  expect(active.busy()?.textContent).toBe("");
   act(() => {
     vi.advanceTimersByTime(1000);
   });
+  expect(active.busy()?.textContent).toBe("");
   expect(card?.textContent).toBe("Prints: make picture one13s");
   expect(active.said()).toBe("Approved work running: Prints: make picture one");
   vi.useRealTimers();
@@ -1102,6 +1125,7 @@ it("keeps the cause of failed work on its card, with no time or busy dot", () =>
 });
 
 it("keeps the busy dot beside Send where there is no footer", () => {
+  vi.useFakeTimers();
   const container = document.createElement("div");
   const root = createRoot(container);
   roots.add(root);
@@ -1120,7 +1144,11 @@ it("keeps the busy dot beside Send where there is no footer", () => {
       />,
     );
   });
+  waitForDot();
+  vi.useRealTimers();
   expect(
-    container.querySelector(".caps-composer-bar > .parakeet-composer-busy"),
+    container.querySelector(
+      ".caps-composer-bar > .parakeet-composer-busy-slot > .parakeet-composer-busy",
+    ),
   ).not.toBeNull();
 });

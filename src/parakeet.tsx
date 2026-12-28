@@ -66,6 +66,7 @@ import {
 import type { ParakeetToast } from "./commands/interactions.js";
 import { runStopSentence } from "./core/stop-cause.js";
 import { ClientRows } from "./components/ClientRows.js";
+import { useQuietSign } from "./components/ComposerBusy.js";
 import { useClientActions } from "./client-contributions.js";
 import { placeClientTimeline } from "./core/client-timeline.js";
 import type { RowV1 } from "@fungi.computer/gills";
@@ -80,6 +81,7 @@ import {
   AnswerWaitContext,
   RetriedCallsContext,
 } from "./components/ToolGroup.js";
+import { useKeptSpace } from "./components/use-kept-space.js";
 import { TimelineItem } from "./components/TimelineItem.js";
 import { MarkdownPolicyContext } from "./components/MarkdownRenderer.js";
 
@@ -687,6 +689,7 @@ function ConversationTimeline({
   // key other than End), never a measurement or a clamped scroll correction.
   // A chat opens at its newest message, also when its rows are already read.
   const followingToLatest = useRef(true);
+  useKeptSpace(timeline, scrollerRef, followingToLatest);
   const totalSize = timeline.getTotalSize();
   // A new row reaches past the list until it is measured. The end then comes
   // back, and the browser takes the scroller along before it reports that.
@@ -1071,25 +1074,13 @@ function ConversationTimeline({
             </div>
           ) : null}
         </div>
-        {liveTurnRunning && turnStepSaysMore(viewState.kind) ? (
-          <div
-            role="status"
-            data-turn-step={viewState.kind}
-            className="parakeet-turn-progress"
-          >
-            {viewState.kind === "compacting"
-              ? "Compacting conversation…"
-              : viewState.kind === "retrying"
-                ? retryLine(
-                    viewState,
-                    count === 0 ? undefined : itemAt(count - 1),
-                    creditWait,
-                  )
-                : viewState.kind === "cancelling"
-                  ? "Stopping…"
-                  : "Waiting to start…"}
-          </div>
-        ) : null}
+        <TurnProgress
+          step={turnStep(
+            viewState,
+            count === 0 ? undefined : itemAt(count - 1),
+            creditWait,
+          )}
+        />
         {count > 0 ? (
           <ScrollToBottomBlob
             direction="forward"
@@ -1104,20 +1095,57 @@ function ConversationTimeline({
   );
 }
 
-/** A plain running turn is the composer's dot; only these steps add words. */
-function turnStepSaysMore(kind: ParakeetSessionViewState["kind"]): boolean {
+type TurnStep = Readonly<{
+  kind: ParakeetSessionViewState["kind"];
+  words: string;
+}>;
+
+/**
+ * A plain running or queued turn is the composer's dot, and a waiting message
+ * says so in its own row; only these steps add words.
+ */
+function turnStep(
+  viewState: ParakeetSessionViewState,
+  lastItem: TimelineRow | undefined,
+  creditWait: string | undefined,
+): TurnStep | undefined {
+  switch (viewState.kind) {
+    case "compacting":
+      return { kind: "compacting", words: "Compacting conversation…" };
+    case "retrying":
+      return {
+        kind: "retrying",
+        words: retryLine(viewState, lastItem, creditWait),
+      };
+    case "cancelling":
+      return { kind: "cancelling", words: "Stopping…" };
+    default:
+      return undefined;
+  }
+}
+
+/** The line under the timeline; a step too short to read never takes one. */
+function TurnProgress({ step }: Readonly<{ step: TurnStep | undefined }>) {
+  const shown = useQuietSign(step !== undefined);
+  // A step that ends keeps its words for as long as its line stays.
+  const last = useRef(step);
+  if (step !== undefined) last.current = step;
+  if (!shown || last.current === undefined) return null;
   return (
-    kind === "compacting" ||
-    kind === "retrying" ||
-    kind === "cancelling" ||
-    kind === "queued"
+    <div
+      role="status"
+      data-turn-step={last.current.kind}
+      className="parakeet-turn-progress"
+    >
+      {last.current.words}
+    </div>
   );
 }
 
 /** The wait before another try. The failed reply above it already says why. */
 function retryLine(
   retry: Extract<ParakeetSessionViewState, { kind: "retrying" }>,
-  lastItem: ReturnType<typeof useTimeline>["settled"][number] | undefined,
+  lastItem: TimelineRow | undefined,
   creditWait: string | undefined,
 ): string {
   if (creditWait !== undefined) return `${creditWait} Stop ends the wait.`;

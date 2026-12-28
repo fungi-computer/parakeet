@@ -1,5 +1,20 @@
 # @fungi.computer/parakeet
 
+## 0.33.5
+
+### Patch Changes
+
+- Changes since 0.33.4:
+
+  - fix(parakeet): pay held space back as a reply grows
+  - fix(parakeet): export the held space's types
+  - fix(parakeet): never move the thread back when a waiting line goes
+  - fix(parakeet): regenerate the API notes for waiting lines
+  - fix(parakeet): give an answered message its space back
+  - fix(parakeet): keep a waiting line's place while the row is shown
+  - fix(parakeet): keep a waiting line long enough to read
+  - fix(parakeet): show nothing that flashes when a message is sent
+
 ## 0.33.4
 
 ### Patch Changes

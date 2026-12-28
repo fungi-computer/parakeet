@@ -42,6 +42,8 @@
     "package/dist/components/CompletionMenu.js",
     "package/dist/components/ComposerBusy.d.ts",
     "package/dist/components/ComposerBusy.js",
+    "package/dist/components/use-kept-space.d.ts",
+    "package/dist/components/use-kept-space.js",
     "package/dist/components/ComposerModelKey.d.ts",
     "package/dist/components/ComposerModelKey.js",
     "package/dist/components/ComposerShell.d.ts",

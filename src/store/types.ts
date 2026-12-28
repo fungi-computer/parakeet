@@ -55,6 +55,14 @@ export type UserMessageItem = Readonly<{
    * the one the shortcut sends, `sent` one the person already sent now.
    */
   sendNow?: "offered" | "newest" | "sent";
+  /**
+   * The message waits for something else: a running turn, an earlier message,
+   * the Agent's other work or a lost connection. Absent while it is only on
+   * its way to an Agent that is free, which nobody needs to read about.
+   * `late` is a message the owner holds queued for no such reason: it says so
+   * only when that lasts, so there is still a way to cancel it.
+   */
+  waits?: true | "late";
   /** A steer message the run reads once its running command ends. */
   readAfterCommand?: true;
   /** Admission failure presented by the headless composer. */

@@ -484,6 +484,16 @@ function ComposerSettingsAction({
   );
 }
 
+/** A turn runs, or a message is on its way to one: the dot shows it all. */
+function agentIsBusy(
+  status: ParakeetStatus,
+  viewState: ParakeetSessionViewState,
+): boolean {
+  return (
+    turnIsRunning(viewState.kind) || status === "sending" || status === "queued"
+  );
+}
+
 /**
  * Session controls and Settings content; ComposerShell owns their row.
  */
@@ -533,7 +543,7 @@ function useComposerRow({
     ({ alias }) => slash?.available(alias) === true,
   );
   const work = slash?.interactions.work ?? [];
-  const running = turnIsRunning(viewState.kind);
+  const running = agentIsBusy(status, viewState);
   const items: StatusTrayItem[] =
     usageText === undefined &&
     contextText === undefined &&
@@ -987,7 +997,7 @@ export const ChatComposer = memo(function ChatComposer({
       </div>
       <div aria-live="polite" className="sr-only" data-busy-announcement>
         {busyAnnouncement(
-          turnIsRunning(viewState.kind),
+          agentIsBusy(status, viewState),
           slash?.interactions.work ?? [],
         )}
       </div>
@@ -1027,7 +1037,10 @@ export const ChatComposer = memo(function ChatComposer({
           row === undefined ? (
             // A visitor has no footer row: the dot stands beside Send.
             <>
-              <ComposerBusy running={turnIsRunning(viewState.kind)} work={[]} />
+              <ComposerBusy
+                running={agentIsBusy(status, viewState)}
+                work={[]}
+              />
               {sendAction}
             </>
           ) : undefined
