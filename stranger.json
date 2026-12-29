@@ -6,6 +6,8 @@
     "package/dist/account-commands.js",
     "package/dist/agent-head.d.ts",
     "package/dist/agent-head.js",
+    "package/dist/agent-mood.d.ts",
+    "package/dist/agent-mood.js",
     "package/dist/client-contributions.d.ts",
     "package/dist/client-contributions.js",
     "package/dist/commands/advertised.d.ts",

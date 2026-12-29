@@ -1,5 +1,24 @@
 # @fungi.computer/parakeet
 
+## 0.34.0
+
+### Minor Changes
+
+- Changes since 0.33.6:
+
+  - fix(parakeet): list the agent mood files in the packed package
+  - feat(tourtois): wear the last opened chat's Agent in the top bar
+
+### Patch Changes
+
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar@0.59.0
+  - @fungi.computer/approvals@0.8.2
+  - @fungi.computer/knapsack@0.6.20
+  - @fungi.computer/session-wire@0.2.6
+  - @fungi.computer/shiitake@0.33.8
+
 ## 0.33.6
 
 ### Patch Changes

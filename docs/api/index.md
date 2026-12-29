@@ -663,6 +663,7 @@ type ParakeetViewProps = Readonly<{
   onLink?: (href) => boolean;
   onOpen?: (target) => void;
   onAgentRenamed?: () => void;
+  onWaitingChange?: (waiting) => void;
   empty?: ReactNode;
   hostFacts?: ParakeetHostFacts;
   autoFocus?: boolean;

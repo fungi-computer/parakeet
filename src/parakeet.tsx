@@ -182,6 +182,8 @@ export type ParakeetViewProps = Readonly<{
   onOpen?: ((target: NonNullable<RowV1["open"]>) => void) | undefined;
   /** The Agent renamed itself in this conversation; refresh any copy of its name. */
   onAgentRenamed?: (() => void) | undefined;
+  /** An approval or question opened that a person must answer, or was answered. */
+  onWaitingChange?: ((waiting: boolean) => void) | undefined;
   /** Optional caller-owned empty conversation state. */
   empty?: ReactNode | undefined;
   /** What the host knows: model setup, billing and starter prompts. */
@@ -219,6 +221,7 @@ export function ParakeetView({
   onLink,
   onOpen,
   onAgentRenamed,
+  onWaitingChange,
 }: ParakeetViewProps): ReactElement {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   // Opening a conversation puts the caret in the composer; a click elsewhere keeps it.
@@ -384,6 +387,7 @@ export function ParakeetView({
             composerActionVariant={composerActionVariant}
             placeholder={placeholder}
             slash={slash}
+            onWaitingChange={onWaitingChange}
           />
         </div>
         {visitor === undefined ? (
@@ -1302,9 +1306,10 @@ function ConversationComposer({
   composerActionVariant,
   placeholder,
   slash,
+  onWaitingChange,
 }: Pick<
   ParakeetViewProps,
-  "visitor" | "composerActionVariant" | "placeholder"
+  "visitor" | "composerActionVariant" | "placeholder" | "onWaitingChange"
 > &
   Readonly<{
     slash: SlashCommandController;
@@ -1348,6 +1353,18 @@ function ConversationComposer({
     hostFacts.modelSetup?.state === "missing"
       ? hostFacts.connectModel
       : undefined;
+  // Only an open item a person must answer waits on you, as in the TUI.
+  const waitingOnYou =
+    slash.awaiting.total > 0 ||
+    slash.interactions.approvals.cards.length > 0 ||
+    contributions.some(({ value }) =>
+      value.panel.some(
+        (row) => row.tone === "attention" && (row.actions?.length ?? 0) > 0,
+      ),
+    );
+  useEffect(() => {
+    onWaitingChange?.(waitingOnYou);
+  }, [onWaitingChange, waitingOnYou]);
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -1401,15 +1418,7 @@ function ConversationComposer({
     showFooter: visitor === undefined,
     status: sessionStatus.status,
     viewState: sessionStatus.viewState,
-    // Only an open item a person must answer waits on you, as in the TUI.
-    waitingOnYou:
-      slash.awaiting.total > 0 ||
-      slash.interactions.approvals.cards.length > 0 ||
-      contributions.some(({ value }) =>
-        value.panel.some(
-          (row) => row.tone === "attention" && (row.actions?.length ?? 0) > 0,
-        ),
-      ),
+    waitingOnYou,
     textareaRef,
     model: composerModel(hostFacts, timeline),
     usage: timeline.usage,
