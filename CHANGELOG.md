@@ -1,5 +1,16 @@
 # @fungi.computer/parakeet
 
+## 0.34.2
+
+### Patch Changes
+
+- Changes since 0.34.1:
+
+  - fix(repo): pack an injected package after its files are synchronized
+
+- Updated dependencies
+  - @fungi.computer/caps@0.29.1
+
 ## 0.34.1
 
 ### Patch Changes
