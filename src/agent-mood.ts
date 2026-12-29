@@ -5,69 +5,83 @@
  * @packageDocumentation
  */
 import type { AgentActivityPhase } from "@fungi.computer/agar";
+import type { FacePerformance } from "@fungi.computer/sprite-zdog/performance";
+import {
+  faceMotion,
+  type FaceManner,
+  type FaceMotion,
+  type FaceTouch,
+} from "./agent-gestures.js";
+export type { FaceTouch } from "./agent-gestures.js";
 
 /** A phase must last this long to be shown, and then stays this long. */
 const CHAT_HOLD_MS = 400;
-/** One step of the thinking dance. */
-const CHAT_DANCE_MS = 400;
 /** How long the face shows that a turn ended. */
 const CHAT_REACTION_MS = 2_000;
 /** After this long with nothing new, the face dozes. */
 const CHAT_QUIET_MS = 30_000;
 
 /** How the top bar's face is drawn, and when that changes by itself. */
-export type ChatMood = Readonly<{
-  activity:
-    "idle" | "listening" | "processing" | "thinking" | "speaking" | "error";
-  expression:
-    "normal" | "confused" | "nervous" | "happy" | "dead" | "sad" | "sleepy";
+type ChatMood = Readonly<{
+  activity: NonNullable<ChatFace["mood"]>["activity"];
+  expression: NonNullable<ChatFace["mood"]>["expression"];
+  /** The pose and small gestures that go with it. */
+  manner: FaceManner;
   /** Milliseconds into the phase at which to read again; null holds. */
   until: number | null;
 }>;
 
-const working = {
-  typing: { activity: "listening", expression: "normal" },
-  sending: { activity: "processing", expression: "normal" },
-  queued: { activity: "processing", expression: "normal" },
-  thinking: { activity: "thinking", expression: "normal" },
-  compacting: { activity: "thinking", expression: "normal" },
-  tool: { activity: "processing", expression: "confused" },
-  responding: { activity: "speaking", expression: "normal" },
-  retrying: { activity: "thinking", expression: "nervous" },
+/** Work keeps one face from start to end, so a busy turn does not flicker. */
+const thinking = {
+  activity: "thinking",
+  expression: "normal",
+  manner: "thinking",
+} as const;
+const doing = {
+  activity: "processing",
+  expression: "normal",
+  manner: "doing",
+} as const;
+const busy = {
+  typing: { activity: "listening", expression: "normal", manner: "reading" },
+  sending: thinking,
+  queued: thinking,
+  thinking,
+  compacting: thinking,
+  tool: doing,
+  retrying: { ...thinking, expression: "nervous" },
+  responding: {
+    activity: "speaking",
+    expression: "normal",
+    manner: "talking",
+  },
+  // Waiting on the person never dozes; a status dot says so too.
+  waiting: { activity: "idle", expression: "normal", manner: "asking" },
 } as const;
 
-/**
- * The face for a phase shown for `elapsed` milliseconds. While thinking it
- * dances: each change of expression hops with that expression's own motion,
- * over the thinking sway. A person who asked for less motion sees it hold.
- */
-export function chatMood(
-  phase: AgentActivityPhase,
-  elapsed: number,
-  still: boolean,
-): ChatMood {
-  if ((phase === "thinking" || phase === "compacting") && !still) {
-    const beat = Math.floor(elapsed / CHAT_DANCE_MS);
-    return {
-      activity: "thinking",
-      expression: beat % 2 === 0 ? "normal" : "happy",
-      until: (beat + 1) * CHAT_DANCE_MS,
-    };
-  }
-  // Waiting on the person is calm and never dozes; a status dot says so.
-  if (phase === "waiting")
-    return { activity: "idle", expression: "normal", until: null };
+/** The face for a phase shown for `elapsed` milliseconds. */
+function chatMood(phase: AgentActivityPhase, elapsed: number): ChatMood {
   if (phase !== "idle" && phase !== "done" && phase !== "failed")
-    return { ...working[phase], until: null };
-  if (phase !== "idle" && elapsed < CHAT_REACTION_MS)
-    return phase === "done"
-      ? { activity: "idle", expression: "happy", until: CHAT_REACTION_MS }
-      : { activity: "error", expression: "dead", until: CHAT_REACTION_MS };
+    return { ...busy[phase], until: null };
+  if (phase === "done" && elapsed < CHAT_REACTION_MS)
+    return {
+      activity: "idle",
+      expression: "happy",
+      manner: "pleased",
+      until: CHAT_REACTION_MS,
+    };
   if (elapsed >= CHAT_QUIET_MS)
-    return { activity: "idle", expression: "sleepy", until: null };
+    return {
+      activity: "idle",
+      expression: "sleepy",
+      manner: "dozing",
+      until: null,
+    };
   return {
     activity: "idle",
-    expression: phase === "failed" ? "sad" : "normal",
+    ...(phase === "failed"
+      ? { expression: "sad", manner: "sorry" }
+      : { expression: "normal", manner: "resting" }),
     until: CHAT_QUIET_MS,
   };
 }
@@ -102,6 +116,7 @@ export type ChatFaceState = Readonly<{
   shownAt: number;
   next: AgentActivityPhase | null;
   nextSince: number;
+  motion: FaceMotion | null;
 }>;
 
 /** No face drawn yet. */
@@ -110,25 +125,34 @@ export const unshownChat: ChatFaceState = {
   shownAt: 0,
   next: null,
   nextSince: 0,
+  motion: null,
 };
 
 /** One reading of the face. */
 export type ChatFace = Readonly<{
   state: ChatFaceState;
-  mood: ChatMood | null;
+  /** Null while no chat says anything: the Agent's own look, at rest. */
+  mood: Readonly<{
+    activity: "idle" | "listening" | "processing" | "thinking" | "speaking";
+    expression: "normal" | "nervous" | "happy" | "sad" | "sleepy";
+  }> | null;
+  /** The pose and gesture to draw; a new object is a new gesture. */
+  performance: FacePerformance;
+  /** When to read again with no new report. */
   wakeAt: number | null;
 }>;
 
 /**
  * The face at `now`, given what the chat reports. A phase is drawn
  * once it has lasted, so a quick wait does not flicker, and each one drawn
- * stays at least as long. `wakeAt` is when to read again with no new report.
+ * stays at least as long. `still` is for a person who asked for less motion,
+ * and `touch` is what they just did to the face.
  */
 export function chatFace(
   state: ChatFaceState,
   reported: AgentActivityPhase | null,
   now: number,
-  still: boolean,
+  options: Readonly<{ still: boolean; touch?: FaceTouch | undefined }>,
 ): ChatFace {
   let { shown, shownAt, next, nextSince } = state;
   if (reported !== next) {
@@ -140,14 +164,22 @@ export function chatFace(
     shown = next;
     shownAt = now;
   }
-  const mood = shown === null ? null : chatMood(shown, now - shownAt, still);
+  const mood = shown === null ? null : chatMood(shown, now - shownAt);
+  const motion = faceMotion(
+    state.motion,
+    mood?.manner ?? "resting",
+    now,
+    options,
+  );
   const wakes = [
     ...(next === shown ? [] : [due]),
     ...(mood?.until ? [shownAt + mood.until] : []),
+    ...(motion.next === null ? [] : [motion.next]),
   ];
   return {
-    state: { shown, shownAt, next, nextSince },
-    mood,
+    state: { shown, shownAt, next, nextSince, motion },
+    mood: mood && { activity: mood.activity, expression: mood.expression },
+    performance: motion.performance,
     wakeAt: wakes.length === 0 ? null : Math.min(...wakes),
   };
 }

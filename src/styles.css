@@ -184,12 +184,6 @@
   );
 }
 
-/* The turn's accent rail (the prompt's primary bar) continues through its
- * tool rows instead of stopping at the prompt. */
-[data-parakeet-entry="tool_group"] {
-  border-inline-start: 3px solid var(--color-primary);
-}
-
 .text-dim {
   color: var(--stipe-fg-muted);
 }

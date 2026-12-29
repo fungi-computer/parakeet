@@ -2943,8 +2943,8 @@ function sessionStateLabel(
   waitingOnYou?,
 ):
   | "unknown"
-  | "idle"
   | "thinking"
+  | "idle"
   | "failed"
   | "streaming"
   | "cancelling"
@@ -2964,7 +2964,7 @@ Activity only: queued messages belong in the transcript, never in this label.
 
 #### Returns
 
-\| `"unknown"` \| `"idle"` \| `"thinking"` \| `"failed"` \| `"streaming"` \|
+\| `"unknown"` \| `"thinking"` \| `"idle"` \| `"failed"` \| `"streaming"` \|
 `"cancelling"` \| `"executing"` \| `"waiting on you"` \| `"waiting for credit"`
 
 ---

@@ -112,11 +112,12 @@ The interaction to draw and the page's close callback.
 
 ```ts
 type AvatarState = Readonly<
-  Pick<AvatarPresentation, "activity" | "expression">
+  Pick<AvatarPresentation, "activity" | "expression" | "performance">
 >;
 ```
 
-The current activity and expression supplied to a live avatar.
+The current activity and expression supplied to a live avatar, and the
+performance it plays, if the host directs its motion.
 
 ---
 

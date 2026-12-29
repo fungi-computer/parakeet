@@ -4,6 +4,8 @@
     "package/README.md",
     "package/dist/account-commands.d.ts",
     "package/dist/account-commands.js",
+    "package/dist/agent-gestures.d.ts",
+    "package/dist/agent-gestures.js",
     "package/dist/agent-head.d.ts",
     "package/dist/agent-head.js",
     "package/dist/agent-mood.d.ts",

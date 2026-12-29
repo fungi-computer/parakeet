@@ -764,8 +764,8 @@ try {
     gapBelowTail >= 6 && gapBelowTail <= 10,
     `no spare room under the last message at the end: ${String(gapBelowTail)}px`,
   );
-  // Tool output fades at its scroll edges, and the turn's accent rail runs
-  // through the tool row.
+  // Tool output fades at its scroll edges. The accent rail belongs to the
+  // person's message, never to a tool row.
   assert.equal(
     await tail.evaluate(
       (node) => globalThis.getComputedStyle(node).animationName,
@@ -779,7 +779,7 @@ try {
       .evaluate(
         (node) => globalThis.getComputedStyle(node).borderInlineStartWidth,
       ),
-    "3px",
+    "0px",
   );
   await page.waitForFunction(() => {
     const node = globalThis.document.querySelector("[data-chat-scroller]");

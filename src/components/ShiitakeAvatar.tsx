@@ -10,9 +10,12 @@ import { memo, useMemo } from "react";
 import { avatarPresentation } from "./avatar-presentation.js";
 import { shiitakeSprite } from "./sprite-service.js";
 
-/** The current activity and expression supplied to a live avatar. */
+/**
+ * The current activity and expression supplied to a live avatar, and the
+ * performance it plays, if the host directs its motion.
+ */
 export type AvatarState = Readonly<
-  Pick<AvatarPresentation, "activity" | "expression">
+  Pick<AvatarPresentation, "activity" | "expression" | "performance">
 >;
 
 /**

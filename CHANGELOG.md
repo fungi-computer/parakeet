@@ -1,5 +1,27 @@
 # @fungi.computer/parakeet
 
+## 0.35.0
+
+### Minor Changes
+
+- Changes since 0.34.3:
+
+  - fix(parakeet): draw the coral rail on user messages only
+  - feat(tourtois): make the working face read at a glance
+  - feat(tourtois): give the top bar's face small, calm gestures
+
+### Patch Changes
+
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar@0.59.1
+  - @fungi.computer/caps@0.30.1
+  - @fungi.computer/sprite-zdog@0.4.0
+  - @fungi.computer/knapsack@0.6.21
+  - @fungi.computer/session-wire@0.2.7
+  - @fungi.computer/shiitake@0.33.10
+
 ## 0.34.3
 
 ### Patch Changes
