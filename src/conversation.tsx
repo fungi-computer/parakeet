@@ -8,7 +8,10 @@ import {
   type ConversationScope,
 } from "./conversation-scope.js";
 import { nanoid } from "@fungi.computer/cairn";
-import { ShiitakeError } from "@fungi.computer/session-wire";
+import {
+  isSelectionRefusal,
+  ShiitakeError,
+} from "@fungi.computer/session-wire";
 import {
   type PromptDelivery,
   type PromptCommand,
@@ -1402,6 +1405,12 @@ function createConversationAtoms(
             set(refuseSecretAtom, admission);
             return;
           }
+          // The host is about to replace this page, and says so itself: the
+          // text goes back to the box with no failure of its own.
+          if (isSelectionRefusal(cause)) {
+            set(returnToDraftAtom, admission);
+            return;
+          }
           // Back in the queue after the feed dropped: this late failure is the
           // same lost connection, and the message goes out again by itself.
           if (
@@ -1422,9 +1431,9 @@ function createConversationAtoms(
    * back to the draft so the person can take the secret out, and a toast
    * (never inline text) links to the host's key settings.
    */
-  const refuseSecretAtom = atom(
+  const returnToDraftAtom = atom(
     null,
-    (get, set, admission: SubmittedPromptAdmission) => {
+    (get, set, admission: SubmittedPromptAdmission): boolean => {
       const admissions = get(rawAdmissionsAtom);
       if (
         !admissions.some(
@@ -1432,7 +1441,7 @@ function createConversationAtoms(
             requestId === admission.requestId && status === "admitting",
         )
       )
-        return;
+        return false;
       const remaining = admissions.filter(
         ({ requestId }) => requestId !== admission.requestId,
       );
@@ -1455,11 +1464,18 @@ function createConversationAtoms(
           admissions: remaining,
         });
       } catch (cause) {
-        reportFailure("restore draft after secret refusal", cause);
+        reportFailure("restore draft after a refused send", cause);
       }
       set(draftImagesAtom, restoredImages);
       set(rawAdmissionsAtom, remaining);
       set(setDraftAtom, restored);
+      return true;
+    },
+  );
+  const refuseSecretAtom = atom(
+    null,
+    (_get, set, admission: SubmittedPromptAdmission) => {
+      if (!set(returnToDraftAtom, admission)) return;
       const toast: ParakeetToast = {
         variant: "error",
         message:
@@ -1580,7 +1596,8 @@ function createConversationAtoms(
         })
         .catch((cause: unknown) => {
           reportFailure("confirm a sent prompt", cause);
-          if (!mounted) return;
+          // Kept, and asked again by the page that replaces this one.
+          if (!mounted || isSelectionRefusal(cause)) return;
           if (session.reopensOnLoss !== false && serviceUnreachable(cause))
             set(resendLaterAtom, admission.requestId);
           else

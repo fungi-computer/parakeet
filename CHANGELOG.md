@@ -1,5 +1,21 @@
 # @fungi.computer/parakeet
 
+## 0.35.3
+
+### Patch Changes
+
+- Changes since 0.35.2:
+
+  - fix(grove): take the unsaved question back once storage answers
+  - fix(hub): wait out the whole move, and say it once
+
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar@0.59.4
+  - @fungi.computer/session-wire@0.2.10
+  - @fungi.computer/knapsack@0.6.24
+  - @fungi.computer/shiitake@0.33.13
+
 ## 0.35.2
 
 ### Patch Changes

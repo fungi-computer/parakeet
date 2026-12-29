@@ -1,3 +1,4 @@
+import { createSessionClient } from "@fungi.computer/session-wire";
 // @vitest-environment jsdom
 import { act, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -524,6 +525,99 @@ for (const mode of ["timeout", "refusal"]) {
     ).toHaveLength(0);
   });
 }
+
+it("puts a prompt the host refused for an update back in the box, saying nothing", async () => {
+  const host = createSessionClient({
+    baseUrl: "https://host.invalid",
+    fetch: () =>
+      Promise.resolve(
+        Response.json({ reason: "selection_changed" }, { status: 409 }),
+      ),
+  });
+  const withdraw = vi.fn<ParakeetSession["withdraw"]>(() =>
+    Promise.resolve({ status: "unknown" }),
+  );
+  const session: ParakeetSession = {
+    address: "test://parakeet/refused-for-update",
+    latestPending: () => Promise.resolve(null),
+    withdraw,
+    command: host.session("moved").command,
+    extension: noExtension,
+    read: () => Promise.resolve(sessionSnapshot()),
+    watch: () => watch(frameQueue()),
+  };
+  const toasts: ParakeetToast[] = [];
+  const view = mount(session, new QueryClient(), undefined, undefined, {
+    onToast: (toast) => {
+      toasts.push(toast);
+    },
+  });
+  await act(async () => {
+    await Promise.resolve();
+  });
+  const input = view.container.querySelector("input");
+  const send = view.container.querySelector("button");
+  if (!input || !send) throw new Error("Composer unavailable");
+  act(() => {
+    change(input, "Water the ferns");
+  });
+  await act(async () => {
+    send.click();
+    await Promise.resolve();
+  });
+  await vi.waitFor(() => {
+    expect(input.value).toBe("Water the ferns");
+  });
+  expect(
+    view.container.querySelectorAll('[data-state="pending"]'),
+  ).toHaveLength(0);
+  expect(view.container.textContent).not.toContain("wasn’t sent");
+  expect(toasts).toEqual([]);
+  expect(withdraw).not.toHaveBeenCalled();
+  await host.close();
+});
+
+it("says the server was restarting when a send meets a bare 503, and keeps the text", async () => {
+  const host = createSessionClient({
+    baseUrl: "https://host.invalid",
+    fetch: () => Promise.resolve(new Response(null, { status: 503 })),
+  });
+  const session: ParakeetSession = {
+    address: "test://parakeet/restarting",
+    latestPending: () => Promise.resolve(null),
+    withdraw: () => Promise.resolve({ status: "unknown" }),
+    command: host.session("restarting").command,
+    extension: noExtension,
+    read: () => Promise.resolve(sessionSnapshot()),
+    watch: () => watch(frameQueue()),
+  };
+  const toasts: ParakeetToast[] = [];
+  const view = mount(session, new QueryClient(), undefined, undefined, {
+    onToast: (toast) => {
+      toasts.push(toast);
+    },
+  });
+  await act(async () => {
+    await Promise.resolve();
+  });
+  const input = view.container.querySelector("input");
+  const send = view.container.querySelector("button");
+  if (!input || !send) throw new Error("Composer unavailable");
+  act(() => {
+    change(input, "Water the ferns");
+  });
+  await act(async () => {
+    send.click();
+    await Promise.resolve();
+  });
+  await vi.waitFor(() => {
+    expect(toasts.map(({ message }) => message)).toEqual([
+      "Not sent: Fungi's server was restarting. Your message is kept, so send it again",
+    ]);
+  });
+  expect(input.value).toBe("Water the ferns");
+  await host.close();
+});
 
 it("refuses a prompt holding a secret with a settings toast, never a failed row or retry", async () => {
   const withdraw = vi.fn<ParakeetSession["withdraw"]>(() =>
