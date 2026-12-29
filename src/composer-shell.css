@@ -137,12 +137,13 @@
   white-space: nowrap;
 }
 
-/* The dot's place is kept while it is away, so nothing beside it moves. */
+/* The one dot's place is kept while it is away, so nothing beside it moves.
+   The dot sits at the end of it, next to Send. */
 .parakeet-composer-busy-slot {
   display: flex;
   flex: none;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-end;
   width: calc(var(--spacing-xs) * 2 + 0.75rem);
 }
 

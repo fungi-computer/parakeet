@@ -649,17 +649,20 @@ function useComposerRow({
       </>
     ),
     status: (
-      <>
-        {needsAttention ? (
-          <Status
-            className="parakeet-composer-status"
-            label={<span className="composer-attention-label">{label}</span>}
-            title={label}
-            tone={tone}
-          />
-        ) : null}
-        <ComposerBusy running={running} work={work} />
-      </>
+      <ComposerBusy
+        running={running}
+        work={work}
+        attention={
+          needsAttention ? (
+            <Status
+              className="parakeet-composer-status"
+              label={<span className="composer-attention-label">{label}</span>}
+              title={label}
+              tone={tone}
+            />
+          ) : undefined
+        }
+      />
     ),
     readout:
       usageText === undefined ? undefined : (

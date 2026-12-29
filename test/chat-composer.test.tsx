@@ -348,6 +348,11 @@ it.each([
     // Actual narrow visibility belongs to the four-width browser contract.
     expect(caption?.closest(".parakeet-composer-status")).not.toBeNull();
     expect(
+      caption?.closest(".parakeet-composer-busy-slot"),
+      "the attention dot takes the busy dot's place, adding none beside it",
+    ).not.toBeNull();
+    expect(container.querySelector(".parakeet-composer-busy")).toBeNull();
+    expect(
       caption?.closest(".parakeet-composer-trailing"),
       "the status dot belongs beside usage and Send, never between keys",
     ).not.toBeNull();

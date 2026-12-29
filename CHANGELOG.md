@@ -1,5 +1,20 @@
 # @fungi.computer/parakeet
 
+## 0.35.2
+
+### Patch Changes
+
+- Changes since 0.35.1:
+
+  - fix(parakeet): put the failure dot in the busy dot's place, beside Send
+
+- Updated dependencies
+  - @fungi.computer/puffball@0.30.3
+  - @fungi.computer/agar@0.59.3
+  - @fungi.computer/knapsack@0.6.23
+  - @fungi.computer/session-wire@0.2.9
+  - @fungi.computer/shiitake@0.33.12
+
 ## 0.35.1
 
 ### Patch Changes

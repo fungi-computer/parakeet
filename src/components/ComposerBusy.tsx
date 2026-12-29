@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 import { Status } from "@fungi.computer/caps/components/status";
 import { useShowAfter } from "@fungi.computer/caps/lib/show-after";
 
@@ -12,31 +14,38 @@ export function useQuietSign(active: boolean, delayMs = quietMs): boolean {
 }
 
 /**
- * The footer's one sign that the Agent is busy, with a running turn or with
- * approved work: a moving dot. The cards above name the work. Its place is
- * always there, so the dot moves nothing when it comes or goes.
+ * The footer's one dot, beside Send. `attention` (a failure, or a wait on the
+ * person) takes it; otherwise it is the sign that the Agent is busy, with a
+ * running turn or with approved work, which the cards above name. Its place is
+ * always there, so nothing moves when a dot comes, goes or changes.
  */
 export function ComposerBusy({
   running,
   work,
-}: Readonly<{ running: boolean; work: readonly ParakeetWork[] }>) {
+  attention,
+}: Readonly<{
+  running: boolean;
+  work: readonly ParakeetWork[];
+  attention?: ReactNode;
+}>) {
   const shown = useQuietSign(
     running || work.some(({ ended }) => ended === undefined),
   );
   return (
     <span className="parakeet-composer-busy-slot">
-      {shown ? (
-        <span className="parakeet-composer-busy" title="Agent is busy">
-          {/* The composer's live region says this in words. */}
-          <Status
-            aria-hidden="true"
-            glyph="dot"
-            motion="bounce"
-            size="compact"
-            tone="info"
-          />
-        </span>
-      ) : null}
+      {attention ??
+        (shown ? (
+          <span className="parakeet-composer-busy" title="Agent is busy">
+            {/* The composer's live region says this in words. */}
+            <Status
+              aria-hidden="true"
+              glyph="dot"
+              motion="bounce"
+              size="compact"
+              tone="info"
+            />
+          </span>
+        ) : null)}
     </span>
   );
 }
