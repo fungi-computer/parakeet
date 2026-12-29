@@ -2,6 +2,7 @@ import type { ClientEntryV1 } from "@fungi.computer/shiitake/client-entry";
 import { useCreditWaitLine } from "./use-credit-wait-line.js";
 import { expectsHardwareKeyboard } from "@fungi.computer/caps/lib/hardware-keyboard";
 import { Button } from "@fungi.computer/caps/components/button";
+import { cleanCopyWithin } from "@fungi.computer/caps/lib/clean-copy";
 import { FailureLine } from "@fungi.computer/caps/components/failure-line";
 import { SetupNotice } from "@fungi.computer/caps/blocks/setup-notice";
 import { EmptyState } from "@fungi.computer/caps/blocks/empty-state";
@@ -224,6 +225,12 @@ export function ParakeetView({
   onWaitingChange,
 }: ParakeetViewProps): ReactElement {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const transcript = useRef<HTMLDivElement>(null);
+  useEffect(
+    () =>
+      transcript.current ? cleanCopyWithin(transcript.current) : undefined,
+    [],
+  );
   // Opening a conversation puts the caret in the composer; a click elsewhere keeps it.
   useEffect(() => {
     if (autoFocus === true || focusRequest !== undefined)
@@ -289,6 +296,7 @@ export function ParakeetView({
         className="parakeet flex h-full min-h-0 flex-col items-stretch"
         data-parakeet="standalone"
         data-testid="parakeet-view"
+        ref={transcript}
         onClickCapture={(event) => {
           const anchor =
             event.target instanceof Element
