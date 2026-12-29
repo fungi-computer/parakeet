@@ -1,5 +1,17 @@
 # @fungi.computer/parakeet
 
+## 0.34.3
+
+### Patch Changes
+
+- Changes since 0.34.2:
+
+  - fix(deploy): say Microdose in operator reports and examples
+
+- Updated dependencies
+  - @fungi.computer/caps@0.30.0
+  - @fungi.computer/shiitake@0.33.9
+
 ## 0.34.2
 
 ### Patch Changes
