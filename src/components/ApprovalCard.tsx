@@ -17,7 +17,10 @@ import {
 
 import type { ParakeetWork } from "../commands/interactions.js";
 import type { ApprovalCardController } from "../core/approval-card.js";
-import type { ApprovalEntry } from "../core/approval-decision.js";
+import type {
+  ApprovalEntry,
+  ApprovalCardCopy,
+} from "../core/approval-decision.js";
 
 /** Props for one request on the approval card. */
 export type ApprovalCardProps = Readonly<{
@@ -50,6 +53,63 @@ function Entries({ entries }: Readonly<{ entries: readonly ApprovalEntry[] }>) {
       <dd>{value}</dd>
     </div>
   ));
+}
+
+/** How much of someone's message shows before "Show all". */
+const outsideLines = 4;
+const outsideCharacters = 280;
+
+/** The message a reply answers: plain text, never markdown or live links. */
+function Outside({
+  outside,
+}: Readonly<{ outside: NonNullable<ApprovalCardCopy["outside"]> }>) {
+  const [whole, setWhole] = useState(false);
+  const { words } = outside;
+  const clipped =
+    words === null ? null : words.split("\n").slice(0, outsideLines).join("\n");
+  const short = clipped?.slice(0, outsideCharacters) ?? null;
+  const long = short !== words;
+  return (
+    <div className="parakeet-approval-outside">
+      <p className="parakeet-approval-quiet">
+        {outside.author} · {outside.place}
+        {outside.link === undefined ? null : (
+          <>
+            {" · "}
+            <a
+              className="link"
+              href={outside.link}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Open in Discord
+            </a>
+          </>
+        )}
+      </p>
+      {words === null ? (
+        <p className="text-sm">Could not load the message.</p>
+      ) : (
+        <>
+          <p className="parakeet-approval-words">
+            {whole || !long ? words : `${String(short)}…`}
+          </p>
+          {long && !whole ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              onClick={() => {
+                setWhole(true);
+              }}
+            >
+              Show all
+            </Button>
+          ) : null}
+        </>
+      )}
+    </div>
+  );
 }
 
 /** The number that presses a button while the card has the keyboard. */
@@ -306,6 +366,9 @@ export function ApprovalCard({
           {copy.summary === undefined ? null : (
             <p className="text-sm">{copy.summary}</p>
           )}
+          {copy.outside === undefined ? null : (
+            <Outside outside={copy.outside} />
+          )}
           {copy.unshowable !== undefined ? (
             <p id={contentId} className="text-sm text-error">
               {copy.unshowable}
@@ -315,6 +378,8 @@ export function ApprovalCard({
               ref={content}
               id={contentId}
               className="parakeet-approval-content"
+              // A reply a person will read is set as prose, not as code.
+              data-prose={copy.outside === undefined ? undefined : true}
               tabIndex={-1}
             >
               {view.content.map(({ label, value }, index) => (

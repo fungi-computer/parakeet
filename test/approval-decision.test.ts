@@ -441,3 +441,26 @@ it("says a withdrawn request ended with its work, not that someone decided it", 
     "This request was withdrawn because the work that asked for it ended or restarted. Nothing ran.",
   );
 });
+
+it("shows what someone outside wrote as plain text, apart from what runs", () => {
+  const outside = {
+    place: "#support\n in Mushroom Club",
+    author: "Ada\u202e",
+    words: "See [this](https://evil.example) <@123>\n**now**",
+    link: "https://discord.com/channels/1/2/3",
+  };
+  const card = copy({ ...request({ inputJson: '{"reply":"Hi"}' }), outside });
+  expect(card.content).toEqual([{ label: "Reply", value: "Hi" }]);
+  expect(card.outside).toEqual({
+    place: "#support  in Mushroom Club",
+    author: "Ada\\u{202e}",
+    words: outside.words,
+    link: outside.link,
+  });
+  // Nothing but a web address is ever a link.
+  const other = { ...outside, words: null, link: "javascript:alert(1)" };
+  expect(copy({ ...request({}), outside: other }).outside).toMatchObject({
+    words: null,
+    link: undefined,
+  });
+});

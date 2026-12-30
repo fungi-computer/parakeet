@@ -1,5 +1,26 @@
 # @fungi.computer/parakeet
 
+## 0.38.0
+
+### Minor Changes
+
+- Changes since 0.37.1:
+
+  - feat(discord): make an approval show the question and always work or say why
+
+### Patch Changes
+
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar@0.62.0
+  - @fungi.computer/approvals@0.9.0
+  - @fungi.computer/session-wire@0.3.4
+  - @fungi.computer/shiitake@0.36.0
+  - @fungi.computer/knapsack@0.6.31
+  - @fungi.computer/computer-contract@0.7.24
+
 ## 0.37.1
 
 ### Patch Changes

@@ -558,6 +558,23 @@
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
+.parakeet-approval-content[data-prose] {
+  font-family: inherit;
+  font-size: var(--text-sm);
+}
+.parakeet-approval-outside {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  max-height: 30dvh;
+  overflow: auto;
+}
+.parakeet-approval-words {
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
 .parakeet-approval dl {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);

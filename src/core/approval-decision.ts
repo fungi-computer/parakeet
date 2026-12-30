@@ -72,6 +72,17 @@ export type ApprovalFacts = Readonly<{
   canAnswer: boolean;
   /** Digest of everything this card shows; an approval must carry it. */
   fingerprint?: string | null;
+  /** What someone outside wrote, which this request answers. Never runs. */
+  outside?: Readonly<{
+    /** Where it was said. */
+    place: string;
+    /** The visitor's shortened name. */
+    author: string;
+    /** Null when the words could not be loaded. */
+    words: string | null;
+    /** The message in its own service. */
+    link: string;
+  }>;
 }>;
 
 /** What the host knows about a command the Agent asked to run outside the sandbox. */
@@ -129,6 +140,18 @@ export type ApprovalRuleCopy = Readonly<{
   active?: string | undefined;
 }>;
 
+function outsideCopy(
+  outside: ApprovalFacts["outside"],
+): ApprovalCardCopy["outside"] {
+  if (outside === undefined) return undefined;
+  return {
+    place: visibleApprovalText(oneApprovalLine(outside.place)),
+    author: visibleApprovalText(oneApprovalLine(outside.author)),
+    words: outside.words === null ? null : visibleApprovalLines(outside.words),
+    link: outside.link.startsWith("https://") ? outside.link : undefined,
+  };
+}
+
 /** Everything one approval card shows, already safe to draw. */
 export type ApprovalCardCopy = Readonly<{
   /** Who wants to do what. */
@@ -152,6 +175,19 @@ export type ApprovalCardCopy = Readonly<{
   details: readonly ApprovalEntry[];
   /** The standing permission, where the surface offers one. */
   rule?: ApprovalRuleCopy | undefined;
+  /** The message being answered, shown above what would run. */
+  outside?:
+    | Readonly<{
+        /** Where it was said. */
+        place: string;
+        /** The visitor's shortened name. */
+        author: string;
+        /** Null when the words could not be loaded. */
+        words: string | null;
+        /** Absent unless it is a web address. */
+        link: string | undefined;
+      }>
+    | undefined;
 }>;
 
 const entries = (pairs: readonly (readonly [string, string])[]) =>
@@ -277,6 +313,7 @@ function connectedToolCard(
       description.summary === undefined
         ? undefined
         : visibleApprovalText(description.summary),
+    outside: outsideCopy(view.outside),
     // Details always hold the complete input.
     content: rowsSayAll ? [] : (shown ?? approvalInputFields(inputJson)),
     facts: entries(facts),

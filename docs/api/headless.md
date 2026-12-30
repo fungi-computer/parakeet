@@ -784,6 +784,12 @@ type ApprovalFacts = Readonly<{
   }>;
   canAnswer: boolean;
   fingerprint?: string | null;
+  outside?: Readonly<{
+    place: string;
+    author: string;
+    words: string | null;
+    link: string;
+  }>;
 }>;
 ```
 
@@ -860,6 +866,12 @@ type ApprovalCardCopy = Readonly<{
   unshowable?: string;
   details: readonly ApprovalEntry[];
   rule?: ApprovalRuleCopy;
+  outside?: Readonly<{
+    place: string;
+    author: string;
+    words: string | null;
+    link: string | undefined;
+  }>;
 }>;
 ```
 
