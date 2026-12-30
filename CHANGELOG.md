@@ -1,5 +1,33 @@
 # @fungi.computer/parakeet
 
+## 0.37.0
+
+### Minor Changes
+
+- Changes since 0.36.1:
+
+  - fix(tui): keep already saved pictures in the draft until they are answered
+  - fix(tui): keep returned pictures in the draft and say omissions as a toast
+  - fix(agar): hold a window only for text no draft owner has stored
+  - fix(tui): keep unapproved pictures out of saved drafts
+  - feat(tui): attach pictures dropped, pasted or read with ctrl+v
+  - fix(parakeet): keep a pasted path as text and never wipe an unknown command
+
+### Patch Changes
+
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar@0.61.1
+  - @fungi.computer/caps@0.30.3
+  - @fungi.computer/computer-contract@0.7.22
+  - @fungi.computer/puffball@0.30.6
+  - @fungi.computer/shiitake@0.34.2
+  - @fungi.computer/knapsack@0.6.29
+  - @fungi.computer/session-wire@0.3.2
+
 ## 0.36.1
 
 ### Patch Changes

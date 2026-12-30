@@ -411,6 +411,7 @@ function HostComposerTextarea({
               selected: slash.selected,
             }))}
         className="font-sans text-base-content"
+        data-composer-input=""
         id={textareaId}
         onChange={(event) => {
           onChange(event.target.value);

@@ -157,6 +157,8 @@ export type SlashParse =
       kind: "invalid";
       /** Why, for the human. */
       message: string;
+      /** The command the draft names; absent when no command has that name. */
+      command?: SlashCommand | undefined;
     }>;
 
 function usage(command: SlashCommand): string {
@@ -168,7 +170,11 @@ function usage(command: SlashCommand): string {
   return `Use /${command.alias} ${words.join(" or ")}.`;
 }
 
-/** Parse one draft against the registry; only a leading `/` names a command. */
+/**
+ * Parse one draft against the registry; only a leading `/` names a command. A
+ * first word with a second `/`, such as a dropped file's path, is a prompt
+ * unless a command has exactly that name.
+ */
 export function parseSlashDraft(
   registry: readonly SlashCommand[],
   draft: string,
@@ -178,6 +184,7 @@ export function parseSlashDraft(
   const alias = match?.[1] ?? "";
   const rest = (match?.[2] ?? "").trim();
   const command = registry.find((candidate) => candidate.alias === alias);
+  if (command === undefined && alias.includes("/")) return { kind: "prompt" };
   if (command === undefined)
     return {
       kind: "invalid",
@@ -189,7 +196,7 @@ export function parseSlashDraft(
   if (word !== undefined)
     return { kind: "command", command, arguments: word.arguments };
   if (grammar?.text === undefined)
-    return { kind: "invalid", message: usage(command) };
+    return { kind: "invalid", message: usage(command), command };
   return {
     kind: "command",
     command,

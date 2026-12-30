@@ -46,6 +46,7 @@ async function mount(
   address = "test://recall-composer",
   onPrompt: Parameters<typeof commandHandler>[0] = commandResult,
   waiting: SessionPendingPrompt = prompt,
+  persistDraftImage?: () => boolean,
 ) {
   const commands: SessionCommand[] = [];
   const latestPending = vi.fn(() => Promise.resolve(waiting));
@@ -102,6 +103,7 @@ async function mount(
           session={session}
           draftIdentity={{ agentId: "agent", sessionId: "session" }}
           draftStorage={localStorage}
+          persistDraftImage={persistDraftImage}
         >
           <Probe />
           <ParakeetView commands={createWhistle()} />
@@ -339,4 +341,46 @@ it("checkpoints recalled text/images/delivery in the same stable journal across 
     images: prompt.images,
     delivery: prompt.delivery,
   });
+});
+
+it("keeps a recalled picture with its draft even when the host saves no new ones", async () => {
+  const host = () => false;
+  const first = await mount(undefined, commandResult, prompt, host);
+  await act(async () => {
+    await first.composer().recall();
+  });
+  expect(first.composer().images).toEqual(prompt.images);
+  act(() => {
+    first.composer().setDraft("edited after recall");
+  });
+  first.close();
+  const reopened = await mount(undefined, commandResult, prompt, host);
+  expect(reopened.composer().draft).toBe("edited after recall");
+  expect(reopened.composer().images).toEqual(prompt.images);
+  expect(reopened.composer().omittedImages).toBe(0);
+});
+
+it("keeps the pictures of a failed send with the draft they return to", async () => {
+  const host = () => false;
+  const first = await mount(
+    undefined,
+    () => Promise.reject(new Error("refused by the Agent")),
+    prompt,
+    host,
+  );
+  act(() => {
+    first.composer().setImages(prompt.images);
+  });
+  await act(async () => {
+    first.composer().send();
+    await Promise.resolve();
+  });
+  await vi.waitFor(() => {
+    expect(first.withdraw).toHaveBeenCalled();
+    expect(first.composer().images).toEqual(prompt.images);
+  });
+  first.close();
+  const reopened = await mount(undefined, commandResult, prompt, host);
+  expect(reopened.composer().images).toEqual(prompt.images);
+  expect(reopened.composer().omittedImages).toBe(0);
 });

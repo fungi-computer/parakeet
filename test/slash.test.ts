@@ -155,13 +155,21 @@ describe("the Parakeet command-behavior suite", () => {
     expect(parseSlashDraft(registry, "/water  the fern ")).toMatchObject({
       arguments: { bed: "the fern" },
     });
-    expect(parseSlashDraft(registry, "/help me")).toEqual({
+    expect(parseSlashDraft(registry, "/help me")).toMatchObject({
       kind: "invalid",
       message: "/help takes no arguments.",
     });
     expect(parseSlashDraft(registry, "/nope")).toMatchObject({
       kind: "invalid",
     });
+    // A second `/` in the first word makes it a path, which is a prompt.
+    for (const path of [
+      "/Users/x/Desktop/Screenshot\\ 1.png",
+      "/Users/x/Desktop/Screenshot\\ 2026-12-28\\ at\\ 1.02.03\u202fPM.png ",
+      "/var/log/system.log",
+      "/tmp/ what is in here?",
+    ])
+      expect(parseSlashDraft(registry, path)).toEqual({ kind: "prompt" });
   });
 
   it("runs an advertised flow without keeping its success echo", async () => {
@@ -610,7 +618,7 @@ it("consumes the draft on valid available dispatch, independently of alias and h
         category: "Settings",
         projections: { slash: { aliases: ["look"], consumesDraft: true } },
         handler: () => {
-          expect(consumed).toBe(5);
+          expect(consumed).toBe(4);
           throw new Error("Nothing to inspect.");
         },
       },
@@ -646,14 +654,15 @@ it("consumes the draft on valid available dispatch, independently of alias and h
   ]) {
     await runSlashDraft(draft, runtime, () => undefined, "slash", consume);
   }
-  expect(consumed).toBe(4);
+  // An unknown command keeps its draft, so nothing typed or pasted is lost.
+  expect(consumed).toBe(3);
   expect(
     await runSlashDraft("/look ", runtime, () => undefined, "slash", consume),
   ).toMatchObject({ status: "failed" });
-  expect(consumed).toBe(5);
+  expect(consumed).toBe(4);
 });
 
-it("consumes unknown slash input before reporting a command error", async () => {
+it("keeps an unknown slash draft while reporting the command error", async () => {
   const runtime = createWhistle();
   const consume = vi.fn();
   const result = await runSlashDraft(
@@ -664,7 +673,7 @@ it("consumes unknown slash input before reporting a command error", async () => 
     consume,
   );
   expect(result?.status).toBe("failed");
-  expect(consume).toHaveBeenCalledOnce();
+  expect(consume).not.toHaveBeenCalled();
   runtime.close();
 });
 

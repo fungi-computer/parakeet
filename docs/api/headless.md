@@ -1987,8 +1987,9 @@ function runSlashDraft(
 
 Run one composer draft: a prompt goes to `send`, a `/command` runs through
 Whistle. A grammar that asks for a request id keeps the same id across retries
-of the same draft until the command is handled. Slash input is consumed before
-dispatch, including while a dialog is open or input is invalid.
+of the same draft until the command is handled. A command's input is consumed
+before dispatch, including while a dialog is open or its arguments are invalid;
+a draft that names no command stays where it is.
 
 #### Parameters
 

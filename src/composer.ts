@@ -12,6 +12,7 @@ export function useComposer(): ComposerController {
   const { atoms } = useConversationScope();
   const draft = useStoreAtom(atoms.draftAtom);
   const images = useStoreAtom(atoms.draftImagesAtom);
+  const omittedImages = useStoreAtom(atoms.omittedDraftImagesAtom);
   const files = useStoreAtom(atoms.draftFilesAtom);
   const attachFiles = useStoreSetter(atoms.attachFilesAtom);
   const removeFile = useStoreSetter(atoms.removeFileAtom);
@@ -38,6 +39,7 @@ export function useComposer(): ComposerController {
       checkpointDraft,
       draft,
       images,
+      omittedImages,
       files,
       attachFiles,
       removeFile,
@@ -58,6 +60,7 @@ export function useComposer(): ComposerController {
       checkpointDraft,
       draft,
       images,
+      omittedImages,
       files,
       attachFiles,
       removeFile,

@@ -28,6 +28,10 @@ it("keeps text, images, recalled prompts and unconfirmed sends scoped to their S
   const image = { type: "image" as const, data: "AA==", mimeType: "image/png" };
   journal.write({ draft: "", images: [image], pending: [] });
   expect(hasSavedDraft(identity, storage)).toBe(true);
+  journal.write({ draft: "", omittedImages: 1, pending: [] });
+  expect(hasSavedDraft(identity, storage)).toBe(true);
+  journal.write({ draft: "", omittedImages: 0, pending: [] });
+  expect(hasSavedDraft(identity, storage)).toBe(false);
   journal.write({
     draft: "",
     pending: [

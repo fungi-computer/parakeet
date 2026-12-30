@@ -63,6 +63,9 @@ function mount(
     unsent?: readonly UnsentPrompt[];
     /** Requests break on the way, while the feed has not noticed. */
     networkDown?: boolean;
+    persistDraftImage?: (
+      image: NonNullable<ComposerController["images"]>[number],
+    ) => boolean;
   }> = {},
 ) {
   let current: ComposerController | undefined;
@@ -129,6 +132,7 @@ function mount(
           draftStorage={storage}
           interactionStore={interactions}
           draftIdentity={options.draftIdentity}
+          persistDraftImage={options.persistDraftImage}
         >
           <Probe />
         </ParakeetProvider>
@@ -164,6 +168,43 @@ function mount(
     },
   };
 }
+
+it("keeps excluded pictures only in memory and restores an omission notice in another composer", async () => {
+  const image = {
+    type: "image",
+    data: "private-picture-bytes",
+    mimeType: "image/png",
+  } as const;
+  const first = mount(undefined, { persistDraftImage: () => false });
+  await first.ready();
+  act(() => {
+    first.composer().setImages([image]);
+  });
+  expect(first.composer().images).toEqual([image]);
+  const serialized = localStorage.getItem(
+    "fungi.parakeet.drafts.v2:test://checkpoint",
+  );
+  expect(serialized).not.toContain(image.data);
+  expect(serialized).toContain('"omittedImages":1');
+  const second = mount(undefined, { persistDraftImage: () => false });
+  await second.ready();
+  expect(second.composer().images).toBeUndefined();
+  expect(second.composer().omittedImages).toBe(1);
+  act(() => {
+    second.composer().send();
+  });
+  expect(first.sends()).toBe(0);
+  expect(second.sends()).toBe(0);
+  second.close();
+  first.close();
+  const reopened = mount(undefined, { persistDraftImage: () => false });
+  await reopened.ready();
+  expect(reopened.composer().images).toBeUndefined();
+  act(() => {
+    reopened.composer().send();
+  });
+  expect(reopened.sends()).toBe(0);
+});
 
 it("drops disposable journals from the superseded storage key", async () => {
   const remove = vi.spyOn(Storage.prototype, "removeItem");

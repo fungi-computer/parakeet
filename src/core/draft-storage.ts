@@ -61,6 +61,7 @@ const pendingDraft = z.object({
 const journal = z.object({
   draft: z.string(),
   images: images.optional(),
+  omittedImages: z.number().int().min(0).optional(),
   files: files.optional(),
   delivery: delivery.optional(),
   recall: recalledPrompt.optional(),
@@ -82,6 +83,7 @@ export function hasSavedDraft(
   return (
     saved.draft.length > 0 ||
     (saved.images?.length ?? 0) > 0 ||
+    (saved.omittedImages ?? 0) > 0 ||
     (saved.files?.length ?? 0) > 0 ||
     saved.pending.length > 0 ||
     (saved.recall?.text.length ?? 0) > 0 ||

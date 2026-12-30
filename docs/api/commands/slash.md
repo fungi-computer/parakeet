@@ -65,6 +65,7 @@ type SlashParse =
   | Readonly<{
       kind: "invalid";
       message: string;
+      command?: SlashCommand;
     }>;
 ```
 
@@ -263,7 +264,9 @@ readonly `Readonly`\<\{ `commandId`: `string`; `command`: `WhistleCommandKey`;
 function parseSlashDraft(registry, draft): SlashParse;
 ```
 
-Parse one draft against the registry; only a leading `/` names a command.
+Parse one draft against the registry; only a leading `/` names a command. A
+first word with a second `/`, such as a dropped file's path, is a prompt unless
+a command has exactly that name.
 
 #### Parameters
 

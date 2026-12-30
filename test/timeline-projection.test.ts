@@ -1746,3 +1746,20 @@ it("carries the saved file of a host update to its row", () => {
   ]).items;
   expect(item).toMatchObject({ kind: "user_message", media });
 });
+
+it("counts a prompt's pictures, so one sent without words still says so", () => {
+  const image = { type: "image", data: "AA==", mimeType: "image/png" } as const;
+  const rows = buildDurableTimeline([
+    {
+      id: "pictured",
+      commandId: "command-pictured",
+      sequence: 1,
+      value: { role: "user", content: [image, image], timestamp: 1 },
+    },
+    ...messages.slice(0, 1),
+  ]);
+  const prompts = rows.items.flatMap((row) =>
+    row.kind === "user_message" ? [row.pictures] : [],
+  );
+  expect(prompts).toEqual([2, 0]);
+});

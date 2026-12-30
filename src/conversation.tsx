@@ -260,6 +260,8 @@ export type ComposerController = Readonly<{
   draft: string;
   /** Image cargo restored with a queued prompt, carried through the same journal. */
   images: PromptCommand["images"];
+  /** Pictures omitted by the host from the draft restored on this mount. */
+  omittedImages: number;
   /** Files riding with the draft. A send names the saved ones by their path. */
   files: readonly ComposerFile[];
   /**
@@ -532,6 +534,7 @@ function createConversationAtoms(
   /** Where the host lets a person add a key safely, when it has a place. */
   keySettings: () => ParakeetToastAction | undefined,
   clients: readonly ClientEntryV1[],
+  persistDraftImage?: (image: NonNullable<PromptImages>[number]) => boolean,
 ) {
   // A failing description is reported once per entry, not on every recompute.
   const reportedDescriptions = new Set<string>();
@@ -555,6 +558,7 @@ function createConversationAtoms(
       : pageJournal(queryClient),
   );
   const saved = journal.read();
+  const omittedDraftImagesAtom = atom(saved.omittedImages ?? 0);
   // In the same page the first request may still be on its way. Its id admits
   // one prompt, so the message goes out again instead of being withdrawn.
   if (draftStorage.status === "unavailable")
@@ -796,6 +800,13 @@ function createConversationAtoms(
   };
   const recallReservationAtom = atom<RecalledPrompt | undefined>(saved.recall);
   const recallStateAtom = atom<QueuedRecallState>({ kind: "idle" });
+  // The host draft policy keeps new pictures out of the journal. It must not
+  // drop ones already saved there, or ones that left in a prompt and came back.
+  const keptImages = new WeakSet<NonNullable<PromptImages>[number]>();
+  const keepImages = (images: PromptImages) => {
+    for (const image of images ?? []) keptImages.add(image);
+  };
+  keepImages(saved.images);
   let recallOwner: QueuedRecall | undefined;
   const draftRevisionAtom = atom(0);
   const rawAdmissionsAtom = atom<readonly SubmittedPromptAdmission[]>(
@@ -820,14 +831,22 @@ function createConversationAtoms(
       const savedFiles = (state?.files ?? get(draftFilesAtom)).filter(
         (file) => file.state === "saved",
       );
+      const draftImages =
+        state?.draftPayload === undefined
+          ? get(draftImagesAtom)
+          : state.draftPayload.images;
+      const storedImages = draftImages?.filter(
+        (image) =>
+          keptImages.has(image) || (persistDraftImage?.(image) ?? true),
+      );
+      const omittedImages =
+        (draftImages?.length ?? 0) - (storedImages?.length ?? 0);
       // A supplied adapter's write failures refuse durable operations. The
       // page's own memory never fails, and is never reported as durable.
       journal.write({
         draft: state?.draft ?? get(draftAtom),
-        images:
-          state?.draftPayload === undefined
-            ? get(draftImagesAtom)
-            : state.draftPayload.images,
+        images: storedImages?.length ? storedImages : undefined,
+        omittedImages: omittedImages > 0 ? omittedImages : undefined,
         delivery:
           state?.draftPayload === undefined
             ? get(draftDeliveryAtom)
@@ -897,6 +916,7 @@ function createConversationAtoms(
           (get(draftImagesAtom)?.length ?? 0) !== 0
         )
           return false;
+        keepImages(prompt.images);
         set(persistAtom, {
           draft: prompt.text,
           draftPayload: { images: prompt.images, delivery: prompt.delivery },
@@ -1601,6 +1621,7 @@ function createConversationAtoms(
         : currentDraft === ""
           ? admission.submittedDraft
           : `${currentDraft}\n\n${admission.submittedDraft}`;
+      keepImages(admission.images);
       const restoredImages = admission.restoreDraft
         ? joinImages(get(draftImagesAtom), admission.images)
         : get(draftImagesAtom);
@@ -1725,6 +1746,7 @@ function createConversationAtoms(
                 : candidate,
           );
           // Commit restoration and removal of the pending record in ONE replacement.
+          keepImages(admission.images);
           const restoredImages = admission.restoreDraft
             ? joinImages(get(draftImagesAtom), admission.images)
             : get(draftImagesAtom);
@@ -2249,6 +2271,7 @@ function createConversationAtoms(
     sendNowAtom,
     reconcileQueuedCancellationAtom,
     draftImagesAtom,
+    omittedDraftImagesAtom,
     recallStateAtom,
     recallAtom,
     commandIdAtom,
@@ -2322,6 +2345,7 @@ export function ParakeetProvider({
   onToast,
   draftStorage,
   draftIdentity,
+  persistDraftImage,
 }: Readonly<{
   children: ReactNode;
   session: ParakeetSession;
@@ -2334,6 +2358,10 @@ export function ParakeetProvider({
    * Native hosts supply an atomic file adapter.
    */
   draftStorage?: ParakeetDraftStorage | undefined;
+  /** Host policy for draft images only; admitted prompts retain their payload. */
+  persistDraftImage?:
+    | ((image: NonNullable<ComposerController["images"]>[number]) => boolean)
+    | undefined;
   /**
    * Hosts replacing transport endpoints must supply the durable owner pair.
    * Otherwise the Session's logical address names its journal.
@@ -2386,6 +2414,7 @@ export function ParakeetProvider({
         shown,
         () => keySettings.current,
         clients,
+        persistDraftImage,
       ),
       session,
       store: createStore(),
@@ -2403,6 +2432,7 @@ export function ParakeetProvider({
     footerPromptOwners,
     acquiredDraftStorage,
     draftScope,
+    persistDraftImage,
   ]);
   useEffect(() => {
     const update = () => {
