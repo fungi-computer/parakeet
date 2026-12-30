@@ -1,5 +1,21 @@
 # @fungi.computer/parakeet
 
+## 0.36.1
+
+### Patch Changes
+
+- Changes since 0.36.0:
+
+  - fix(hub): keep paid supplier error text inside Fungi
+
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/mule@0.7.2
+  - @fungi.computer/shiitake@0.34.1
+  - @fungi.computer/knapsack@0.6.28
+  - @fungi.computer/session-wire@0.3.1
+  - @fungi.computer/computer-contract@0.7.21
+
 ## 0.36.0
 
 ### Minor Changes

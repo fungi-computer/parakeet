@@ -5,6 +5,7 @@ import type { ModelPreference } from "@fungi.computer/session-wire/model-prefere
 import { createContext } from "react";
 import {
   cutTwiceSentence,
+  fungiConnectionSentence,
   providerDisplayNames,
   supplierCause,
   supplierCauseSentence,
@@ -161,9 +162,11 @@ export function plainModelFailure(
     setup: code === "setup_required",
     chooseModel: code === "tools_unsupported" || code === "model_retired",
     message:
-      cause.kind === "unknown"
-        ? (failureMessages.get(code) ?? "The model request failed")
-        : supplierCauseSentence(cause),
+      text === fungiConnectionSentence
+        ? fungiConnectionSentence
+        : cause.kind === "unknown"
+          ? (failureMessages.get(code) ?? "The model request failed")
+          : supplierCauseSentence(cause),
   };
 }
 

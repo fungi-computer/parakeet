@@ -78,6 +78,37 @@ it("names the cause of a model failure in plain words and never shows the code",
   expect(plainModelFailure(undefined, failedText)).toBeUndefined();
 });
 
+it("keeps Fungi's account-failure sentence without changing the stored cause or showing a supplier status", () => {
+  const text =
+    "Fungi's connection to this model is down for a moment. We are on it; another model may work now.";
+  const failure: ModelFailure = {
+    provider: "openai",
+    cause: { code: "provider_rejected", status: 402 },
+  };
+  const container = render(
+    {},
+    <TimelineItem
+      item={{
+        id: "account-failure",
+        kind: "assistant_message",
+        isError: true,
+        pending: false,
+        at: 1,
+        text,
+        modelFailure: failure,
+      }}
+    />,
+  );
+  expect(container.textContent).toContain(text);
+  expect(container.textContent).not.toContain("402");
+  expect(container.textContent).not.toContain("account needs payment");
+  expect(failure.cause).toEqual({ code: "provider_rejected", status: 402 });
+  // Part 1 does not rewrite old rows or an own-key provider's ordinary text.
+  expect(plainModelFailure(failure, "Own-key details")?.message).toBe(
+    "The model provider says its account needs payment (402).",
+  );
+});
+
 it.each([
   ["rate-limit", "The model provider is rate limiting us (429)."],
   ["overloaded", "The model provider had an internal error (529)."],
