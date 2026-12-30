@@ -224,6 +224,12 @@ export async function fitPromptImages(
   text: string,
   images: readonly PromptImage[],
   picked: readonly File[] = [],
+  /** Told as each picked picture is done with, fitted or not. */
+  each?: Readonly<{
+    fitted: (file: File) => void;
+    /** Absent, the first picture that does not fit throws. */
+    failed: (file: File, cause: unknown) => void;
+  }>,
 ): Promise<readonly PromptImage[]> {
   const budget = promptImageBudget(text, images.length + picked.length);
   const fitted: PromptImage[] = [];
@@ -246,6 +252,14 @@ export async function fitPromptImages(
       fitted.push(smaller);
     }
   }
-  for (const file of picked) fitted.push(await fitPromptImage(file, budget));
+  for (const file of picked) {
+    try {
+      fitted.push(await fitPromptImage(file, budget));
+      each?.fitted(file);
+    } catch (cause) {
+      if (each === undefined) throw cause;
+      each.failed(file, cause);
+    }
+  }
   return fitted;
 }

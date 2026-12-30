@@ -222,6 +222,9 @@ type ComposerController = Readonly<{
   cancel: () => Promise<void>;
   draft: string;
   images: PromptCommand["images"];
+  files: readonly ComposerFile[];
+  attachFiles: (input) => void;
+  removeFile: (key) => void;
   recallState: QueuedRecallState;
   recall: () => Promise<QueuedRecallOutcome>;
   checkpointDraft: () => ParakeetDraftCheckpoint;
@@ -290,6 +293,28 @@ Parakeet never interprets metadata itself.
 #### Returns
 
 [`ParakeetAuthor`](#parakeetauthor) \| `undefined`
+
+---
+
+### ComposerFile
+
+```ts
+type ComposerFile = Readonly<{
+  key: string;
+  name: string;
+  size: number;
+}> &
+  | Readonly<{
+  state: "uploading" | "starting" | "failed";
+}>
+  | Readonly<{
+  state: "saved";
+  computerId: string;
+  path: string;
+}>;
+```
+
+One file riding with the draft, from pick to saved.
 
 ---
 
@@ -854,7 +879,13 @@ Dispatch a typed command without inventing an admission result.
 type ParakeetSession = Readonly<
   Pick<
     Session,
-    "address" | "extension" | "read" | "watch" | "withdraw" | "latestPending"
+    | "address"
+    | "extension"
+    | "read"
+    | "watch"
+    | "withdraw"
+    | "latestPending"
+    | "uploads"
   > &
     object
 >;
@@ -870,6 +901,7 @@ The exact Shiitake operations consumed by the retained conversation UI.
 type ParakeetUserMessageItem = Readonly<{
   author?: ParakeetAuthor;
   origin?: SessionMessage["origin"];
+  pictures?: number;
   media?: FungiMessageMedia;
   outcome?: "own" | "system";
   id: string;

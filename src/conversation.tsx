@@ -87,6 +87,16 @@ import {
   type RecalledPrompt,
 } from "./core/queued-recall.js";
 import {
+  SessionUploadError,
+  type SessionUpload,
+} from "@fungi.computer/session-wire/uploads";
+import {
+  chatFileFailureMessage,
+  savedComposerFile,
+  withChatFileLines,
+  type ComposerFile,
+} from "./core/chat-files.js";
+import {
   draftJournal,
   draftIdentityScope,
   type ParakeetDraftIdentity,
@@ -250,6 +260,21 @@ export type ComposerController = Readonly<{
   draft: string;
   /** Image cargo restored with a queued prompt, carried through the same journal. */
   images: PromptCommand["images"];
+  /** Files riding with the draft. A send names the saved ones by their path. */
+  files: readonly ComposerFile[];
+  /**
+   * Save each file on the Agent's Computer and show it on the draft. A failure
+   * is toasted; `addCredit` is offered when credit is what stopped it.
+   */
+  attachFiles: (
+    input: Readonly<{
+      files: readonly File[];
+      upload: SessionUpload;
+      addCredit?: (() => void) | undefined;
+    }>,
+  ) => void;
+  /** Take a file off the draft. A saved file stays on the Computer. */
+  removeFile: (key: string) => void;
   /** Shared composer reservation and recall outcome. */
   recallState: QueuedRecallState;
   /** Recall only when the host accepted a plain Up on empty, focused input. */
@@ -752,6 +777,23 @@ function createConversationAtoms(
     joinImages(saved.images, undefined),
   );
   const draftDeliveryAtom = atom<PromptDelivery | undefined>(saved.delivery);
+  const draftFilesAtom = atom<readonly ComposerFile[]>(saved.files ?? []);
+  const uploading = new Map<
+    string,
+    Readonly<{ name: string; controller: AbortController }>
+  >();
+  /** An upload ends with its conversation, and never without saying so. */
+  const abandonUploads = () => {
+    for (const { name, controller } of uploading.values()) {
+      if (controller.signal.aborted) continue;
+      controller.abort();
+      interactions.toast({
+        variant: "error",
+        message: `${name} was not attached: you left the chat while it was uploading. Attach it again.`,
+      });
+    }
+    uploading.clear();
+  };
   const recallReservationAtom = atom<RecalledPrompt | undefined>(saved.recall);
   const recallStateAtom = atom<QueuedRecallState>({ kind: "idle" });
   let recallOwner: QueuedRecall | undefined;
@@ -772,8 +814,12 @@ function createConversationAtoms(
         }>;
         recall?: RecalledPrompt | null;
         admissions?: readonly SubmittedPromptAdmission[];
+        files?: readonly ComposerFile[];
       }>,
     ) => {
+      const savedFiles = (state?.files ?? get(draftFilesAtom)).filter(
+        (file) => file.state === "saved",
+      );
       // A supplied adapter's write failures refuse durable operations. The
       // page's own memory never fails, and is never reported as durable.
       journal.write({
@@ -786,6 +832,7 @@ function createConversationAtoms(
           state?.draftPayload === undefined
             ? get(draftDeliveryAtom)
             : state.draftPayload.delivery,
+        files: savedFiles.length === 0 ? undefined : savedFiles,
         recall:
           state?.recall === null
             ? undefined
@@ -830,7 +877,9 @@ function createConversationAtoms(
       },
       recovery: get(recallReservationAtom),
       emptyDraftRevision: () =>
-        get(draftAtom) === "" && (get(draftImagesAtom)?.length ?? 0) === 0
+        get(draftAtom) === "" &&
+        (get(draftImagesAtom)?.length ?? 0) === 0 &&
+        get(draftFilesAtom).length === 0
           ? get(draftRevisionAtom)
           : undefined,
       reserve: (prompt) => {
@@ -986,6 +1035,107 @@ function createConversationAtoms(
       set(admissionErrorAtom, undefined);
     },
   );
+  /** Replace the chips, and keep the saved ones with the draft. */
+  const setFilesAtom = atom(
+    null,
+    (_get, set, next: readonly ComposerFile[]) => {
+      set(draftFilesAtom, next);
+      set(admissionErrorAtom, undefined);
+      try {
+        set(persistAtom);
+      } catch (cause) {
+        reportFailure("save draft files", cause);
+        interactions.toast({
+          variant: "error",
+          message: `Attached files not saved with the draft: ${errorMessage(cause)}`,
+        });
+      }
+    },
+  );
+  const changeFileAtom = atom(
+    null,
+    (get, set, changed: ComposerFile): boolean => {
+      const files = get(draftFilesAtom);
+      // A conversation that left no longer owns its journal.
+      if (!mounted || !files.some(({ key }) => key === changed.key))
+        return false;
+      set(
+        setFilesAtom,
+        files.map((file) => (file.key === changed.key ? changed : file)),
+      );
+      return true;
+    },
+  );
+  const attachFilesAtom = atom(
+    null,
+    (
+      get,
+      set,
+      {
+        files,
+        upload,
+        addCredit,
+      }: Parameters<ComposerController["attachFiles"]>[0],
+    ) => {
+      for (const file of files) {
+        const chip = { key: nanoid(), name: file.name, size: file.size };
+        const controller = new AbortController();
+        uploading.set(chip.key, { name: file.name, controller });
+        set(setFilesAtom, [
+          ...get(draftFilesAtom),
+          { ...chip, state: "uploading" },
+        ]);
+        set(draftRevisionAtom, (revision) => revision + 1);
+        void upload(file, {
+          signal: controller.signal,
+          onStarting: () => {
+            if (!controller.signal.aborted)
+              set(changeFileAtom, { ...chip, state: "starting" });
+          },
+        })
+          .then((done) => {
+            if (!controller.signal.aborted)
+              set(changeFileAtom, savedComposerFile(chip.key, done));
+          })
+          .catch((cause: unknown) => {
+            if (controller.signal.aborted) return;
+            // The cause's words can name the file; the log takes only its code.
+            reportFailure(
+              "attach chat file",
+              new Error(
+                cause instanceof SessionUploadError ? cause.code : "unknown",
+              ),
+            );
+            if (!set(changeFileAtom, { ...chip, state: "failed" })) return;
+            const toast: ParakeetToast = {
+              variant: "error",
+              message: chatFileFailureMessage(file.name, cause),
+            };
+            interactions.toast(
+              cause instanceof SessionUploadError &&
+                cause.code === "unfunded" &&
+                addCredit !== undefined
+                ? {
+                    ...toast,
+                    action: { label: "Add credit", onSelect: addCredit },
+                  }
+                : toast,
+            );
+          })
+          .finally(() => {
+            uploading.delete(chip.key);
+          });
+      }
+    },
+  );
+  const removeFileAtom = atom(null, (get, set, key: string) => {
+    uploading.get(key)?.controller.abort();
+    set(draftRevisionAtom, (revision) => revision + 1);
+    set(
+      setFilesAtom,
+      get(draftFilesAtom).filter((file) => file.key !== key),
+    );
+  });
   /** Consume only the exact draft a command submitted. */
   const clearSubmittedDraftAtom = atom(
     null,
@@ -1689,6 +1839,7 @@ function createConversationAtoms(
       timers.clear();
       resend?.abort();
       resend = undefined;
+      abandonUploads();
     };
   });
   // At most one press here waits for a model. Another one replaces it, and so
@@ -1789,7 +1940,11 @@ function createConversationAtoms(
   const sendAtom = atom(
     null,
     (get, set, delivery: PromptDelivery = "steer", requestId?: string) => {
-      const draft = get(draftAtom);
+      const files = get(draftFilesAtom);
+      // An unfinished or failed file is never left out without a word.
+      const saved = files.filter((file) => file.state === "saved");
+      if (saved.length !== files.length) return;
+      const draft = withChatFileLines(get(draftAtom), saved);
       const content = draft;
       if (get(recallStateAtom).kind === "recalling") return;
       if (content.trim() === "" && (get(draftImagesAtom)?.length ?? 0) === 0)
@@ -1821,12 +1976,21 @@ function createConversationAtoms(
       set(latestSubmissionIdAtom, admission.requestId);
       set(admissionErrorAtom, undefined);
       set(dispatchAdmissionAtom, { admission, consumeDraft: true });
+      // Their paths are in the message now; a refused save keeps the chips.
+      if (
+        files.length > 0 &&
+        get(rawAdmissionsAtom).some(
+          ({ requestId: sent }) => sent === admission.requestId,
+        )
+      )
+        set(setFilesAtom, []);
     },
   );
   const sendDraftNowAtom = atom(null, (get, set): void => {
     if (
       get(draftAtom).trim() !== "" ||
-      (get(draftImagesAtom)?.length ?? 0) > 0
+      (get(draftImagesAtom)?.length ?? 0) > 0 ||
+      get(draftFilesAtom).length > 0
     ) {
       const requestId = nanoid();
       if (get(snapshotAtom)?.activity.queue.state !== "idle")
@@ -2092,6 +2256,9 @@ function createConversationAtoms(
     admissionErrorAtom,
     admissionsAtom,
     cancelAtom,
+    draftFilesAtom,
+    attachFilesAtom,
+    removeFileAtom,
     checkpointDraftAtom,
     draftAtom,
     dismissFailedAtom,

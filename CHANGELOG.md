@@ -1,5 +1,33 @@
 # @fungi.computer/parakeet
 
+## 0.36.0
+
+### Minor Changes
+
+- Changes since 0.35.5:
+
+  - fix(chat): name the upload holder types and settle the reload test's lint
+  - fix(chat): hide only the one picture line a message's pictures explain
+  - fix(chat): show pictures being prepared and never lose a file silently
+  - fix(chat): hide only file lines that name a real Computer
+  - fix(chat): keep every picked picture and file
+  - fix(chat): bound chat uploads and show sent files by name
+  - feat(chat): attach ordinary files and save them on the Agent's Computer
+
+### Patch Changes
+
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar@0.61.0
+  - @fungi.computer/computer-contract@0.7.20
+  - @fungi.computer/mule@0.7.1
+  - @fungi.computer/session-wire@0.3.0
+  - @fungi.computer/shiitake@0.34.0
+  - @fungi.computer/knapsack@0.6.27
+
 ## 0.35.5
 
 ### Patch Changes

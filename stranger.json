@@ -102,6 +102,8 @@
     "package/dist/core/awaiting-answer.js",
     "package/dist/core/build-timeline.d.ts",
     "package/dist/core/build-timeline.js",
+    "package/dist/core/chat-files.d.ts",
+    "package/dist/core/chat-files.js",
     "package/dist/core/client-actions.d.ts",
     "package/dist/core/client-actions.js",
     "package/dist/core/client-contributions.d.ts",
@@ -197,6 +199,7 @@
   "localDependencies": [
     "../agar",
     "../approvals",
+    "../computer-contract",
     "../bird-dog",
     "../cairn",
     "../caps",

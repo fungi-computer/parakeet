@@ -45,7 +45,13 @@ export type ParakeetSessionCommand = {
 export type ParakeetSession = Readonly<
   Pick<
     Session,
-    "address" | "extension" | "read" | "watch" | "withdraw" | "latestPending"
+    | "address"
+    | "extension"
+    | "read"
+    | "watch"
+    | "withdraw"
+    | "latestPending"
+    | "uploads"
   > & {
     /** Submit commands through this Session's admitted owner boundary. */
     command: ParakeetSessionCommand;

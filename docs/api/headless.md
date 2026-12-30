@@ -3807,6 +3807,12 @@ Renderers draw `view` and forward intents, nothing else.
 
 ## References
 
+### ComposerFile
+
+Re-exports [ComposerFile](index.md#composerfile)
+
+---
+
 ### formatModelIdentity
 
 Re-exports [formatModelIdentity](index.md#formatmodelidentity)

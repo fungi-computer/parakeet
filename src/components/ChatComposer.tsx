@@ -1,3 +1,4 @@
+import { chatFileSize } from "../core/chat-files.js";
 import type { ModelPreference } from "@fungi.computer/session-wire/model-preference";
 import {
   brainNames,
@@ -6,6 +7,7 @@ import {
 import { turnIsRunning, waitsForCredit } from "../core/session-view-state.js";
 import {
   fitPromptImages,
+  promptImageBudget,
   PromptImageError,
   promptImageNotice,
 } from "../core/prompt-image-fit.js";
@@ -27,7 +29,7 @@ import {
   StatusTrayRow,
   type StatusTrayItem,
 } from "@fungi.computer/caps/blocks/status-tray";
-import { Plus, SlidersHorizontal, X } from "lucide-react";
+import { Paperclip, Plus, SlidersHorizontal, X } from "lucide-react";
 import {
   memo,
   useCallback,
@@ -180,9 +182,21 @@ export type ChatComposerProps = {
   slash?: SlashCommandController | undefined;
   /** Replace the images riding with the draft; omitted, the composer offers no Attach key. */
   onImagesChange?: ((images: ComposerController["images"]) => void) | undefined;
+  /**
+   * Files riding with the draft, where the host saves them on the Agent's
+   * Computer. Omitted, the Attach key takes pictures only.
+   */
+  attachments?:
+    | Readonly<{
+        files: ComposerController["files"];
+        onAttach: (files: readonly File[]) => void;
+        onRemove: (key: string) => void;
+      }>
+    | undefined;
 };
 
 const noImages = [] as const;
+const noFiles = [] as const;
 
 function HostComposerTextarea({
   placeholder,
@@ -196,7 +210,10 @@ function HostComposerTextarea({
   textareaRef,
   value,
   queuedRecall,
+  hasFiles,
 }: {
+  /** Files on the draft are input too: Enter sends them, Up leaves them. */
+  hasFiles: boolean;
   queuedRecall: ChatComposerProps["queuedRecall"];
   placeholder: string | undefined;
   onChange: (value: string) => void;
@@ -273,6 +290,7 @@ function HostComposerTextarea({
         slash?.open !== true &&
         latestValue.current === "" &&
         (queuedRecall.images?.length ?? 0) === 0 &&
+        !hasFiles &&
         document.activeElement === event.currentTarget
       ) {
         event.preventDefault();
@@ -314,7 +332,8 @@ function HostComposerTextarea({
         event.preventDefault();
         if (
           latestValue.current.trim() !== "" ||
-          (queuedRecall?.images?.length ?? 0) > 0
+          (queuedRecall?.images?.length ?? 0) > 0 ||
+          hasFiles
         )
           saveAndSend(onSend);
         return;
@@ -358,6 +377,7 @@ function HostComposerTextarea({
       textareaRef,
       queuedRecall,
       recalling,
+      hasFiles,
     ],
   );
   const listOpen =
@@ -674,6 +694,91 @@ function useComposerRow({
 /** The picture types the Agent reads. */
 const attachableImages = ["image/png", "image/jpeg", "image/gif", "image/webp"];
 
+const fileStates = {
+  uploading: "Uploading…",
+  starting: "Starting the Computer…",
+  failed: "Not attached",
+} as const;
+
+/** One row per file riding with the draft: name, size, progress and remove. */
+function ComposerFiles({
+  files,
+  onRemove,
+}: Readonly<{
+  files: ComposerController["files"];
+  onRemove: (key: string) => void;
+}>) {
+  return (
+    <ul aria-label="Attached files" className="composer-files">
+      {files.map((file) => (
+        <li key={file.key} data-state={file.state}>
+          {file.state === "uploading" || file.state === "starting" ? (
+            <span
+              aria-hidden="true"
+              className="loading loading-spinner loading-xs"
+            />
+          ) : (
+            <Paperclip aria-hidden="true" />
+          )}
+          <span className="composer-file-name" title={file.name}>
+            {file.name}
+          </span>
+          <span className="composer-file-detail" role="status">
+            {file.state === "saved"
+              ? chatFileSize(file.size)
+              : `${chatFileSize(file.size)} · ${fileStates[file.state]}`}
+          </span>
+          <IconButton
+            aria-label={`Remove ${file.name}`}
+            icon={<X />}
+            onClick={() => {
+              onRemove(file.key);
+            }}
+            size="xs"
+            variant="ghost"
+          />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** A picked picture still being resized to fit the message. */
+type PreparingPicture = Readonly<{
+  file: File;
+  done: boolean;
+  /** The draft it was picked for. */
+  owner: ChatComposerProps["onImagesChange"];
+}>;
+
+/** One row per picked picture until the tiles stand in for them. */
+function PreparingPictures({
+  pictures,
+}: Readonly<{ pictures: readonly PreparingPicture[] }>) {
+  return (
+    <ul aria-label="Preparing pictures" className="composer-files">
+      {pictures.map(({ file, done }, index) => (
+        <li key={index}>
+          {done ? (
+            <Paperclip aria-hidden="true" />
+          ) : (
+            <span
+              aria-hidden="true"
+              className="loading loading-spinner loading-xs"
+            />
+          )}
+          <span className="composer-file-name" title={file.name}>
+            {file.name}
+          </span>
+          <span className="composer-file-detail" role="status">
+            {done ? "Ready" : "Preparing…"}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /** Images riding with the draft, drawn as small tiles above the text. */
 function ComposerAttachments({
   images,
@@ -712,6 +817,7 @@ function ComposerAttachments({
 export const ChatComposer = memo(function ChatComposer({
   queuedRecall,
   onImagesChange,
+  attachments,
   placeholder,
   showFooter = true,
   statusChips,
@@ -789,73 +895,141 @@ export const ChatComposer = memo(function ChatComposer({
   }, [takeoverKey, returnsFocus, textareaRef]);
   const images = queuedRecall?.images ?? noImages;
   const imageNotice = promptImageNotice(images);
-  const fitting = useRef(false);
+  /** Picks still being fitted; a message never leaves while one is. */
+  const fitting = useRef(0);
+  const fitQueue = useRef(Promise.resolve(true));
   const latestDraft = useRef({ draft, images });
   latestDraft.current = { draft, images };
-  const prepareImages = async (picked: readonly File[] = []) => {
-    if (fitting.current) return false;
-    fitting.current = true;
-    const snapshot = latestDraft.current;
+  const [picks, setPicks] = useState<readonly PreparingPicture[]>([]);
+  const preparing = picks.filter(({ owner }) => owner === onImagesChange);
+  const latestChange = useRef(onImagesChange);
+  latestChange.current = onImagesChange;
+  const refuseImages = (cause: unknown, name?: string) => {
+    reportFailure(
+      cause instanceof PromptImageError
+        ? `fit prompt images (${cause.code})`
+        : "fit prompt images",
+      cause,
+    );
+    const why =
+      cause instanceof Error
+        ? cause.message
+        : "The browser could not resize the attached image.";
+    refuse(name === undefined ? why : `${name} was not attached. ${why}`);
+  };
+  const markDone = (file: File) => {
+    setPicks((rows) =>
+      rows.map((row) => (row.file === file ? { ...row, done: true } : row)),
+    );
+  };
+  /** Fit the draft's pictures and the picked ones to the message as it is now. */
+  const fitDraftImages = async (picked: readonly File[]) => {
     try {
-      const fitted = await fitPromptImages(
-        snapshot.draft,
-        snapshot.images,
-        picked,
-      );
-      if (
-        latestDraft.current.draft !== snapshot.draft ||
-        latestDraft.current.images !== snapshot.images
-      ) {
-        refuse("The draft changed while resizing images. Try again.");
-        return false;
-      }
-      if (
-        onImagesChange === undefined &&
-        fitted.some((image, index) => image !== snapshot.images[index])
-      ) {
-        refuse(
-          "This composer cannot replace its attached images. Remove an image or shorten the message.",
+      // The draft may move while a phone resizes; fit again to what it became.
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        const snapshot = latestDraft.current;
+        const failed: [File, unknown][] = [];
+        const fitted = await fitPromptImages(
+          snapshot.draft,
+          snapshot.images,
+          picked,
+          {
+            fitted: markDone,
+            failed: (file, cause) => {
+              failed.push([file, cause]);
+              markDone(file);
+            },
+          },
         );
-        return false;
+        const current = latestDraft.current;
+        if (
+          current.draft !== snapshot.draft ||
+          current.images !== snapshot.images
+        ) {
+          // Another conversation's draft is never given these pictures.
+          if (latestChange.current !== onImagesChange) break;
+          if (
+            current.images !== snapshot.images ||
+            fitted.some(
+              ({ data }) =>
+                data.length > promptImageBudget(current.draft, fitted.length),
+            )
+          )
+            continue;
+        }
+        const changed =
+          fitted.length !== snapshot.images.length ||
+          fitted.some((image, index) => image !== snapshot.images[index]);
+        if (onImagesChange === undefined && changed) {
+          refuse(
+            "This composer cannot replace its attached images. Remove an image or shorten the message.",
+          );
+          return false;
+        }
+        for (const [file, cause] of failed)
+          refuseImages(cause, picked.length > 1 ? file.name : undefined);
+        if (changed) {
+          onImagesChange?.(fitted);
+          // The next pick in line starts from these, rendered yet or not.
+          latestDraft.current = { draft: current.draft, images: fitted };
+        }
+        return failed.length === 0;
       }
-      onImagesChange?.(fitted);
-      return true;
-    } catch (cause) {
-      reportFailure(
-        cause instanceof PromptImageError
-          ? `fit prompt images (${cause.code})`
-          : "fit prompt images",
-        cause,
-      );
-      refuse(
-        cause instanceof Error
-          ? cause.message
-          : "The browser could not resize the attached image.",
-      );
+      refuse("The draft changed while resizing images. Attach them again.");
       return false;
-    } finally {
-      fitting.current = false;
+    } catch (cause) {
+      refuseImages(cause);
+      return false;
     }
   };
-  // Pasted and dropped pictures take the Attach key's path, checks and limits.
+  // One fit at a time: a second pick waits its turn and is never dropped.
+  const prepareImages = (picked: readonly File[] = []) => {
+    setPicks((rows) => [
+      ...rows,
+      ...picked.map((file) => ({ file, done: false, owner: onImagesChange })),
+    ]);
+    const next =
+      fitting.current === 0
+        ? fitDraftImages(picked)
+        : fitQueue.current.then(() => fitDraftImages(picked));
+    fitting.current += 1;
+    fitQueue.current = next;
+    void next.finally(() => {
+      fitting.current -= 1;
+      setPicks((rows) => rows.filter((row) => !picked.includes(row.file)));
+    });
+    return next;
+  };
+  const files = attachments?.files ?? noFiles;
+  // Pictures the Agent reads ride in the message; every other file is saved on
+  // its Computer, where the host offers that.
+  const take = (picked: readonly File[]) => {
+    const pictures =
+      onImagesChange === undefined && attachments !== undefined
+        ? []
+        : picked.filter(({ type }) => attachableImages.includes(type));
+    const others =
+      attachments === undefined
+        ? []
+        : picked.filter((file) => !pictures.includes(file));
+    if (pictures.length > 0) void prepareImages(pictures);
+    if (others.length > 0) attachments?.onAttach(others);
+    return pictures.length + others.length > 0;
+  };
+  // Pasted and dropped files take the Attach key's path, checks and limits.
   // Anything else, such as text, keeps the browser's own behaviour.
-  const takeImages = (
+  const takeFiles = (
     event: ClipboardEvent | DragEvent,
     transfer: DataTransfer,
   ) => {
-    const picked = Array.from(transfer.files).filter(({ type }) =>
-      attachableImages.includes(type),
-    );
-    if (picked.length === 0) return;
-    event.preventDefault();
-    void prepareImages(picked);
+    if (take(Array.from(transfer.files))) event.preventDefault();
   };
   const imageDrop = {
     onPaste: (event: ClipboardEvent) => {
-      takeImages(event, event.clipboardData);
+      takeFiles(event, event.clipboardData);
     },
     onDrop: (event: DragEvent) => {
-      takeImages(event, event.dataTransfer);
+      takeFiles(event, event.dataTransfer);
     },
     // A page must accept the drag, or the browser opens the file instead.
     onDragOver: (event: DragEvent) => {
@@ -869,13 +1043,32 @@ export const ChatComposer = memo(function ChatComposer({
   // Stop over an empty draft and Queue once there is a draft to queue.
   const sendState = composerSendState({
     draft,
-    hasAttachments: images.length > 0,
+    hasAttachments:
+      images.length > 0 || files.length > 0 || preparing.length > 0,
     busy,
     queueWhileBusy: true,
     blocked: recallBusy,
   });
+  const uploading = files.some(
+    ({ state }) => state === "uploading" || state === "starting",
+  );
   const withImages = (send: () => void) => {
-    if (fitting.current) return;
+    if (fitting.current > 0) {
+      refuse("Not sent yet: pictures are still being prepared.");
+      return;
+    }
+    // A message never leaves without a file the person can see on it.
+    const failed = files.find(({ state }) => state === "failed");
+    if (failed !== undefined) {
+      refuse(
+        `Not sent: ${failed.name} was not attached. Remove it or attach it again.`,
+      );
+      return;
+    }
+    if (uploading) {
+      refuse("Not sent yet: a file is still uploading.");
+      return;
+    }
     if (images.length === 0) send();
     else
       void prepareImages().then((ready) => {
@@ -900,7 +1093,10 @@ export const ChatComposer = memo(function ChatComposer({
     <SendAction
       aria-label={sendLabel}
       className="composer-send-key"
-      disabled={sendState === "busy" && (recallBusy || status === "cancelling")}
+      disabled={
+        (sendState === "ready" && (uploading || preparing.length > 0)) ||
+        (sendState === "busy" && (recallBusy || status === "cancelling"))
+      }
       onClick={() => {
         sendFromComposer(busy ? "followUp" : "steer");
       }}
@@ -910,7 +1106,11 @@ export const ChatComposer = memo(function ChatComposer({
       title={
         sendState === "busy"
           ? "Stop the current turn. Queued messages keep running in order."
-          : sendLabel
+          : preparing.length > 0
+            ? "Waiting for pictures"
+            : uploading
+              ? "Waiting for files to upload"
+              : sendLabel
       }
       // While a card waits, its Send is the primary key; the field's arrow
       // is primary only once there is a draft to send.
@@ -922,29 +1122,38 @@ export const ChatComposer = memo(function ChatComposer({
       }
     />
   );
+  const attachLabel =
+    attachments === undefined ? "Attach images" : "Attach files";
   const attach =
-    onImagesChange === undefined ? null : (
+    onImagesChange === undefined && attachments === undefined ? null : (
       <>
         <input
-          accept={attachableImages.join(",")}
-          aria-label="Choose images to attach"
+          // With files offered there is no filter, so a phone shows Files too.
+          {...(attachments === undefined
+            ? { accept: attachableImages.join(",") }
+            : {})}
+          aria-label={
+            attachments === undefined
+              ? "Choose images to attach"
+              : "Choose files to attach"
+          }
           hidden
           multiple
           onChange={(event) => {
             const picked = Array.from(event.currentTarget.files ?? []);
             event.currentTarget.value = "";
-            if (picked.length > 0) void prepareImages(picked);
+            take(picked);
           }}
           ref={fileInput}
           type="file"
         />
         <KeycapButton
-          aria-label="Attach images"
+          aria-label={attachLabel}
           className="composer-attach-key"
           icon={<Plus />}
           label={null}
           onClick={() => fileInput.current?.click()}
-          title="Attach images"
+          title={attachLabel}
         />
       </>
     );
@@ -1054,26 +1263,41 @@ export const ChatComposer = memo(function ChatComposer({
           )
         }
         attachments={
-          images.length > 0 ? (
-            <ComposerAttachments
-              images={images}
-              onRemove={
-                onImagesChange === undefined
-                  ? undefined
-                  : (index) => {
-                      onImagesChange(
-                        images.filter((_image, at) => at !== index),
-                      );
-                    }
-              }
-            />
+          images.length > 0 || files.length > 0 || preparing.length > 0 ? (
+            <>
+              {preparing.length > 0 ? (
+                <PreparingPictures pictures={preparing} />
+              ) : null}
+              {images.length > 0 ? (
+                <ComposerAttachments
+                  images={images}
+                  onRemove={
+                    onImagesChange === undefined
+                      ? undefined
+                      : (index) => {
+                          onImagesChange(
+                            images.filter((_image, at) => at !== index),
+                          );
+                        }
+                  }
+                />
+              ) : null}
+              {attachments === undefined || files.length === 0 ? null : (
+                <ComposerFiles files={files} onRemove={attachments.onRemove} />
+              )}
+            </>
           ) : undefined
         }
         input={
           <>
-            <div {...(onImagesChange === undefined ? {} : imageDrop)}>
+            <div
+              {...(onImagesChange === undefined && attachments === undefined
+                ? {}
+                : imageDrop)}
+            >
               <HostComposerTextarea
                 queuedRecall={queuedRecall}
+                hasFiles={files.length > 0 || preparing.length > 0}
                 placeholder={placeholder}
                 onChange={onChange}
                 onAbort={escapeStops ? onAbort : undefined}

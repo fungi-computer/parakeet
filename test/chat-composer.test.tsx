@@ -906,6 +906,198 @@ it("finishes fitting before submitting the draft and keeps repeat Send from raci
   expect(onSend).toHaveBeenCalledExactlyOnceWith("steer");
 });
 
+/** A decoder that waits until the test lets each picture through. */
+function heldDecoder() {
+  const held: (() => void)[] = [];
+  vi.stubGlobal("URL", {
+    createObjectURL: vi.fn().mockReturnValue("blob:prompt-image"),
+    revokeObjectURL: vi.fn(),
+  });
+  vi.stubGlobal(
+    "Image",
+    class {
+      src = "";
+      naturalWidth = 400;
+      naturalHeight = 300;
+      decode = () => new Promise<void>((resolve) => held.push(resolve));
+    },
+  );
+  vi.stubGlobal(
+    "OffscreenCanvas",
+    class {
+      getContext() {
+        return { drawImage: () => undefined, fillRect: () => undefined };
+      }
+      convertToBlob() {
+        return {
+          type: "image/webp",
+          size: 3,
+          arrayBuffer: () => Promise.resolve(new Uint8Array(3).buffer),
+        };
+      }
+    },
+  );
+  return async () => {
+    await act(async () => {
+      for (let turn = 0; turn < 20; turn += 1) {
+        held.splice(0).forEach((decoded) => {
+          decoded();
+        });
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      }
+    });
+  };
+}
+
+function pictureComposer() {
+  let images: import("@fungi.computer/session-wire").PromptCommand["images"];
+  let draft = "";
+  const toast = vi.fn(() => true);
+  const slash = toastingSlash(toast);
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  roots.add(root);
+  const textareaRef = createRef<HTMLTextAreaElement>();
+  const setImages = (next: typeof images) => {
+    images = next;
+    render();
+  };
+  function render() {
+    root.render(
+      <ChatComposer
+        queuedRecall={{
+          images,
+          recallState: { kind: "idle" },
+          recall: () => Promise.resolve("empty"),
+        }}
+        draft={draft}
+        onAbort={vi.fn()}
+        onChange={vi.fn()}
+        onSend={vi.fn()}
+        onImagesChange={setImages}
+        status="idle"
+        viewState={{ kind: "idle" }}
+        textareaRef={textareaRef}
+        slash={slash}
+      />,
+    );
+  }
+  act(render);
+  return {
+    toast,
+    rows: () =>
+      [...container.querySelectorAll(".composer-files li")].map(
+        (row) => row.textContent,
+      ),
+    send: () => {
+      const key =
+        container.querySelector<HTMLButtonElement>(".composer-send-key");
+      if (key === null) throw new Error("No send key");
+      return key;
+    },
+    enter: () => {
+      act(() => {
+        container
+          .querySelector("textarea")
+          ?.dispatchEvent(
+            new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+          );
+      });
+    },
+    count: () => images?.length ?? 0,
+    type: (text: string) => {
+      draft = text;
+      act(render);
+    },
+    pick: (...names: string[]) => {
+      const input =
+        container.querySelector<HTMLInputElement>('input[type="file"]');
+      if (input === null) throw new Error("Missing attachment input");
+      expect(input.multiple).toBe(true);
+      Object.defineProperty(input, "files", {
+        configurable: true,
+        value: names.map(
+          (name) => new File(["x"], name, { type: "image/jpeg" }),
+        ),
+      });
+      act(() => {
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+    },
+  };
+}
+
+it("keeps every picture of a second pick made while the first is resizing", async () => {
+  const resize = heldDecoder();
+  const view = pictureComposer();
+  view.pick("one.jpg", "two.jpg");
+  view.pick("three.jpg");
+  await resize();
+  expect(view.count()).toBe(3);
+  expect(view.toast).not.toHaveBeenCalled();
+});
+
+it("shows a row for each picture at once, and Send visibly waits for them", async () => {
+  const resize = heldDecoder();
+  const view = pictureComposer();
+  view.type("Look at these");
+  view.pick("one.jpg", "two.jpg", "three.jpg");
+  expect(view.rows()).toEqual([
+    "one.jpgPreparing…",
+    "two.jpgPreparing…",
+    "three.jpgPreparing…",
+  ]);
+  expect(view.send().disabled).toBe(true);
+  expect(view.send().title).toBe("Waiting for pictures");
+  view.enter();
+  expect(view.toast).toHaveBeenCalledExactlyOnceWith({
+    variant: "error",
+    message: "Not sent yet: pictures are still being prepared.",
+  });
+  await resize();
+  expect(view.rows()).toEqual([]);
+  expect(view.send().disabled).toBe(false);
+});
+
+it("keeps the picked pictures when the person types while they resize", async () => {
+  const resize = heldDecoder();
+  const view = pictureComposer();
+  view.pick("one.jpg", "two.jpg", "three.jpg");
+  view.type("Look at these");
+  await resize();
+  expect(view.count()).toBe(3);
+  expect(view.toast).not.toHaveBeenCalled();
+});
+
+it("keeps the other pictures when one cannot be read, and names it", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => undefined);
+  const resize = heldDecoder();
+  let decodes = 0;
+  vi.stubGlobal(
+    "Image",
+    class {
+      src = "";
+      naturalWidth = 400;
+      naturalHeight = 300;
+      decode = () => {
+        decodes += 1;
+        return decodes === 2
+          ? Promise.reject(new Error("invalid image"))
+          : Promise.resolve();
+      };
+    },
+  );
+  const view = pictureComposer();
+  view.pick("one.jpg", "bad.jpg", "three.jpg");
+  await resize();
+  expect(view.count()).toBe(2);
+  expect(view.toast).toHaveBeenCalledExactlyOnceWith({
+    variant: "error",
+    message:
+      "bad.jpg was not attached. The browser could not decode the attached image.",
+  });
+});
+
 it.each(["paste", "drop"] as const)(
   "attaches a picture on %s through the Attach key's checks, and leaves text alone",
   async (kind) => {
@@ -1156,4 +1348,42 @@ it("keeps the busy dot beside Send where there is no footer", () => {
       ".caps-composer-bar > .parakeet-composer-busy-slot > .parakeet-composer-busy",
     ),
   ).not.toBeNull();
+});
+
+it("sends a picture the Agent reads through the draft, and any other file to the Computer", async () => {
+  const onImagesChange = vi.fn();
+  const onAttach = vi.fn();
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  roots.add(root);
+  document.body.append(container);
+  act(() => {
+    root.render(
+      <ChatComposer
+        queuedRecall={undefined}
+        onImagesChange={onImagesChange}
+        attachments={{ files: [], onAttach, onRemove: vi.fn() }}
+        draft=""
+        onAbort={vi.fn()}
+        onChange={vi.fn()}
+        onSend={vi.fn()}
+        status="idle"
+        viewState={{ kind: "idle" }}
+        textareaRef={createRef<HTMLTextAreaElement>()}
+      />,
+    );
+  });
+  // Small enough to ride as it is, so no decoder is needed here.
+  const picture = new File(["webp"], "shot.webp", { type: "image/webp" });
+  const heic = new File(["heic"], "photo.heic", { type: "image/heic" });
+  const input = container.querySelector('input[type="file"]');
+  Object.defineProperty(input, "files", { value: [picture, heic] });
+  await act(async () => {
+    input?.dispatchEvent(new Event("change", { bubbles: true }));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  });
+  expect(onAttach).toHaveBeenCalledWith([heic]);
+  expect(onImagesChange).toHaveBeenCalledWith([
+    expect.objectContaining({ type: "image", mimeType: "image/webp" }),
+  ]);
 });

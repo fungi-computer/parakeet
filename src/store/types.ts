@@ -23,6 +23,8 @@ export type UserMessageItem = Readonly<{
   author?: ParakeetAuthor | undefined;
   /** Durable extension producer, separate from host author attribution. */
   origin?: SessionMessage["origin"];
+  /** How many pictures ride with the message. */
+  pictures?: number;
   /** The saved file a host update is about, as the message metadata names it. */
   media?: FungiMessageMedia | undefined;
   /**

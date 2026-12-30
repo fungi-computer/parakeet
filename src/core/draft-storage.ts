@@ -11,6 +11,19 @@ const images = z
   )
   .readonly();
 const delivery = z.enum(["steer", "followUp"]);
+/** Only saved files are kept: an unfinished upload ends with its page. */
+const files = z
+  .array(
+    z.object({
+      state: z.literal("saved"),
+      key: z.string(),
+      name: z.string(),
+      size: z.number(),
+      computerId: z.string(),
+      path: z.string(),
+    }),
+  )
+  .readonly();
 const recalledPrompt = z.object({
   commandId: z.string(),
   requestId: z.string(),
@@ -48,6 +61,7 @@ const pendingDraft = z.object({
 const journal = z.object({
   draft: z.string(),
   images: images.optional(),
+  files: files.optional(),
   delivery: delivery.optional(),
   recall: recalledPrompt.optional(),
   pending: z.array(pendingDraft).max(32),
@@ -68,6 +82,7 @@ export function hasSavedDraft(
   return (
     saved.draft.length > 0 ||
     (saved.images?.length ?? 0) > 0 ||
+    (saved.files?.length ?? 0) > 0 ||
     saved.pending.length > 0 ||
     (saved.recall?.text.length ?? 0) > 0 ||
     (saved.recall?.images?.length ?? 0) > 0

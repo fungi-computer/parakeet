@@ -12,6 +12,9 @@ export function useComposer(): ComposerController {
   const { atoms } = useConversationScope();
   const draft = useStoreAtom(atoms.draftAtom);
   const images = useStoreAtom(atoms.draftImagesAtom);
+  const files = useStoreAtom(atoms.draftFilesAtom);
+  const attachFiles = useStoreSetter(atoms.attachFilesAtom);
+  const removeFile = useStoreSetter(atoms.removeFileAtom);
   const recallState = useStoreAtom(atoms.recallStateAtom);
   const recall = useStoreSetter(atoms.recallAtom);
   const failure = useStoreAtom(atoms.failureAtom);
@@ -35,6 +38,9 @@ export function useComposer(): ComposerController {
       checkpointDraft,
       draft,
       images,
+      files,
+      attachFiles,
+      removeFile,
       recall,
       recallState,
       dismissFailed,
@@ -52,6 +58,9 @@ export function useComposer(): ComposerController {
       checkpointDraft,
       draft,
       images,
+      files,
+      attachFiles,
+      removeFile,
       recall,
       recallState,
       dismissFailed,

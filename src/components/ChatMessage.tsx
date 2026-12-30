@@ -89,6 +89,7 @@ export function ChatMessage({
   readAfterCommand,
   actions,
   speaker,
+  attachments,
   thinking,
   markdownPolicy,
 }: Readonly<{
@@ -102,6 +103,8 @@ export function ChatMessage({
   readAfterCommand?: UserMessageItem["readAfterCommand"] | undefined;
   actions?: ReactNode;
   speaker: "agent" | "user";
+  /** Files that went with a person's message. */
+  attachments?: ReactNode;
   thinking?: string;
   markdownPolicy?: "session" | "visitor";
 }>) {
@@ -120,6 +123,7 @@ export function ChatMessage({
         }}
       >
         <div className="message-body text-base-content">{content}</div>
+        {attachments}
         <PendingMessageStatus
           waits={waits ?? false}
           offline={offline}

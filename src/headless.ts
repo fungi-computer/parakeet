@@ -1,3 +1,4 @@
+export type { ComposerFile } from "./core/chat-files.js";
 export {
   formatModelIdentity,
   formatModelWithLevel,

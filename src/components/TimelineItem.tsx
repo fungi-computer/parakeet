@@ -22,6 +22,8 @@ import {
   ParakeetHostFactsContext,
   plainModelFailure,
 } from "../host-facts.js";
+import { chatFileSize, splitChatFileLines } from "../core/chat-files.js";
+import { Paperclip } from "lucide-react";
 import { ChatMessage, PendingMessageStatus } from "./ChatMessage.js";
 import { ToolGroup, type ToggleToolDisclosure } from "./ToolGroup.js";
 
@@ -207,6 +209,7 @@ export const TimelineItem = memo(function TimelineItem({
             {item.text}
           </div>
         );
+      const sent = splitChatFileLines(item.text, item.pictures);
       return (
         <>
           {item.author ? (
@@ -223,8 +226,13 @@ export const TimelineItem = memo(function TimelineItem({
             readAfterCommand={item.readAfterCommand}
             actions={actions}
             speaker="user"
+            attachments={
+              sent.files.length === 0 ? undefined : (
+                <SentFiles files={sent.files} />
+              )
+            }
           >
-            {item.text}
+            {sent.body}
           </ChatMessage>
           {renderUserAttachment?.(item)}
           {failed}
@@ -425,3 +433,22 @@ export const TimelineItem = memo(function TimelineItem({
       );
   }
 });
+
+/** A sent message's files: each by name and size, never where it is. */
+function SentFiles({
+  files,
+}: Readonly<{ files: ReturnType<typeof splitChatFileLines>["files"] }>) {
+  return (
+    <ul aria-label="Attached files" className="sent-files">
+      {files.map((file, index) => (
+        <li key={`${String(index)}:${file.name}`}>
+          <Paperclip aria-hidden="true" />
+          <span className="sent-file-name" title={file.name}>
+            {file.name}
+          </span>
+          <span className="sent-file-size">{chatFileSize(file.size)}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}

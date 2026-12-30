@@ -242,6 +242,91 @@
   }
 }
 
+/* A sent message's files. Scoped so the page's list spacing stays out. */
+[data-speaker="user"] .sent-files {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+[data-speaker="user"] .sent-files li {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+  min-width: 0;
+  height: 32px;
+  margin: 0;
+  font-size: var(--text-xs);
+}
+
+.sent-files svg {
+  flex: none;
+  width: 0.875rem;
+  height: 0.875rem;
+}
+
+.sent-file-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sent-file-size {
+  flex: none;
+  color: var(--stipe-dim, inherit);
+  opacity: 0.7;
+}
+
+.chat-composer .composer-files {
+  width: 100%;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  /* Four rows and a half, so a long list shows that it scrolls. */
+  max-height: min(9rem, 25dvh);
+  overflow-y: auto;
+  margin: 0;
+  padding: 0 var(--spacing-sm);
+  list-style: none;
+}
+
+.chat-composer .composer-files li {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+  min-width: 0;
+  height: 32px;
+  font-size: var(--text-xs);
+}
+
+.chat-composer .composer-files svg {
+  flex: none;
+  width: 0.875rem;
+  height: 0.875rem;
+}
+
+.chat-composer .composer-file-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.chat-composer .composer-file-detail {
+  flex: none;
+  margin-inline-start: auto;
+  color: var(--stipe-fg-muted);
+}
+
+.chat-composer .composer-files li[data-state="failed"] .composer-file-detail {
+  color: var(--color-error);
+}
+
 .chat-composer .composer-status-chip {
   color: var(--stipe-fg-muted);
   font-size: var(--text-xs);

@@ -30,6 +30,7 @@ export {
   type ComposerShellProps,
   type ComposerShellRow,
 } from "./components/ComposerShell.js";
+export type { ComposerFile } from "./core/chat-files.js";
 export type { ParakeetVisitor } from "./parakeet.js";
 export {
   ApprovalCard,

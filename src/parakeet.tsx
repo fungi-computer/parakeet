@@ -32,12 +32,14 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { KeyRound, Sparkles } from "lucide-react";
 
 import {
   type ParakeetSessionViewState,
   ParakeetProvider,
   useParakeetKeySettings,
+  useParakeetSession,
   useParakeetInteractions,
   useClientContributions,
   useDismissFailedPrompt,
@@ -58,6 +60,7 @@ import {
 import type { ToolItem, UserMessageItem } from "./store/types.js";
 import { useTimelineItemKey } from "./core/use-timeline-item-key.js";
 import type { ParakeetSession } from "./session.js";
+import type { SessionUpload } from "@fungi.computer/session-wire/uploads";
 import { turnIsRunning } from "./core/session-view-state.js";
 import {
   ChatComposer,
@@ -1308,6 +1311,18 @@ function ConversationWaiting({
   );
 }
 
+/** The Session's file upload, once its host says it takes files. */
+function useSessionUpload(wanted: boolean): SessionUpload | undefined {
+  const session = useParakeetSession();
+  const offered = useQuery({
+    queryKey: ["parakeet-uploads", session.address],
+    queryFn: async () => (await session.uploads?.()) ?? null,
+    enabled: wanted && session.uploads !== undefined,
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+  return offered.data ?? undefined;
+}
+
 function ConversationComposer({
   visitor,
   textareaRef,
@@ -1325,6 +1340,7 @@ function ConversationComposer({
   }>) {
   const hostFacts = useContext(ParakeetHostFactsContext);
   const composer = useComposer();
+  const upload = useSessionUpload(visitor === undefined);
   const sessionStatus = useStatus();
   const contributions = useClientContributions();
   const timeline = useTimeline();
@@ -1389,7 +1405,11 @@ function ConversationComposer({
       send(slash);
       return;
     }
-    if (composer.draft.trim() === "" && (composer.images?.length ?? 0) === 0)
+    if (
+      composer.draft.trim() === "" &&
+      (composer.images?.length ?? 0) === 0 &&
+      composer.files.length === 0
+    )
       return;
     void goOnOnceConnected(connect, () => {
       if (mounted.current) send(latest.current);
@@ -1397,6 +1417,20 @@ function ConversationComposer({
   };
   const composerProps: ChatComposerProps = {
     queuedRecall: visitor === undefined ? composer : undefined,
+    attachments:
+      upload === undefined
+        ? undefined
+        : {
+            files: composer.files,
+            onAttach: (files) => {
+              composer.attachFiles({
+                files,
+                upload,
+                addCredit: hostFacts.addCredit,
+              });
+            },
+            onRemove: composer.removeFile,
+          },
     onImagesChange: visitor === undefined ? composer.setImages : undefined,
     statusChips: contributions
       .flatMap(({ value }) => value.chips)

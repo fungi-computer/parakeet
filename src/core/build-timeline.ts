@@ -440,6 +440,9 @@ export function buildDurableTimeline(
           status: "confirmed",
           at: value.timestamp,
           text: messageNotice(message.meta) ?? userText(value.content),
+          pictures: Array.isArray(value.content)
+            ? value.content.filter((part) => part.type === "image").length
+            : 0,
           author: authorOf(message.meta),
           origin: message.origin,
           media: messageMedia(message.meta),
@@ -697,6 +700,7 @@ export function buildTimelineTail(
       commandId: prompt.commandId,
       status: "queued",
       text: messageNotice(prompt.meta) ?? prompt.text,
+      pictures: prompt.images?.length ?? 0,
       origin: prompt.origin,
       author: authorOf(prompt.meta),
       media: messageMedia(prompt.meta),
@@ -737,6 +741,7 @@ export function buildTimelineTail(
               : "pending",
       delivery: admission.delivery,
       text: admission.content,
+      pictures: admission.images?.length ?? 0,
     } satisfies Omit<UserMessageItem, "commandId" | "error">;
     const commandItem =
       admission.commandId === undefined
