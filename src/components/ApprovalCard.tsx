@@ -7,6 +7,8 @@ import { isImeComposing } from "@fungi.computer/caps/lib/ime";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import {
   useEffect,
+  createContext,
+  useContext,
   useId,
   useLayoutEffect,
   useRef,
@@ -21,6 +23,17 @@ import type {
   ApprovalEntry,
   ApprovalCardCopy,
 } from "../core/approval-decision.js";
+
+/** A host-read balance sentence for this exact card, on compact screens. */
+export const ApprovalCreditContext = createContext<
+  | Readonly<{
+      /** The exact card identity this balance was read for. */
+      cardKey: string;
+      /** The host's conservative after-this balance sentence. */
+      text: string;
+    }>
+  | undefined
+>(undefined);
 
 /** Props for one request on the approval card. */
 export type ApprovalCardProps = Readonly<{
@@ -46,11 +59,22 @@ export function focusApprovalCard(root: ParentNode | null): boolean {
   return deny !== null && deny !== undefined;
 }
 
-function Entries({ entries }: Readonly<{ entries: readonly ApprovalEntry[] }>) {
+function Entries({
+  entries,
+  afterCost,
+}: Readonly<{
+  entries: readonly ApprovalEntry[];
+  afterCost?: string | undefined;
+}>) {
   return entries.map(({ label, value }, index) => (
     <div key={index} className="contents">
       <dt>{label}</dt>
-      <dd>{value}</dd>
+      <dd>
+        {value}
+        {label !== "Cost" || afterCost === undefined ? null : (
+          <p className="text-sm @min-[600px]:hidden">{afterCost}</p>
+        )}
+      </dd>
     </div>
   ));
 }
@@ -138,6 +162,8 @@ export function ApprovalCard({
   onLeave,
 }: ApprovalCardProps) {
   const view = useSyncExternalStore(card.subscribe, card.snapshot);
+  const credit = useContext(ApprovalCreditContext);
+  const afterCost = credit?.cardKey === card.key ? credit.text : undefined;
   const { copy, state } = view;
   const { dispatch } = card;
   const contentId = useId();
@@ -156,7 +182,7 @@ export function ApprovalCard({
     return () => {
       document.removeEventListener("visibilitychange", appear);
     };
-  }, [dispatch]);
+  }, [dispatch, afterCost]);
   useLayoutEffect(() => {
     const element = content.current;
     if (element === null) return undefined;
@@ -408,7 +434,7 @@ export function ApprovalCard({
                 : undefined
             }
           >
-            <Entries entries={copy.facts} />
+            <Entries entries={copy.facts} afterCost={afterCost} />
             {state.details ? <Entries entries={copy.details} /> : null}
           </dl>
           {state.step === "why-not" ? (

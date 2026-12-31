@@ -1122,6 +1122,22 @@ ready. The live canvas stays mounted and is paused unless `thinking` or
 
 ---
 
+### ApprovalCreditContext
+
+```ts
+const ApprovalCreditContext: Context<
+  | Readonly<{
+      cardKey: string;
+      text: string;
+    }>
+  | undefined
+>;
+```
+
+A host-read balance sentence for this exact card, on compact screens.
+
+---
+
 ### ComposerModelKey
 
 ```ts

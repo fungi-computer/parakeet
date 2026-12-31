@@ -1,5 +1,7 @@
 import {
   approvalInputFields,
+  approvalCostText,
+  approvalSummaryWithoutPrice,
   approvalPlainFields,
   approvalTooLong,
   oneApprovalLine,
@@ -9,6 +11,8 @@ import {
 
 /** The ledger facts an approval card reads; the approvals ledger's own view satisfies it. */
 export type ApprovalFacts = Readonly<{
+  /** The ledger's enforced ceiling, not a price inferred from its summary. */
+  priceMilliunits?: number;
   /** Complete persisted JSON, byte-for-byte the input bound by the record digest. */
   inputJson: string | null;
   /** The durable record. */
@@ -292,6 +296,10 @@ function connectedToolCard(
     plain === undefined
       ? 0
       : plain.more + plain.fields.length - (shown?.length ?? 0);
+  const summary =
+    view.priceMilliunits === undefined
+      ? description.summary
+      : approvalSummaryWithoutPrice(description);
   if (more > 0)
     facts.push([
       "Also in Details",
@@ -309,10 +317,7 @@ function connectedToolCard(
       app === undefined || action === undefined || app.origin === "host"
         ? undefined
         : visibleApprovalText(`with ${app.displayName}`),
-    summary:
-      description.summary === undefined
-        ? undefined
-        : visibleApprovalText(description.summary),
+    summary: summary === undefined ? undefined : visibleApprovalText(summary),
     outside: outsideCopy(view.outside),
     // Details always hold the complete input.
     content: rowsSayAll ? [] : (shown ?? approvalInputFields(inputJson)),
@@ -409,6 +414,13 @@ export function approvalCardCopy(
   const { content, cut } = drawable(copy.content);
   return {
     ...copy,
+    facts:
+      view.priceMilliunits === undefined
+        ? copy.facts
+        : [
+            { label: "Cost", value: approvalCostText(view.priceMilliunits) },
+            ...copy.facts,
+          ],
     content: unshowable === undefined ? content : [],
     beginning:
       unshowable === undefined && cut

@@ -11,6 +11,41 @@ import { request, review } from "./approval-card.fixture.js";
 const copy = (view: ApprovalFacts, shown?: ApprovalReview) =>
   approvalCardCopy(view, { review: shown }, { home: "/home/me", now: 0 });
 
+it("shows a structured price once without changing the stored summary or fingerprint", () => {
+  const view = {
+    ...request({
+      description: {
+        summary:
+          "Price: $0.54 of Team credit. The App Notes says: Save a note.",
+      },
+    }),
+    priceMilliunits: 54_000,
+  };
+  const original = structuredClone(view);
+  const shown = copy(view);
+  expect(shown.summary).toBe("The App Notes says: Save a note.");
+  expect(shown.facts).toContainEqual({
+    label: "Cost",
+    value: "Up to $0.54 of Team credit",
+  });
+  expect(view).toEqual(original);
+});
+
+it("keeps the already-spent warning when suppressing a repeated price sentence", () => {
+  const shown = copy({
+    ...request({
+      description: {
+        summary:
+          "The price is now $0.60001 of Team credit (it was $0.54). Already spent: $0.10, kept even if you deny. The App Notes says: Save a note.",
+      },
+    }),
+    priceMilliunits: 60_001,
+  });
+  expect(shown.summary).toBe(
+    "Already spent: $0.10, kept even if you deny. The App Notes says: Save a note.",
+  );
+});
+
 it("says who wants to do what with which App, and shows the exact input", () => {
   const card = copy(
     request({

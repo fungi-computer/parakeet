@@ -292,6 +292,17 @@ export type ApprovalCardView = Readonly<{
 
 /** One request on a card: its state, and the only way to answer it. */
 export type ApprovalCardController = Readonly<{
+  /** Display-only quote of the exact request on this card. */
+  preview?: Readonly<{
+    /** The ledger record on this card. */
+    recordId: string;
+    /** The revision the person is looking at. */
+    revision: number;
+    /** When this card's quote lapses, in epoch milliseconds. */
+    expiresAt: number;
+    /** The same enforced ceiling as the approval view. */
+    priceMilliunits: number;
+  }>;
   /** The exact request: its record, revision and fingerprint. */
   key: string;
   /** The record. */
@@ -486,6 +497,14 @@ export function createApprovalCard(
   );
   return {
     key,
+    ...(view.priceMilliunits !== undefined && {
+      preview: {
+        recordId: record.recordId,
+        revision: record.revision,
+        expiresAt: record.expiresAt,
+        priceMilliunits: view.priceMilliunits,
+      },
+    }),
     recordId: record.recordId,
     requestedAt: record.requestedAt,
     noteLimit: options.noteLimit,

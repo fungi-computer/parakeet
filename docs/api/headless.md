@@ -696,6 +696,12 @@ What both renderers draw for one request.
 
 ```ts
 type ApprovalCardController = Readonly<{
+  preview?: Readonly<{
+    recordId: string;
+    revision: number;
+    expiresAt: number;
+    priceMilliunits: number;
+  }>;
   key: string;
   recordId: string;
   requestedAt: number;
@@ -750,6 +756,7 @@ The requests that wait on this person, and the one on the card.
 
 ```ts
 type ApprovalFacts = Readonly<{
+  priceMilliunits?: number;
   inputJson: string | null;
   record: Readonly<{
     recordId: string;

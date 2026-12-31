@@ -34,6 +34,7 @@ export type { ComposerFile } from "./core/chat-files.js";
 export type { ParakeetVisitor } from "./parakeet.js";
 export {
   ApprovalCard,
+  ApprovalCreditContext,
   type ApprovalCardProps,
 } from "./components/ApprovalCard.js";
 export {
