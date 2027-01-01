@@ -1,5 +1,17 @@
 # @fungi.computer/parakeet
 
+## 0.39.9
+
+### Patch Changes
+
+- Changes since 0.39.8:
+
+  - fix(parakeet): refresh held-picture command references
+
+- Updated dependencies
+  - @fungi.computer/session-wire@0.3.15
+  - @fungi.computer/shiitake@0.36.13
+
 ## 0.39.8
 
 ### Patch Changes
