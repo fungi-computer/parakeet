@@ -1,5 +1,8 @@
 import { createCapabilityRegistry } from "@fungi.computer/agar";
-import { ShiitakeError } from "@fungi.computer/session-wire";
+import {
+  createSessionClient,
+  ShiitakeError,
+} from "@fungi.computer/session-wire";
 import { QueryClient } from "@tanstack/react-query";
 import { setImmediate } from "node:timers/promises";
 import { describe, expect, it, vi } from "vitest";
@@ -119,6 +122,203 @@ function setup(
 }
 
 describe("conversation opening owner", () => {
+  it.each(["new Computer", "cancellation"])(
+    "does not let an earlier Computer acquisition block %s",
+    async (nextAction) => {
+      let scope = "a";
+      let release!: () => void;
+      const delayed = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const controller = new AbortController();
+      const requested: string[] = [];
+      const opened: string[] = [];
+      const conversations: OpenConversation<ParakeetSession>[] = [];
+      const services: OpeningServices<ParakeetSession> = {
+        openAgent: () => {
+          const selected = scope;
+          opened.push(selected);
+          const transport = {
+            baseUrl: "https://agent.invalid",
+            fetch: () => {
+              if (selected !== scope)
+                return Promise.reject(new Error("App window is closed"));
+              requested.push(selected);
+              return Promise.resolve(new Response());
+            },
+            close: () => Promise.resolve(),
+          };
+          return selected === "b"
+            ? delayed.then(() => transport)
+            : Promise.resolve(transport);
+        },
+        createClient: (options) => ({
+          session: (id) => ({
+            ...fakeSession(id, false),
+            read: async () => {
+              if (!options.fetch) throw new Error("Missing host fetch");
+              await options.fetch("https://agent.invalid/sessions/main", {
+                signal: controller.signal,
+              });
+              return sessionSnapshot({ sessionId: id });
+            },
+          }),
+          close: () => Promise.resolve(),
+        }),
+      };
+      const owner = createConversationOpeningOwner({
+        connection: {
+          capabilities: createCapabilityRegistry(),
+          ui: { reportAgentSessionSelection: () => Promise.resolve() },
+        },
+        services,
+        queryClient: new QueryClient(),
+        onPending: () => undefined,
+        onError: () => undefined,
+        onConversation: (conversation) => {
+          if (conversation) conversations.push(conversation);
+        },
+      });
+      try {
+        owner.select("agent", "main");
+        await vi.waitFor(() => {
+          expect(conversations).toHaveLength(1);
+        });
+        const current = conversations[0];
+        if (!current) throw new Error("Conversation did not open");
+        const sameSession = current.session;
+        scope = "b";
+        owner.rebind();
+        await vi.waitFor(() => {
+          expect(opened).toEqual(["a", "b"]);
+        });
+        let outcome = "waiting";
+        const reading = sameSession.read().then(
+          () => {
+            outcome = "read";
+          },
+          () => {
+            outcome = "aborted";
+          },
+        );
+        if (nextAction === "new Computer") {
+          scope = "c";
+          owner.rebind();
+          await vi.waitFor(() => {
+            expect(requested).toEqual(["a", "c"]);
+          });
+          expect(outcome).toBe("read");
+        } else {
+          controller.abort();
+          await vi.waitFor(() => {
+            expect(outcome).toBe("aborted");
+          });
+          expect(requested).toEqual(["a"]);
+        }
+        // Neither completion nor cancellation may depend on B ever answering.
+        await reading;
+        release();
+        expect(conversations).toHaveLength(1);
+        expect(conversations[0]?.session).toBe(sameSession);
+      } finally {
+        release();
+        owner.close();
+      }
+    },
+  );
+
+  it("closes upload discovery without waiting for an unavailable Computer", async () => {
+    let scope = "a";
+    let release!: () => void;
+    const delayed = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const opened: string[] = [];
+    const dispatched: string[] = [];
+    const clientClosed = vi.fn();
+    const conversations: OpenConversation[] = [];
+    const errors = vi.fn();
+    const services: OpeningServices = {
+      openAgent: () => {
+        const selected = scope;
+        opened.push(selected);
+        const transport = {
+          baseUrl: "https://agent.invalid",
+          fetch: () => {
+            dispatched.push(selected);
+            return Promise.resolve(
+              Response.json(sessionSnapshot({ sessionId: "main" })),
+            );
+          },
+          close: () => Promise.resolve(),
+        };
+        return selected === "b"
+          ? delayed.then(() => transport)
+          : Promise.resolve(transport);
+      },
+      createClient: (options) => {
+        const client = createSessionClient(options);
+        return {
+          ...client,
+          close: () => {
+            clientClosed();
+            return client.close();
+          },
+        };
+      },
+    };
+    const owner = createConversationOpeningOwner({
+      connection: {
+        capabilities: createCapabilityRegistry(),
+        ui: { reportAgentSessionSelection: () => Promise.resolve() },
+      },
+      queryClient: new QueryClient(),
+      services,
+      onConversation: (value) => {
+        if (value) conversations.push(value);
+      },
+      onPending: vi.fn(),
+      onError: errors,
+    });
+    try {
+      owner.select("agent", "main");
+      await vi.waitFor(() => {
+        expect(conversations).toHaveLength(1);
+      });
+      expect(errors).toHaveBeenLastCalledWith(null);
+      const conversation = conversations[0];
+      if (!conversation?.session.uploads)
+        throw new Error("Missing ordinary SDK upload discovery");
+      scope = "b";
+      owner.rebind();
+      await vi.waitFor(() => {
+        expect(opened).toEqual(["a", "b"]);
+      });
+      let outcome = "pending";
+      const discovery = conversation.session.uploads().then(
+        () => {
+          outcome = "ready";
+        },
+        (cause: unknown) => {
+          outcome = cause instanceof Error ? cause.message : String(cause);
+        },
+      );
+      await setImmediate();
+      owner.close();
+      // Closing the SDK must cancel metadata discovery before B answers. The
+      // discovery is not an invoked file transfer, and cannot drain itself.
+      await vi.waitFor(() => {
+        expect(clientClosed).toHaveBeenCalledOnce();
+      });
+      await discovery;
+      expect(outcome).toBe("Session client is closed");
+      expect(dispatched).toEqual(["a"]);
+    } finally {
+      release();
+      owner.close();
+    }
+  });
+
   it("closes a client that finishes loading after its view closes", async () => {
     let release!: (
       client: Awaited<

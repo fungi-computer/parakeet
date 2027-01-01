@@ -1,3 +1,4 @@
+import { Deferred, Effect } from "effect";
 import { ConversationCodeUnavailable } from "./conversation-code.js";
 import { failureMessage } from "@fungi.computer/agar/errors";
 import type { AppRoot } from "@fungi.computer/agar";
@@ -45,7 +46,7 @@ export type InboxClient = Pick<
   SessionAgent,
   "createSession" | "deleteSession" | "session" | "close"
 >;
-type Opening = PendingSelection & { close: () => void };
+type Opening = PendingSelection & { close: () => void; rebind: () => void };
 
 /** What the opening owner needs of a client: one addressable Session, closable. */
 export type OpeningClient<Session extends ParakeetSession = WireSession> =
@@ -100,31 +101,32 @@ function withOpenDeadline(work: Promise<void>, ms: number): Promise<void> {
 /** How long a closing conversation waits for its sends to settle. */
 const sendSettleLimitMs = 30_000;
 
-/** A Session whose wire calls are counted, and the wait for them to end. */
-type SendTracking<Session extends ParakeetSession> = {
+/** A Session whose commands and uploads drain before their transport closes. */
+type WorkTracking<Session extends ParakeetSession> = {
   session: Session;
   settled: () => Promise<void>;
 };
 
 /**
- * Track the sends a conversation's Session has in flight, so closing it never
- * aborts one: its client and transport close only once those have settled.
- * Every call is forwarded unchanged; a hung send is given up on after a limit.
+ * Track commands and uploads in flight while retaining this exact Session.
+ * Commands keep their existing acknowledgement bound; file transfers keep
+ * their own cancellation and startup/busy bounds.
  */
-function trackSends<Session extends ParakeetSession>(
+function trackWork<Session extends ParakeetSession>(
   session: Session,
-): SendTracking<Session> {
+): WorkTracking<Session> {
   const inFlight = new Set<Promise<void>>();
-  const note = (sent: Promise<unknown>): void => {
+  const transfers = new Set<Promise<void>>();
+  const note = (sent: Promise<unknown>, pending = inFlight): void => {
     const ended: Promise<void> = sent.then(
       () => {
-        inFlight.delete(ended);
+        pending.delete(ended);
       },
       () => {
-        inFlight.delete(ended);
+        pending.delete(ended);
       },
     );
-    inFlight.add(ended);
+    pending.add(ended);
   };
   function command(
     input: PromptCommand | CompactCommand,
@@ -144,22 +146,48 @@ function trackSends<Session extends ParakeetSession>(
     note(sent);
     return sent;
   }
-  return {
-    session: {
-      ...session,
-      command,
-      withdraw: (requestId) => {
-        const sent = session.withdraw(requestId);
-        note(sent);
-        return sent;
-      },
+  const tracked: Session = {
+    ...session,
+    command,
+    withdraw: (requestId: string) => {
+      const sent = session.withdraw(requestId);
+      note(sent);
+      return sent;
     },
+  };
+  const uploads = session.uploads;
+  if (uploads !== undefined) {
+    // Discovery is metadata that client closure must be able to cancel.
+    // Only invoking its returned function starts file-transfer work to drain.
+    Object.assign(tracked, {
+      uploads: () =>
+        uploads().then((upload) =>
+          upload === null
+            ? null
+            : (
+                file: Parameters<typeof upload>[0],
+                options: Parameters<typeof upload>[1],
+              ) => {
+                const sent = upload(file, options);
+                note(sent, transfers);
+                return sent;
+              },
+        ),
+    });
+  }
+  return {
+    session: tracked,
     settled: async () => {
       let timer: ReturnType<typeof setTimeout> | undefined;
       const limit = new Promise<void>((resolve) => {
         timer = setTimeout(resolve, sendSettleLimitMs);
       });
-      await Promise.race([Promise.all(inFlight), limit]);
+      // Uploads carry their own cancellation and startup/busy bounds. Do not
+      // apply the command acknowledgement limit to an already transferring file.
+      await Promise.all([
+        Promise.race([Promise.all(inFlight), limit]),
+        Promise.all(transfers),
+      ]);
       clearTimeout(timer);
     },
   };
@@ -271,7 +299,7 @@ export function createConversationOpeningOwner<
   const openDeadlineMs = options.openDeadlineMs ?? defaultOpenDeadlineMs;
   let pending: Opening | null = null;
   let current: OpenConversation<Session> | null = null;
-  let currentClose: (() => void) | null = null;
+  let currentOpening: Opening | null = null;
   let disposed = false;
 
   const same = (left: PendingSelection | null, right: PendingSelection) =>
@@ -294,8 +322,15 @@ export function createConversationOpeningOwner<
 
     let openedClose: (() => void) | null = null;
     let closed = false;
+    let needsRebind = false;
+    let rebindTransport: (() => void) | undefined;
     const opening: Opening = {
       ...selection,
+      rebind: () => {
+        if (closed) return;
+        needsRebind = true;
+        rebindTransport?.();
+      },
       close: () => {
         if (closed) return;
         closed = true;
@@ -313,12 +348,41 @@ export function createConversationOpeningOwner<
         await transport.close();
         return;
       }
+      let activeTransport = Promise.resolve(transport);
+      let rebound = Deferred.makeUnsafe<undefined>();
+      const fetch: typeof globalThis.fetch = async (input, init) => {
+        if (needsRebind) rebindTransport?.();
+        const signal =
+          init?.signal ?? (input instanceof Request ? input.signal : undefined);
+        for (;;) {
+          signal?.throwIfAborted();
+          const binding = activeTransport;
+          const acquisition = await Effect.runPromise(
+            Effect.raceFirst(
+              Effect.promise(() => Promise.allSettled([binding])),
+              Effect.as(Deferred.await(rebound), undefined),
+            ),
+            { signal },
+          ).catch((cause: unknown) => {
+            signal?.throwIfAborted();
+            throw cause;
+          });
+          signal?.throwIfAborted();
+          if (acquisition === undefined) continue;
+          const [opened] = acquisition;
+          // Only acquisition can be superseded. Once dispatched below, a
+          // command or file is never replayed against a later binding.
+          if (binding !== activeTransport) continue;
+          if (opened.status === "rejected") throw opened.reason;
+          return opened.value.fetch(input, init);
+        }
+      };
       let client: OpeningClient<Session>;
       try {
         client = await services.createClient({
           baseUrl: transport.baseUrl,
-          eventSource: eventSourceFor(transport.fetch),
-          fetch: transport.fetch,
+          eventSource: eventSourceFor(fetch),
+          fetch,
         });
       } catch (cause) {
         // Report the loading failure even if remote capability disposal waits.
@@ -329,15 +393,47 @@ export function createConversationOpeningOwner<
         await Promise.allSettled([client.close(), transport.close()]);
         return;
       }
-      const tracking = trackSends(client.session(sessionId));
+      const tracking = trackWork(client.session(sessionId));
       const session = tracking.session;
+      rebindTransport = () => {
+        needsRebind = false;
+        const previous = activeTransport;
+        const next = Promise.resolve().then(() =>
+          services.openAgent(connection.capabilities, { agentId }),
+        );
+        activeTransport = next;
+        const superseded = rebound;
+        rebound = Deferred.makeUnsafe<undefined>();
+        Effect.runSync(Deferred.succeed(superseded, undefined));
+        // Observe an acquisition failure now; subsequent wire calls still receive
+        // that exact rejection. No command or upload is replayed here.
+        void next.catch((cause: unknown) => {
+          // A later wire call (including the existing stream reconnect) may
+          // reacquire a failed binding. Never replay a dispatched operation.
+          if (activeTransport === next) needsRebind = true;
+          console.error("Chat Session transport rebinding failed", cause);
+        });
+        void Promise.allSettled([
+          previous.then(async (old) => {
+            await Promise.allSettled([observation.ready, tracking.settled()]);
+            await old.close();
+          }),
+        ]);
+      };
+      if (needsRebind) rebindTransport();
       const observation = prepareConversation(queryClient, session);
       openedClose = () => {
         observation.close();
-        // A send in flight is never aborted by a view change.
+        // Keep this client and its Session identity through a Computer switch;
+        // only its fetch binding changes. Closing still waits for accepted work.
         void tracking
           .settled()
-          .then(() => Promise.allSettled([client.close(), transport.close()]));
+          .then(() =>
+            Promise.allSettled([
+              client.close(),
+              activeTransport.then((active) => active.close()),
+            ]),
+          );
       };
       if ((await observation.ready) === "cancelled" || !isCurrent(opening))
         return;
@@ -350,13 +446,13 @@ export function createConversationOpeningOwner<
       if (!isCurrent(opening)) return;
 
       const conversation = { agentId, sessionId, session };
-      const previousClose = currentClose;
+      const previous = currentOpening;
       pending = null;
       current = conversation;
-      currentClose = opening.close;
+      currentOpening = opening;
       options.onConversation(conversation);
       options.onPending(null);
-      previousClose?.();
+      previous?.close();
     };
 
     void (async () => {
@@ -391,8 +487,8 @@ export function createConversationOpeningOwner<
     const hadSelection = pending !== null || current !== null;
     pending?.close();
     pending = null;
-    currentClose?.();
-    currentClose = null;
+    currentOpening?.close();
+    currentOpening = null;
     current = null;
     options.onPending(null);
     options.onConversation(null);
@@ -411,5 +507,15 @@ export function createConversationOpeningOwner<
     disposed = true;
   };
 
-  return { select, clear, close };
+  return {
+    select,
+    clear,
+    close,
+    /** Reacquire this scope's handles without replacing its Session or composer. */
+    rebind: () => {
+      if (disposed) return;
+      pending?.rebind();
+      currentOpening?.rebind();
+    },
+  };
 }

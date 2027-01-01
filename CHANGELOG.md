@@ -1,5 +1,21 @@
 # @fungi.computer/parakeet
 
+## 0.39.5
+
+### Patch Changes
+
+- Changes since 0.39.4:
+
+  - fix(parakeet): let client closure settle upload discovery
+  - fix(grove): rebind surviving chats to current Computer access
+
+- Updated dependencies
+  - @fungi.computer/agar@0.67.1
+  - @fungi.computer/knapsack@0.7.7
+  - @fungi.computer/session-wire@0.3.12
+  - @fungi.computer/shiitake@0.36.9
+  - @fungi.computer/computer-contract@0.8.6
+
 ## 0.39.4
 
 ### Patch Changes

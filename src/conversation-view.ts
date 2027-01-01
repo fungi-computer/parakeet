@@ -530,6 +530,10 @@ export function createConversationView<
 
   return {
     snapshot: () => snapshot,
+    /** Only the transport changes; selection, creation and Session stay owned here. */
+    rebind: () => {
+      if (!closed) opener?.rebind();
+    },
     subscribe: (listener: () => void) => {
       listeners.add(listener);
       return () => {
