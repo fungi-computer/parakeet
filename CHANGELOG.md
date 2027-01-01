@@ -1,5 +1,12 @@
 # @fungi.computer/parakeet
 
+## 0.39.10
+
+### Patch Changes
+
+- Updated dependencies
+  - @fungi.computer/computer-contract@0.9.0
+
 ## 0.39.9
 
 ### Patch Changes
