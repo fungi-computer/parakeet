@@ -1,5 +1,23 @@
 # @fungi.computer/parakeet
 
+## 0.39.17
+
+### Patch Changes
+
+- Changes since 0.39.16:
+
+  - fix: restore closed-card standing permission and approval audit
+
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/caps@0.32.0
+  - @fungi.computer/puffball@0.31.3
+  - @fungi.computer/agar@0.69.4
+  - @fungi.computer/knapsack@0.7.15
+  - @fungi.computer/session-wire@0.3.21
+  - @fungi.computer/shiitake@0.37.1
+  - @fungi.computer/computer-contract@0.9.6
+
 ## 0.39.16
 
 ### Patch Changes

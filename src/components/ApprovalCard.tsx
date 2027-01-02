@@ -315,14 +315,11 @@ export function ApprovalCard({
         dispatch({ type: "show-all" });
       },
     });
-  if (state.details && !state.ruleOn && copy.rule !== undefined)
-    quiet.push({
-      id: "rule",
-      label: copy.rule.label,
-      press: () => {
-        step("rule");
-      },
-    });
+  // The standing permission, on the closed card while it can still be given.
+  const standing =
+    asking && !state.ruleOn && copy.unshowable === undefined
+      ? copy.rule
+      : undefined;
   // Only Deny is a stop on the way through the page; the arrows reach the rest.
   return (
     <Card
@@ -514,6 +511,19 @@ export function ApprovalCard({
                 onClick={() => {
                   pressed.current = state.armed;
                   dispatch({ type: "confirm-rule" });
+                }}
+              />
+            )}
+            {/* After Deny, so Deny stays put through every step. */}
+            {standing === undefined ? null : (
+              <KeycapButton
+                aria-disabled={sending || undefined}
+                label={standing.label}
+                {...numbered(String(quiet.length + 3))}
+                tabIndex={-1}
+                tone="neutral"
+                onClick={() => {
+                  step("rule");
                 }}
               />
             )}

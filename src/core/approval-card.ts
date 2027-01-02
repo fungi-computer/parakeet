@@ -218,7 +218,6 @@ export function reduceApprovalCard(
         : { state };
     case "rule":
       return state.step === "review" &&
-        state.details &&
         !state.ruleOn &&
         limits.rule !== undefined
         ? to({ step: "rule" })

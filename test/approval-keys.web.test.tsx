@@ -182,6 +182,8 @@ it("on the card, 1 approves, 2 asks why not, 3 opens the details, j and k move",
   await press(["k"]);
   expect(document.activeElement).toBe(button("Approve once"));
   await press(["j"], ["ArrowDown"]);
+  expect(document.activeElement).toBe(button("Always allow…"));
+  await press(["ArrowDown"]);
   expect(document.activeElement).toBe(button("Details"));
   await press(["3"]);
   expect(container.textContent).toContain("Hide details");
@@ -268,4 +270,30 @@ it("a request too long to show says its size above its beginning and keeps Appro
   );
   await click("Approve once");
   expect(sent.map(({ decision }) => decision)).toEqual(["approve"]);
+});
+
+it("offers Always allow on the closed card, and only where a rule can be given", async () => {
+  const offered = await mount({ review });
+  await offered.settle();
+  expect(offered.container.textContent).not.toContain("Hide details");
+  expect(offered.container.textContent).toContain("Always allow…");
+  // In the message, 4 is text, never a permission shortcut.
+  await offered.press(["4"]);
+  expect(offered.container.textContent).toContain("Approve once");
+  act(() => {
+    offered.button("Deny").focus();
+  });
+  await offered.press(["4"]);
+  expect(offered.container.textContent).toContain("Back");
+  expect(offered.sent).toEqual([]);
+  await offered.click("Back");
+  await offered.click("Always allow…");
+  expect(offered.container.textContent).toContain("Back");
+  expect(offered.sent).toEqual([]);
+  const unoffered = await mount({
+    review: { ...review, alwaysAllowUnavailableReason: "Not this one." },
+  });
+  await unoffered.settle();
+  expect(unoffered.container.textContent).toContain("Approve once");
+  expect(unoffered.container.textContent).not.toContain("Always allow…");
 });

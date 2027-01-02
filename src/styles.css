@@ -658,8 +658,13 @@
     --caps-keycap-height: 44px;
   }
   .parakeet-approval-keys .caps-keycap-button {
-    flex: 1;
+    /* Up to three share a phone's width, each label on one line. */
+    flex: 1 1 auto;
+    min-width: 0;
     height: 44px;
+    font-size: 14px;
+    white-space: nowrap;
+    --caps-keycap-padding: 0 6px;
   }
   .parakeet-approval-queue button,
   .parakeet-approval-foot > button {

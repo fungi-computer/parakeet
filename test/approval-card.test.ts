@@ -303,11 +303,8 @@ it("long content is cut, and one press approves it, shown whole or not", () => {
   expect(narrow.held.snapshot().hiddenLines).toBe(15);
 });
 
-it("Always allow is a second step behind Details, and only its own button gives it", async () => {
+it("Always allow is a second step, and only its own button gives it", async () => {
   const { held, sent, settle } = card({ review });
-  held.dispatch({ type: "rule" });
-  expect(held.snapshot().state.step).toBe("review");
-  held.dispatch({ type: "details" });
   held.dispatch({ type: "rule" });
   held.dispatch({ type: "confirm-rule" });
   settle();

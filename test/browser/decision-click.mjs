@@ -355,9 +355,13 @@ try {
 
       // Always allow is a second step, and leaving it sends nothing.
       {
-        const { page, button, sent, shot } = await open("ApprovalCommand");
-        assert.equal(await button("Always allow…").count(), 0);
+        const { page, button, sent, shot, ready } =
+          await open("ApprovalCommand");
+        assert.equal(await button("Always allow…").count(), 1);
+        await ready();
+        await shot("approval-closed");
         await button("Details").click();
+        assert.equal(await button("Always allow…").count(), 1);
         await shot("approval-details");
         await button("Always allow…").click();
         await shot("approval-always-allow");
