@@ -9,12 +9,16 @@ import type {
 } from "@fungi.computer/session-wire";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, expect, it, onTestFinished, vi } from "vitest";
 import { ParakeetProvider, useComposer, useTimeline } from "../src/headless.js";
 import { Parakeet } from "../src/parakeet.js";
 import { draftJournal } from "../src/core/draft-storage.js";
+import { prepareSessionStore } from "../../shiitake/src/internal/woodstock/index.js";
+import { admitStoredCommand } from "../../shiitake/test/fixtures/admission-door.fixture.js";
+import { createNativeSqliteOwnerFixture } from "../../shiitake/test/fixtures/native-sqlite-owner.fixture.js";
 import type { ParakeetSession } from "../src/session.js";
 import {
+  accepted,
   commandHandler,
   commandResult,
   noExtension,
@@ -493,4 +497,114 @@ it("offers no Retry where a prompt is the person's own reply", async () => {
   const view = await shown(stopped, { retryRuns: false });
   expect(view.text).toContain("The Agent stopped");
   expect(view.retries).toBe(0);
+});
+
+it("two tabs retry the same failed answer under one new request identity", async () => {
+  const snapshot = sessionSnapshot({
+    messages: [
+      {
+        id: "credit-user",
+        requestId: "credit-original",
+        commandId: "credit-command",
+        sequence: 1,
+        value: {
+          role: "user",
+          content: [{ type: "text", text: "A plain test answer" }],
+          timestamp: 1,
+        },
+      },
+    ],
+    terminals: [
+      { commandId: "credit-command", outcome: "failed", sequence: 2 },
+    ],
+  });
+  const fixture = createNativeSqliteOwnerFixture();
+  onTestFinished(() => {
+    fixture.close();
+  });
+  prepareSessionStore(fixture.owner);
+  const enqueue = vi.fn();
+  const command = vi.fn<Parameters<typeof commandHandler>[0]>((input) => {
+    const admitted = admitStoredCommand(
+      fixture.owner,
+      "same-session-two-tabs",
+      input,
+      {
+        enqueue,
+        origin: { kind: "user", via: "person" },
+      },
+    );
+    return Promise.resolve(accepted(admitted.accepted.commandId));
+  });
+  const session: ParakeetSession = {
+    address: "test://credit-retry/same-session-two-tabs",
+    command: commandHandler(command),
+    extension: noExtension,
+    read: () => Promise.resolve(snapshot),
+    latestPending: () => Promise.resolve(null),
+    withdraw: () => Promise.reject(new Error("No withdrawal expected")),
+    watch: () => {
+      const changes = new PassThrough({ objectMode: true });
+      return Promise.resolve({
+        snapshot,
+        changes,
+        close: () => {
+          changes.end();
+          return Promise.resolve();
+        },
+      });
+    },
+  };
+  const composers: (ReturnType<typeof useComposer> | undefined)[] = [];
+  for (let tab = 0; tab < 2; tab++) {
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    clients.add(client);
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+    roots.add(root);
+    await settle(() => {
+      root.render(
+        <QueryClientProvider client={client}>
+          <ParakeetProvider session={session}>
+            <FailedTurn
+              onRows={() => undefined}
+              onComposer={(value) => {
+                composers[tab] = value;
+              }}
+            />
+          </ParakeetProvider>
+        </QueryClientProvider>,
+      );
+    });
+  }
+  await vi.waitFor(async () => {
+    await settle();
+    expect(composers.map((composer) => composer?.failure)).toEqual([
+      "failed",
+      "failed",
+    ]);
+  });
+  await settle(() => {
+    composers[0]?.retry();
+    composers[1]?.retry();
+  });
+  await vi.waitFor(() => {
+    expect(command).toHaveBeenCalled();
+  });
+  const requests = command.mock.calls.map(([input]) => ({
+    requestId: input.requestId,
+    text: input.text,
+  }));
+  expect(requests).toHaveLength(2);
+  expect(enqueue).toHaveBeenCalledOnce();
+  expect(new Set(requests.map(({ requestId }) => requestId))).toEqual(
+    new Set(["retry:credit-command"]),
+  );
+  expect(requests.map(({ text }) => text)).toEqual([
+    "A plain test answer",
+    "A plain test answer",
+  ]);
 });

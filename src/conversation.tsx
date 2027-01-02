@@ -2056,8 +2056,8 @@ function createConversationAtoms(
       const prompt = get(queryAtom).data?.latestPrompt;
       if (
         snapshot === undefined ||
-        prompt === undefined ||
-        prompt.commandId !== commandId
+        commandId === undefined ||
+        prompt?.commandId !== commandId
       )
         return;
       const content = prompt.text;
@@ -2076,7 +2076,9 @@ function createConversationAtoms(
         content,
         images: prompt.images,
         delivery: "followUp",
-        requestId: nanoid(),
+        // Every tab retries this failed command under the same new identity.
+        // The Session's existing admission owner performs the durable dedupe.
+        requestId: "retry:" + commandId,
         submittedDraft: content,
         restoreDraft: consumeDraft,
         status: "admitting",

@@ -567,12 +567,13 @@ function Elapsed({ since }: Readonly<{ since: number }>) {
 }
 
 /** An approved request, on the card's frame, from the answer to its result. */
-function WorkCard({ name, since, ended }: Omit<ParakeetWork, "key">) {
+function WorkCard({ name, since, ended, actions }: Omit<ParakeetWork, "key">) {
   return (
     <Card
       aria-label={name}
       className="parakeet-work"
       data-kind="work"
+      data-ended={ended?.tone}
       role="group"
     >
       <div className="parakeet-approval-head">
@@ -590,6 +591,21 @@ function WorkCard({ name, since, ended }: Omit<ParakeetWork, "key">) {
       </div>
       {ended === undefined ? null : (
         <p className="parakeet-work-words">{ended.words}</p>
+      )}
+      {actions === undefined ? null : (
+        <div className="parakeet-work-actions">
+          {actions.map((action) => (
+            <Button
+              key={action.label}
+              size="xs"
+              variant="outline"
+              disabled={action.disabled}
+              onClick={action.onSelect}
+            >
+              {action.label}
+            </Button>
+          ))}
+        </div>
       )}
     </Card>
   );

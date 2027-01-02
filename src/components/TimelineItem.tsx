@@ -1,3 +1,8 @@
+import {
+  describeCreditRefusal,
+  creditRefusalTitle,
+  isCreditCause,
+} from "@fungi.computer/agar/failure";
 import { Sigil } from "@fungi.computer/sigils";
 import { Button } from "@fungi.computer/caps/components/button";
 import { memo, useContext, type ReactNode } from "react";
@@ -276,14 +281,46 @@ export const TimelineItem = memo(function TimelineItem({
         if (modelFailure.needsCredit) {
           const { chooseModel } = facts;
           const { cheaper } = modelFailure;
+          const credit = describeCreditRefusal({
+            subject: "answer",
+            cause: modelFailure.message,
+            facts: facts.creditNotice ?? {
+              canAddCredit: facts.addCredit !== undefined,
+            },
+          });
+          const generic = describeCreditRefusal().message;
+          // isCreditCause's broad string predicate must not narrow the other
+          // factual messages to never when this display decision is false.
+          const common: boolean =
+            modelFailure.message === creditRefusalTitle + "." ||
+            modelFailure.message === generic ||
+            isCreditCause(modelFailure.message);
+          // A minimum reservation or an interrupted answer is not a price. Keep
+          // that factual explanation beside, never in place of, known balance.
+          const message = common
+            ? credit.message
+            : modelFailure.message +
+              (facts.creditNotice?.availableUsd === undefined
+                ? ""
+                : " " + credit.message);
           return (
             <div
               className="flex flex-wrap items-center gap-2 px-3"
               data-failure={item.id}
             >
-              {/* The reason can wrap, so the ways on stand together beside or below it. */}
-              <FailureLine size="xs" message={modelFailure.message} />
-              {facts.addCredit === undefined ? null : (
+              <div className="w-full font-medium">
+                <FailureLine size="xs" message={credit.title} />
+              </div>
+              <p className="w-full whitespace-normal text-xs text-muted-foreground">
+                {message}
+              </p>
+              {credit.payerMessage === undefined ? null : (
+                <p className="w-full whitespace-normal text-xs text-muted-foreground">
+                  {credit.payerMessage}
+                </p>
+              )}
+              {facts.addCredit === undefined ||
+              credit.action !== "billing" ? null : (
                 <Button size="xs" variant="outline" onClick={facts.addCredit}>
                   Add credit
                 </Button>

@@ -74,6 +74,15 @@ export type ParakeetWork = Readonly<{
   name: string;
   /** When it was approved, in epoch milliseconds, for the elapsed time. */
   since: number;
+  /** Recovery on this same work card; only a press calls an action. */
+  actions?: readonly Readonly<{
+    /** The visible choice, such as Add credit or Try again. */
+    label: string;
+    /** Called only when the person explicitly selects this choice. */
+    onSelect: () => void;
+    /** True when this choice is unavailable, including an in-flight retry. */
+    disabled?: boolean;
+  }>[];
   /** Set for the moment after it failed or its result was lost. */
   ended?:
     | Readonly<{

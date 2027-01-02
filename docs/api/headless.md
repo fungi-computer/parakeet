@@ -390,6 +390,11 @@ type ParakeetWork = Readonly<{
   key: string;
   name: string;
   since: number;
+  actions?: readonly Readonly<{
+    label: string;
+    onSelect: () => void;
+    disabled?: boolean;
+  }>[];
   ended?: Readonly<{
     tone: "warning" | "error";
     words: string;

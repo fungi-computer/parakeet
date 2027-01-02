@@ -618,6 +618,7 @@ type ParakeetHostFacts = Readonly<{
   modelSetup?: ParakeetModelSetup;
   connectModel?: () => Promise<boolean>;
   billing?: boolean;
+  creditNotice?: CreditNoticeFacts;
   addCredit?: () => void;
   chooseModel?: (model) => Promise<void>;
   starters?: readonly string[];

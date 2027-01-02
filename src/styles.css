@@ -518,6 +518,18 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.parakeet-work[data-ended] .parakeet-work-name {
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.parakeet-work-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-sm);
+  padding: 4px 0 8px;
+}
 .parakeet-work-time {
   flex: none;
   margin-left: auto;

@@ -1,5 +1,10 @@
 // @vitest-environment jsdom
 import { act } from "react";
+import {
+  creditCauseRefusal,
+  inferenceRefusalMessage,
+} from "../../../apps/hub/src/inference/refusal.js";
+import { starterCreditEndedMessage } from "@fungi.computer/agar/failure";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
 import { TimelineItem } from "../src/components/TimelineItem.js";
@@ -369,7 +374,7 @@ it("offers Add credit, never Retry, for a refusal typed insufficient_credit", ()
     <TimelineItem item={{ ...run, text: "insufficient_balance" }} />,
   );
   expect(coded.textContent).toContain(
-    "Your Team doesn’t have enough credit for this message. Add credit to keep going.",
+    "Your Team does not have enough credit for this.",
   );
   // The saved code does not say which model ran, so none is suggested.
   expect(coded.textContent).not.toMatch(/cheaper model|Luna/u);
@@ -483,3 +488,167 @@ it("shows retirement and opens model settings instead of retrying the retired mo
   expect(chooseModel).toHaveBeenCalledOnce();
   expect(retry).not.toHaveBeenCalled();
 });
+
+it("uses one complete shared credit notice for a member, with the known payer and explicit retry only", () => {
+  const retry = vi.fn();
+  const addCredit = vi.fn();
+  const container = render(
+    {
+      addCredit,
+      creditNotice: { canAddCredit: false, ownerName: "Robin" },
+      modelSetup: {
+        state: "ready",
+        fix: { label: "Connect a model", onSelect: () => undefined },
+      },
+    },
+    <TimelineItem
+      item={{
+        ...failedRun,
+        repeatCount: 1,
+        text: "Your Team is out of credit.",
+        modelFailure: {
+          provider: "@fungi",
+          cause: { code: "insufficient_credit" },
+        },
+      }}
+      onRetry={retry}
+    />,
+  );
+  expect(container.textContent).toContain("Your Team is out of credit");
+  expect(container.textContent).toContain("Ask Robin to add credit.");
+  const buttons = [...container.querySelectorAll("button")];
+  expect(buttons.map((button) => button.textContent)).toEqual(["Try again"]);
+  expect(retry).not.toHaveBeenCalled();
+  expect(addCredit).not.toHaveBeenCalled();
+  act(() => {
+    buttons[0]?.click();
+  });
+  expect(retry).toHaveBeenCalledOnce();
+});
+
+it("uses only an authorized known balance on the Agent answer, never calls a reservation its price", () => {
+  const container = render(
+    {
+      creditNotice: { canAddCredit: true, availableUsd: 0.08 },
+      addCredit: vi.fn(),
+    },
+    <TimelineItem
+      item={{
+        ...failedRun,
+        repeatCount: 1,
+        text: "Your Team is out of credit.",
+        modelFailure: {
+          provider: "@fungi",
+          cause: { code: "insufficient_credit", needsUsd: "0.10" },
+        },
+      }}
+    />,
+  );
+  expect(container.textContent).toContain("Your Team is out of credit");
+  expect(container.textContent).toContain("You have $0.08 left.");
+  expect(container.textContent).toContain("needs at least $0.10");
+  expect(container.textContent).not.toContain("costs about $0.10");
+  expect(container.textContent).not.toContain(
+    "Nothing was charged for this try",
+  );
+});
+
+// Exercise the real Hub producer through the answer card, not a shorter copy
+// that never includes the producer's Billing suffix or held-turn explanation.
+it.each([
+  [
+    "credit_on_hold",
+    "Credit on hold",
+    false,
+    "Credit is set aside for that work",
+  ],
+  [
+    "credit_refilling",
+    "Refill on its way",
+    false,
+    "Your Team’s automatic refill is on its way.",
+  ],
+  ["credit_arriving", "Credit on its way", false, "Your payment went through"],
+  [
+    "credit_disputed",
+    "Credit on hold",
+    true,
+    "A card payment for your Team is disputed",
+  ],
+  [
+    "credit_owed",
+    "Credit owed",
+    true,
+    "Your Team already spent credit from a payment that was taken back.",
+  ],
+  [
+    "starter_ended",
+    "Starter credit ended",
+    true,
+    "Your $1 starter credit ended on January 8.",
+  ],
+] as const)(
+  "keeps actual Hub %s truth and funding action on the answer card",
+  (code, title, billing, meaning) => {
+    const billingUrl = new URL("https://hub.invalid/teams/team-test/billing");
+    const text =
+      code === "starter_ended"
+        ? creditCauseRefusal(
+            starterCreditEndedMessage("1", "January 8"),
+            billingUrl,
+          )
+        : inferenceRefusalMessage(code, billingUrl);
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+    const addCredit = vi.fn();
+    const retry = vi.fn();
+    try {
+      act(() => {
+        root.render(
+          <ParakeetHostFactsContext.Provider
+            value={{ creditNotice: { canAddCredit: true }, addCredit }}
+          >
+            <TimelineItem
+              item={{
+                id: "credit-failed-turn",
+                kind: "assistant_message",
+                isError: true,
+                pending: false,
+                at: 1,
+                text,
+                modelFailure: {
+                  provider: "@fungi",
+                  cause: { code: "insufficient_credit" },
+                },
+                usage: { cost: 0, tokens: 0 },
+                repeatCount: 1,
+              }}
+              onRetry={retry}
+            />
+          </ParakeetHostFactsContext.Provider>,
+        );
+      });
+      expect(container.textContent).toContain(title);
+      expect(container.textContent).toContain(meaning);
+      expect(container.textContent).not.toContain("Your Team is out of credit");
+      const funding = Array.from(container.querySelectorAll("button")).find(
+        (button) => button.textContent === "Add credit",
+      );
+      expect(funding !== undefined).toBe(billing);
+      expect(retry).not.toHaveBeenCalled();
+      expect(addCredit).not.toHaveBeenCalled();
+      if (funding !== undefined) {
+        act(() => {
+          funding.click();
+        });
+        expect(addCredit).toHaveBeenCalledOnce();
+      }
+    } finally {
+      act(() => {
+        root.unmount();
+      });
+      container.remove();
+    }
+  },
+);

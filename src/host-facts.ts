@@ -1,3 +1,7 @@
+import {
+  describeCreditRefusal,
+  type CreditNoticeFacts,
+} from "@fungi.computer/agar/failure";
 import { brainLevel } from "@fungi.computer/shiitake/model-list";
 import type { ChatComposerModel } from "./components/ChatComposer.js";
 import type { TimelineController } from "./conversation.js";
@@ -53,7 +57,9 @@ export type ParakeetHostFacts = Readonly<{
   connectModel?: (() => Promise<boolean>) | undefined;
   /** False when the host has no billing, so no sentence promises or denies credits. Default true. */
   billing?: boolean | undefined;
-  /** Opens the host's billing so a Team out of credit can add some; absent, the failure offers no button. */
+  /** Current-person display facts; no balance is inferred from a failed reservation. */
+  creditNotice?: CreditNoticeFacts | undefined;
+  /** Opens this Team's Billing for an eligible payer; absent, the failure offers no payment button. */
   addCredit?: (() => void) | undefined;
   /** Chooses this conversation's model; absent, a refusal offers no other model. */
   chooseModel?: ((model: ModelPreference) => Promise<void>) | undefined;
@@ -76,8 +82,7 @@ export const ParakeetHostFactsContext = createContext<ParakeetHostFacts>({});
  * Names no model: this may already be the cheapest one. A cheaper model that
  * would work arrives as the `cheaper` fact and gets its own button.
  */
-const outOfCredit =
-  "Your Team doesn’t have enough credit for this message. Add credit to keep going.";
+const outOfCredit = describeCreditRefusal().message;
 
 /**
  * Why the credit does not cover a message, as the host saved it: too little is
@@ -150,7 +155,7 @@ export function plainModelFailure(
           ? cutTwiceSentence
           : failed.needsUsd === undefined
             ? creditSentence(text)
-            : "Not enough credit. This model needs at least $" +
+            : "This model needs at least $" +
               failed.needsUsd +
               " free for this message.",
       ...(failed.cheaper !== undefined && { cheaper: failed.cheaper }),
