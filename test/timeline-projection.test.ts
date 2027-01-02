@@ -1,5 +1,6 @@
 import {
   heldCreditReason,
+  type SessionFrame,
   type SessionMessage,
   type SessionTerminal,
 } from "@fungi.computer/session-wire";
@@ -39,6 +40,36 @@ const usage = {
     total: 0.03,
   },
 };
+
+it("clears an unavailable context figure and accepts a later counted figure", () => {
+  const baseline = sessionSnapshot({
+    messages: messages.slice(0, 2),
+    context: { tokens: 80, window: 128_000 },
+  });
+  const update = {
+    kind: "update",
+    delivery: "live",
+    cursor: baseline.cursor,
+    messages: [],
+    terminals: [],
+    pending: baseline.pending,
+    activity: baseline.activity,
+    extensions: baseline.extensions,
+    attention: baseline.attention,
+  } satisfies Extract<SessionFrame, { kind: "update" }>;
+
+  const uncounted = applySessionFrame(baseline, update);
+  expect(uncounted.context).toBeUndefined();
+  expect(uncounted.messages).toBe(baseline.messages);
+  expect(baseline.context).toEqual({ tokens: 80, window: 128_000 });
+
+  const context = { tokens: 120, window: 256_000 };
+  const counted = applySessionFrame(uncounted, { ...update, context });
+  expect(counted.context).toEqual(context);
+  expect(
+    applySessionFrame(counted, { ...update, context: { ...context } }),
+  ).toBe(counted);
+});
 
 it("replaces live tool sets, ignores older revisions, and removes tails on a durable result", () => {
   const baseline = sessionSnapshot({

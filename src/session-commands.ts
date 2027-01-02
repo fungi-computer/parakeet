@@ -237,7 +237,7 @@ export function sessionCommandDefinitions(
           return tell(
             interaction,
             context === undefined
-              ? "No model context yet. It appears after the first turn."
+              ? "Context size is not counted for this conversation. /compact still works to make room."
               : `Context: ${formatTokenCount(context.tokens)}${context.window === null ? " tokens; model window unknown" : ` of ${formatTokenCount(context.window)} tokens`}. Use /compact to make room.`,
           );
         },

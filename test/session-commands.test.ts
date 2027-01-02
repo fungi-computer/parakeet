@@ -886,16 +886,28 @@ it.each<{
 it.each([
   {
     context: undefined,
-    expected: "No model context yet. It appears after the first turn.",
+    messages: [],
+    hasMore: false,
+    expected:
+      "Context size is not counted for this conversation. /compact still works to make room.",
+  },
+  {
+    context: undefined,
+    messages: [userMessage("long-conversation-tail", 200, "Still here")],
+    hasMore: true,
+    expected:
+      "Context size is not counted for this conversation. /compact still works to make room.",
   },
   {
     context: { tokens: 80, window: null },
+    messages: [],
+    hasMore: false,
     expected:
       "Context: 80 tokens; model window unknown. Use /compact to make room.",
   },
 ])(
-  "context distinguishes an empty chat and an unknown model window: $expected",
-  async ({ context, expected }) => {
+  "context reports an uncounted conversation or a counted model window: $expected",
+  async ({ context, messages, hasMore, expected }) => {
     const runtime = createWhistle();
     const notices: string[] = [];
     const detach = noticing(runtime, notices);
@@ -904,7 +916,7 @@ it.each([
       {
         ...session,
         read: async () => {
-          const baseline = await session.read();
+          const baseline = { ...(await session.read()), messages, hasMore };
           return context === undefined ? baseline : { ...baseline, context };
         },
       },

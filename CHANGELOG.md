@@ -1,5 +1,20 @@
 # @fungi.computer/parakeet
 
+## 0.39.15
+
+### Patch Changes
+
+- Changes since 0.39.14:
+
+  - fix(parakeet): clear unavailable context figures
+
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/session-wire@0.3.19
+  - @fungi.computer/shiitake@0.36.18
+  - @fungi.computer/knapsack@0.7.13
+  - @fungi.computer/computer-contract@0.9.4
+
 ## 0.39.14
 
 ### Patch Changes

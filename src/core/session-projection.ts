@@ -276,12 +276,12 @@ export function applySessionFrame(
     frame.activity.queue.state === "idle"
       ? null
       : retainsProgress(current.progress, messages);
-  // An update without a context figure leaves the last one in place.
+  // An update without a counted figure clears the preceding count and window.
+  const { context: previousContext, ...snapshot } = current;
   const context =
-    frame.context === undefined ||
-    (current.context?.tokens === frame.context.tokens &&
-      current.context.window === frame.context.window)
-      ? current.context
+    previousContext?.tokens === frame.context?.tokens &&
+    previousContext?.window === frame.context?.window
+      ? previousContext
       : frame.context;
   if (
     messages === current.messages &&
@@ -300,7 +300,7 @@ export function applySessionFrame(
     return current;
 
   const next: SessionSnapshot = {
-    ...current,
+    ...snapshot,
     cursor: frame.cursor,
     messages,
     terminals,
@@ -319,6 +319,5 @@ export function applySessionFrame(
       ? current.extensions
       : frame.extensions,
   };
-  // Undefined only while neither the snapshot nor the frame reported one.
   return context === undefined ? next : { ...next, context };
 }
